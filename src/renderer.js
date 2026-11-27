@@ -123,3 +123,21 @@ $('generateBtn').onclick = async () => {
 $('backComposer').onclick = () => { $('historyView').classList.add('hidden'); $('composerView').classList.remove('hidden'); };
 document.querySelectorAll('.nav[data-view]').forEach(btn => btn.onclick = () => { const history = btn.dataset.view === 'history'; $('historyView').classList.toggle('hidden', !history); $('composerView').classList.toggle('hidden', history); document.querySelectorAll('.nav[data-view]').forEach(b => b.classList.toggle('active', b === btn)); });
 refreshKeyStatus();
+
+async function refreshCredits() {
+  try {
+    const hasKey = await window.composer.keyStatus();
+    if (!hasKey) return;
+    const res = await window.composer.kieRequest({ endpoint: '/api/v1/chat/credit', method: 'GET' });
+    const credits = res?.data?.credits ?? res?.credits ?? res?.data?.balance ?? null;
+    const badge = document.getElementById('creditBadge');
+    if (badge && credits !== null) {
+      badge.textContent = credits + ' kredit';
+      badge.style.display = 'inline-flex';
+    }
+  } catch (e) {
+    // ignore credit fetch errors
+  }
+}
+setTimeout(refreshCredits, 800);
+setInterval(refreshCredits, 30000);
