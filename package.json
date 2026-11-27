@@ -7,12 +7,13 @@
   "license": "UNLICENSED",
   "scripts": {
     "start": "electron .",
-    "package:win": "electron-packager . \"AI Music Composer\" --platform=win32 --arch=x64 --out=release --overwrite --prune=true --ignore=\"^/(release|\\.github|README\\.md|\\.gitignore)$\"",
+    "package:win": "electron-packager . \"AI Music Composer\" --platform=win32 --arch=x64 --out=release --overwrite --prune=true --ignore=release --ignore=.github --ignore=README.md --ignore=.gitignore",
     "make:msi": "npm run package:win && node scripts/make-msi.cjs"
   },
   "devDependencies": {
     "electron": "^38.0.0",
     "electron-packager": "^17.1.2",
-    "electron-wix-msi": "^5.0.0"
+    "electron-wix-msi": "^5.0.0",
+    "@bitdisaster/exe-icon-extractor": "^1.0.10"
   }
 }

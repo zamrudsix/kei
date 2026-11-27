@@ -15,7 +15,7 @@ async function main() {
     version: '1.1.0',
     arch: 'x64',
     language: 1033,
-    ui: { chooseDirectory: true, images: { background: null, banner: null } }
+    ui: { chooseDirectory: true }
   });
   await msiCreator.create();
   await msiCreator.compile();
