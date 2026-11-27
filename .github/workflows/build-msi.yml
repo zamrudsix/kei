@@ -7,7 +7,7 @@ on:
       - 'v*'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-msi:
@@ -48,7 +48,6 @@ jobs:
           if (-not $found) { throw "WiX Toolset (candle.exe) not found on the runner" }
           $found | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           Write-Host "Added to PATH: $found"
-          & "$found\candle.exe" -? | Select-Object -First 3
 
       - name: Build MSI installer
         run: npm run make:msi
@@ -60,3 +59,13 @@ jobs:
           path: release/msi/*.msi
           if-no-files-found: error
           retention-days: 30
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release/msi/*.msi
+          generate_release_notes: true
+          name: ${{ github.ref_name }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
