@@ -1,51 +1,170 @@
 <!doctype html>
 <html lang="id">
 <head>
-<meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; media-src https: blob:; img-src 'self' https: data:; connect-src 'self';">
-<meta name="viewport" content="width=device-width, initial-scale=1.0"><title>AI Music Composer</title><link rel="stylesheet" href="styles.css">
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; media-src https: blob:; img-src 'self' https: data:; connect-src 'self';">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Music Composer</title>
+<link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <div class="app-shell">
   <aside class="sidebar">
-    <div class="brand"><div class="brand-mark">♫</div><div><b>AI MUSIC</b><span>COMPOSER STUDIO</span></div></div>
+    <div class="brand">
+      <div class="brand-mark">♫</div>
+      <div><b>AI MUSIC</b><span>COMPOSER</span></div>
+    </div>
     <div class="side-label">WORKSPACE</div>
     <button class="nav active" data-view="composer">✦ <span>Komposer</span></button>
     <button class="nav" data-view="history">◷ <span>Riwayat</span></button>
-    <div class="side-bottom"><button id="settingsBtn" class="nav">⚙ <span>Pengaturan API</span></button><div class="version">DESKTOP EDITION · 1.1.0</div></div>
+    <div class="side-bottom">
+      <button id="settingsBtn" class="nav">⚙ <span>Pengaturan API</span></button>
+      <div class="version">v1.1</div>
+    </div>
   </aside>
+
   <main class="main">
-    <header class="topbar"><div><div class="crumb">WORKSPACE <span>›</span> KOMPONEN</div><h1>Buat Lagu</h1></div><div class="top-actions"><span id="apiStatus" class="api-status"><i></i> API belum diatur</span> <span id="creditBadge" class="credit-badge" style="display:none" style="margin-left:8px;background:#161b26;border:1px solid #2a3040;padding:6px 12px;border-radius:20px;font-size:12px;color:#4ade80;display:none">— kredit</span><button class="icon-btn" id="topSettings" title="Pengaturan">⚙</button></div></header>
+    <header class="topbar">
+      <div>
+        <div class="crumb">WORKSPACE › KOMPOSER</div>
+        <h1>Buat Lagu</h1>
+      </div>
+      <div class="top-actions">
+        <span id="apiStatus" class="api-status"><i></i> API belum diatur</span>
+        <span id="creditBadge" class="credit-badge" style="display:none">— kredit</span>
+        <button class="icon-btn" id="topSettings" title="Pengaturan">⚙</button>
+      </div>
+    </header>
+
     <section id="composerView" class="view">
       <div class="panel">
         <div class="section-label">MODE</div>
-        <div class="segmented mode-switch"><button class="selected">Buat Baru</button><button disabled title="Fitur cover akan ditambahkan pada versi berikutnya">Unggah Cover <small>SEGERA</small></button></div>
-        <div class="field-row type-row">
-          <div class="field grow"><label>JENIS</label><div class="segmented" id="typeSwitch"><button data-type="instrumental">Instrumental</button><button data-type="vocal" class="selected">Vokal</button></div></div>
-          <div class="field model-field"><label>MODEL</label><select id="model"><option value="V6">V6 — terbaru</option><option value="V6_MINI">V6 Mini</option><option value="V6_WILD">V6 Wild</option></select></div>
+        <div class="segmented mode-switch">
+          <button class="selected">Buat Baru</button>
+          <button disabled title="Segera hadir">Unggah Cover</button>
         </div>
-        <div id="vocalOptions" class="field gender-field"><label>GENDER VOKAL</label><div class="segmented compact" id="genderSwitch"><button data-gender="m" class="selected">♂ Pria</button><button data-gender="f">♀ Wanita</button></div><span class="hint">Gunakan default API</span></div>
-        <div class="field"><label for="title">Judul Lagu</label><input id="title" maxlength="80" placeholder="Contoh: A Thousand Prayers, One Faith"></div>
-        <div class="lyrics-heading"><label>Lirik Lagu 1</label><div class="counter"><span id="count1">0</span>/5000</div></div>
-        <textarea id="lyrics1" maxlength="5000" class="lyrics" placeholder="[Verse 1]&#10;&#10;Tulis lirik lagu pertama di sini..."></textarea>
-        <div class="lyrics-tools"><button class="small-btn" data-copy="lyrics1">Salin</button><button class="small-btn" id="clearLyrics1">Hapus</button></div>
-        <div class="second-toggle"><label class="check"><input type="checkbox" id="twoSongs" checked><span></span></label><div><b>Generate 2 lagu dengan lirik berbeda</b><small>Satu klik akan mengirim dua request musik terpisah ke Kie.ai.</small></div><span class="pill">2 TRACKS</span></div>
+
+        <div class="field-row">
+          <div class="field grow">
+            <label>JENIS</label>
+            <div class="segmented" id="typeSwitch">
+              <button data-type="instrumental">Instrumental</button>
+              <button data-type="vocal" class="selected">Vokal</button>
+            </div>
+          </div>
+          <div class="field model-field">
+            <label>MODEL</label>
+            <select id="model">
+              <option value="V6">V6 — terbaru</option>
+              <option value="V6_MINI">V6 Mini</option>
+              <option value="V6_WILD">V6 Wild</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="vocalOptions" class="field">
+          <label>GENDER VOKAL</label>
+          <div class="segmented compact" id="genderSwitch">
+            <button data-gender="m" class="selected">♂ Pria</button>
+            <button data-gender="f">♀ Wanita</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="title">Judul Lagu</label>
+          <input id="title" maxlength="80" placeholder="Contoh: A Thousand Prayers, One Faith">
+        </div>
+
+        <div class="lyrics-heading">
+          <label>Lirik Lagu 1</label>
+          <div class="counter"><span id="count1">0</span>/5000</div>
+        </div>
+        <textarea id="lyrics1" maxlength="5000" class="lyrics" placeholder="[Verse 1]&#10;&#10;Tulis lirik di sini..."></textarea>
+        <div class="lyrics-tools">
+          <button class="small-btn" data-copy="lyrics1">Salin</button>
+          <button class="small-btn" id="clearLyrics1">Hapus</button>
+        </div>
+
+        <div class="second-toggle">
+          <label class="check"><input type="checkbox" id="twoSongs" checked><span></span></label>
+          <div><b>Generate 2 lagu dengan lirik berbeda</b><small>Mengirim dua request terpisah ke Kie.ai</small></div>
+        </div>
+
         <div id="secondLyricsBlock">
-          <div class="lyrics-heading"><label>Lirik Lagu 2</label><div class="counter"><span id="count2">0</span>/5000</div></div>
-          <textarea id="lyrics2" maxlength="5000" class="lyrics" placeholder="[Verse 1]&#10;&#10;Masukkan lirik yang berbeda dari Lagu 1..."></textarea>
-          <div class="lyrics-tools"><button class="small-btn" data-copy="lyrics2">Salin</button><button class="small-btn" id="clearLyrics2">Hapus</button></div>
+          <div class="lyrics-heading">
+            <label>Lirik Lagu 2</label>
+            <div class="counter"><span id="count2">0</span>/5000</div>
+          </div>
+          <textarea id="lyrics2" maxlength="5000" class="lyrics" placeholder="[Verse 1]&#10;&#10;Lirik berbeda dari Lagu 1..."></textarea>
+          <div class="lyrics-tools">
+            <button class="small-btn" data-copy="lyrics2">Salin</button>
+            <button class="small-btn" id="clearLyrics2">Hapus</button>
+          </div>
         </div>
-        <div class="field"><div class="label-line"><label for="style">STYLE UTAMA (WAJIB)</label><div class="counter"><span id="styleCount">0</span>/1000</div></div><textarea id="style" class="style" maxlength="1000" placeholder="Contoh: Emotional contemporary Christian worship ballad, 70 BPM, 4/4..."></textarea><div class="hint">Jelaskan genre, mood, tempo, instrumen, dan karakter vokal.</div></div>
-        <div class="field"><label for="negative">NEGATIVE TAGS <span class="optional">(OPSIONAL)</span></label><input id="negative" placeholder="Contoh: heavy metal, distorted vocals"></div>
-        <div class="field"><label for="variety">TINGKAT VARIASI</label><div class="range-line"><input id="variety" type="range" min="0" max="4" value="2"><b id="varietyValue">2 · Tinggi</b></div><div class="hint">Mengatur variasi hasil musik, bukan mengganti lirik. Lirik Lagu 1 dan 2 tetap dikirim terpisah.</div></div>
-        <div class="generate-row"><div class="task-info"><span id="taskLabel">SIAP GENERATE</span><small id="taskSub">Pastikan API key sudah diatur.</small></div><button id="generateBtn" class="generate-btn"><span>♫</span> GENERATE <b id="generateCount">2 LAGU</b></button><button id="resetBtn" class="reset-btn">Bersihkan</button></div>
-        <div id="progress" class="progress hidden"><div class="progress-bar"><i></i></div><span id="progressText">Mengirim request...</span></div>
+
+        <div class="field">
+          <div class="label-line">
+            <label for="style">STYLE UTAMA (WAJIB)</label>
+            <div class="counter"><span id="styleCount">0</span>/1000</div>
+          </div>
+          <textarea id="style" class="style" maxlength="1000" placeholder="Emotional contemporary Christian worship ballad, 70 BPM, 4/4, warm male vocal..."></textarea>
+          <div class="hint">Genre, mood, tempo, instrumen, karakter vokal.</div>
+        </div>
+
+        <div class="field">
+          <label for="negative">NEGATIVE TAGS <span class="optional">(opsional)</span></label>
+          <input id="negative" placeholder="Contoh: heavy metal, distorted vocals">
+        </div>
+
+        <div class="field">
+          <label for="variety">TINGKAT VARIASI</label>
+          <div class="range-line">
+            <input id="variety" type="range" min="0" max="4" value="2">
+            <b id="varietyValue">2 · Tinggi</b>
+          </div>
+        </div>
+
+        <button id="generateBtn" class="generate-btn">BUAT LAGU</button>
         <div id="errorBox" class="error hidden"></div>
+        <div id="progress" class="hidden" style="margin-top:14px;text-align:center;color:#8a93a8;">
+          <div id="taskLabel">GENERASI BERJALAN</div>
+          <div id="taskSub" style="font-size:12px;margin-top:4px;"></div>
+          <div id="progressText" style="margin-top:8px;font-size:13px;"></div>
+        </div>
       </div>
-      <section class="results-section"><div class="results-head"><div><div class="crumb">OUTPUT</div><h2>Hasil Generate</h2></div><span id="resultCount" class="result-count">Belum ada hasil</span></div><div id="results" class="results-grid"><div class="empty-state"><div>♫</div><b>Belum ada lagu</b><span>Hasil generate akan muncul di sini.</span></div></div></section>
+
+      <div class="results-section" style="margin-top:20px;">
+        <div class="results-head" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <div class="section-label" style="margin:0;">HASIL</div>
+          <span id="resultCount" class="result-count">0 hasil</span>
+        </div>
+        <div id="results" class="results-grid"></div>
+      </div>
     </section>
-    <section id="historyView" class="view hidden"><div class="panel"><h2>Riwayat sesi</h2><p class="hint">Riwayat hasil pada sesi aplikasi ini ditampilkan di halaman Komposer. File audio dari Kie.ai disimpan sementara sesuai kebijakan layanan.</p><button class="primary-btn" id="backComposer">Kembali ke Komposer</button></div></section>
+
+    <section id="historyView" class="view hidden">
+      <div class="panel">
+        <h2 style="margin-top:0;">Riwayat</h2>
+        <p style="color:#8a93a8;">Fitur riwayat akan ditambahkan di versi berikutnya.</p>
+        <button id="backComposer" class="generate-btn" style="max-width:200px;">Kembali ke Komposer</button>
+      </div>
+    </section>
   </main>
 </div>
-<div id="settingsModal" class="modal hidden"><div class="modal-card"><div class="modal-head"><div><div class="crumb">PREFERENCES</div><h2>Pengaturan Kie.ai API</h2></div><button id="closeSettings" class="icon-btn">✕</button></div><p class="hint">API key disimpan terenkripsi di komputer Windows ini dan tidak dimasukkan ke source code.</p><label for="apiKey">KIE.AI API KEY</label><input id="apiKey" type="password" placeholder="Masukkan API key Kie.ai"><div class="modal-actions"><button id="clearKey" class="reset-btn">Hapus Key</button><button id="saveKey" class="primary-btn">Simpan API Key</button></div><div id="settingsMessage" class="hint"></div><p class="hint">API key dapat dibuat dari dashboard Kie.ai. Jangan bagikan API key kepada orang lain.</p></div></div>
+
+<div id="settingsModal" class="modal hidden">
+  <div class="modal-card">
+    <div class="modal-head"><b>Pengaturan API Key</b></div>
+    <p>Masukkan Kie.ai API Key. Disimpan terenkripsi di komputer ini.</p>
+    <input id="apiKeyInput" type="password" placeholder="sk-...">
+    <div class="modal-actions">
+      <button id="clearKeyBtn" class="reset-btn">Hapus Key</button>
+      <button id="saveKeyBtn" class="primary-btn">Simpan</button>
+    </div>
+    <div class="hint">Jangan bagikan API key kamu ke siapa pun.</div>
+  </div>
+</div>
+
 <script src="renderer.js"></script>
-</body></html>
+</body>
+</html>
