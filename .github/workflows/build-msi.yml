@@ -24,23 +24,31 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      - name: Install WiX Toolset v3
+      - name: Add WiX to PATH
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $url = 'https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip'
-          $zip = "$env:RUNNER_TEMP\wix.zip"
-          $dest = "$env:RUNNER_TEMP\wix"
-          Write-Host "Downloading WiX..."
-          Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
-          Expand-Archive -Path $zip -DestinationPath $dest -Force
-          # Find the bin folder
-          $bin = Get-ChildItem -Path $dest -Recurse -Directory -Filter 'bin' | Select-Object -First 1
-          if (-not $bin) { $bin = Get-ChildItem -Path $dest -Directory | Select-Object -First 1 }
-          if (-not $bin) { throw 'WiX bin folder not found after extract' }
-          $bin.FullName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-          Write-Host "WiX added to PATH: $($bin.FullName)"
-          Get-ChildItem $bin.FullName | Select-Object Name
+          $paths = @(
+            "$env:WIX\bin",
+            "C:\Program Files (x86)\WiX Toolset v3.14\bin",
+            "C:\Program Files (x86)\WiX Toolset v3.11\bin"
+          )
+          $found = $null
+          foreach ($p in $paths) {
+            if ($p -and (Test-Path $p) -and (Test-Path (Join-Path $p 'candle.exe'))) {
+              $found = $p
+              break
+            }
+          }
+          if (-not $found) {
+            Write-Host "Searching for candle.exe..."
+            $candle = Get-ChildItem -Path "C:\Program Files (x86)" -Filter "candle.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($candle) { $found = $candle.DirectoryName }
+          }
+          if (-not $found) { throw "WiX Toolset (candle.exe) not found on the runner" }
+          $found | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          Write-Host "Added to PATH: $found"
+          & "$found\candle.exe" -? | Select-Object -First 3
 
       - name: Build MSI installer
         run: npm run make:msi
