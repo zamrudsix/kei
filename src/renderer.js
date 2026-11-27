@@ -5,22 +5,25 @@ let results = [];
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
 function setApiStatus(ok) {
-  $('apiStatus').innerHTML = ok ? '<i style="background:#55c887"></i> API terhubung / tersimpan' : '<i></i> API belum diatur';
+  $('apiStatus').classList.toggle('ok', !!ok);
+  $('apiStatus').innerHTML = ok ? '<i></i> API tersimpan' : '<i></i> API belum diatur';
 }
 async function refreshKeyStatus() { try { setApiStatus(await window.composer.keyStatus()); } catch { setApiStatus(false); } }
-function showSettings() { $('settingsModal').classList.remove('hidden'); $('settingsMessage').textContent = ''; $('apiKey').value = ''; }
+function showSettings() { $('settingsModal').classList.remove('hidden'); $('settingsMessage').textContent = ''; $('apiKey').value = ''; $('apiKey').focus(); }
 function hideSettings() { $('settingsModal').classList.add('hidden'); }
 
 $('settingsBtn').onclick = showSettings;
 $('topSettings').onclick = showSettings;
 $('closeSettings').onclick = hideSettings;
+$('settingsModal').addEventListener('click', e => { if (e.target === $('settingsModal')) hideSettings(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') hideSettings(); });
 $('saveKey').onclick = async () => {
   const key = $('apiKey').value.trim();
   if (!key) { $('settingsMessage').textContent = 'Masukkan API key terlebih dahulu.'; return; }
-  try { await window.composer.saveKey(key); $('settingsMessage').textContent = 'API key tersimpan secara terenkripsi.'; $('apiKey').value = ''; await refreshKeyStatus(); }
+  try { await window.composer.saveKey(key); $('settingsMessage').textContent = 'API key tersimpan secara terenkripsi.'; $('apiKey').value = ''; await refreshKeyStatus(); await refreshCredits(); }
   catch (e) { $('settingsMessage').textContent = e.message; }
 };
-$('clearKey').onclick = async () => { await window.composer.clearKey(); $('settingsMessage').textContent = 'API key dihapus dari komputer ini.'; await refreshKeyStatus(); };
+$('clearKey').onclick = async () => { await window.composer.clearKey(); $('settingsMessage').textContent = 'API key dihapus dari komputer ini.'; await refreshKeyStatus(); await refreshCredits(); };
 
 $('typeSwitch').querySelectorAll('button').forEach(btn => btn.onclick = () => {
   type = btn.dataset.type;
@@ -117,7 +120,7 @@ $('generateBtn').onclick = async () => {
     $('resultCount').textContent = `${results.length} hasil audio`; $('taskLabel').textContent = 'SELESAI'; $('taskSub').textContent = 'Audio siap diputar atau diunduh.';
     if (!results.length) showError('Task selesai tetapi tidak ada audio yang dapat ditampilkan. Periksa Logs Kie.ai.');
   } catch (e) { showError(e.message || 'Terjadi kesalahan saat generate.'); $('taskLabel').textContent = 'ADA KENDALA'; $('taskSub').textContent = 'Periksa pesan error di bawah.'; }
-  finally { $('generateBtn').disabled = false; $('progress').classList.add('hidden'); }
+  finally { $('generateBtn').disabled = false; $('progress').classList.add('hidden'); await refreshCredits(); }
 };
 
 $('backComposer').onclick = () => { $('historyView').classList.add('hidden'); $('composerView').classList.remove('hidden'); };
@@ -125,19 +128,18 @@ document.querySelectorAll('.nav[data-view]').forEach(btn => btn.onclick = () => 
 refreshKeyStatus();
 
 async function refreshCredits() {
+  const badge = $('creditBadge');
+  if (!await window.composer.keyStatus()) { badge.style.display = 'none'; return; }
   try {
-    const hasKey = await window.composer.keyStatus();
-    if (!hasKey) return;
     const res = await window.composer.kieRequest({ endpoint: '/api/v1/chat/credit', method: 'GET' });
-    const credits = res?.data?.credits ?? res?.credits ?? res?.data?.balance ?? null;
-    const badge = document.getElementById('creditBadge');
-    if (badge && credits !== null) {
-      badge.textContent = credits + ' kredit';
-      badge.style.display = 'inline-flex';
-    }
+    const credits = res?.data?.credits ?? res?.credits ?? res?.data?.balance ?? res?.data?.remaining ?? null;
+    badge.style.display = 'inline-flex';
+    $('creditValue').textContent = credits === null ? 'Tidak tersedia' : (Number.isFinite(Number(credits)) ? Number(credits).toLocaleString('id-ID') : String(credits));
+    badge.title = credits === null ? 'Respons API tidak menyertakan saldo kredit' : 'Saldo kredit Kie.ai. Klik untuk memperbarui.';
   } catch (e) {
-    // ignore credit fetch errors
+    badge.style.display = 'inline-flex'; $('creditValue').textContent = 'Gagal cek'; badge.title = e.message || 'Saldo kredit tidak dapat diperiksa';
   }
 }
-setTimeout(refreshCredits, 800);
-setInterval(refreshCredits, 30000);
+$('creditBadge').onclick = refreshCredits;
+setTimeout(refreshCredits, 700);
+setInterval(refreshCredits, 60000);

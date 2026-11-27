@@ -31,7 +31,7 @@
       </div>
       <div class="top-actions">
         <span id="apiStatus" class="api-status"><i></i> API belum diatur</span>
-        <span id="creditBadge" class="credit-badge" style="display:none">— kredit</span>
+        <button id="creditBadge" class="credit-badge" style="display:none" title="Periksa saldo kredit"><span class="credit-dot"></span><span id="creditValue">—</span><small>kredit tersisa</small></button>
         <button class="icon-btn" id="topSettings" title="Pengaturan">⚙</button>
       </div>
     </header>
@@ -124,7 +124,7 @@
           </div>
         </div>
 
-        <button id="generateBtn" class="generate-btn">BUAT LAGU</button>
+        <div class="composer-footer"><button id="resetBtn" class="reset-btn">Reset Form</button><button id="generateBtn" class="generate-btn"><span class="generate-icon">✦</span> BUAT LAGU <span id="generateCount" class="generate-count">2 LAGU</span></button></div>
         <div id="errorBox" class="error hidden"></div>
         <div id="progress" class="hidden" style="margin-top:14px;text-align:center;color:#8a93a8;">
           <div id="taskLabel">GENERASI BERJALAN</div>
@@ -154,14 +154,14 @@
 
 <div id="settingsModal" class="modal hidden">
   <div class="modal-card">
-    <div class="modal-head"><b>Pengaturan API Key</b></div>
+    <div class="modal-head"><div><span class="modal-eyebrow">KONEKSI</span><b>Pengaturan API Key</b></div><button id="closeSettings" class="modal-close" aria-label="Tutup">×</button></div>
     <p>Masukkan Kie.ai API Key. Disimpan terenkripsi di komputer ini.</p>
-    <input id="apiKeyInput" type="password" placeholder="sk-...">
+    <input id="apiKey" type="password" placeholder="sk-...">
     <div class="modal-actions">
-      <button id="clearKeyBtn" class="reset-btn">Hapus Key</button>
-      <button id="saveKeyBtn" class="primary-btn">Simpan</button>
+      <button id="clearKey" class="reset-btn">Hapus Key</button>
+      <button id="saveKey" class="primary-btn">Simpan</button>
     </div>
-    <div class="hint">Jangan bagikan API key kamu ke siapa pun.</div>
+    <div id="settingsMessage" class="settings-message" role="status"></div><div class="hint">Key disimpan terenkripsi di komputer ini. Jangan bagikan API key kamu.</div>
   </div>
 </div>
 
