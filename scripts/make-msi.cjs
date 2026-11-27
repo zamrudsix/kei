@@ -15,6 +15,7 @@ async function main() {
     version: '1.1.0',
     arch: 'x64',
     language: 1033,
+    icon: path.join(root, 'icon.ico'),
     ui: { chooseDirectory: true }
   });
   await msiCreator.create();
