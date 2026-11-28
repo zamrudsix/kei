@@ -4,167 +4,265 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; media-src https: blob:; img-src 'self' https: data:; connect-src 'self';">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>AI Music Composer</title>
+<title>kampunglaguponco</title>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<div class="app-shell">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-logo" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14v-2a8 8 0 0116 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/><path d="M11 16V9l4 1.2"/><circle cx="9.800" cy="16.300" r="1.400" fill="currentColor"/></g></symbol>
+    <symbol id="i-note" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></g></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h8M18 6h2M4 12h2M12 12h8M4 18h10M20 18h0"/><circle cx="15" cy="6" r="2.200"/><circle cx="9" cy="12" r="2.200"/><circle cx="17" cy="18" r="2.200"/></g></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 012-2h9"/></g></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></g></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0l-4-4m4 4l4-4M4 20h16"/></g></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.200 5.800L20 11l-5.800 2.200L12 19l-2.200-5.800L4 11l5.800-2.200z"/></g></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 109-9 9 9 0 00-6.400 2.600L3 8M3 3v5h5"/></g></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></g></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.500v.5"/></g></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></g></symbol>
+    <symbol id="i-wave" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 12h2M7 8v8M11 5v14M15 8v8M19 11v2"/></g></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.500v15l13-7.500z" fill="currentColor"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 4h3.500v16H7zM13.500 4H17v16h-3.500z" fill="currentColor"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><g stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 5.500l9 6.500-9 6.500z" fill="currentColor"/><path d="M19 5v14"/></g></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><g stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 5.500L9 12l9 6.500z" fill="currentColor"/><path d="M5 5v14"/></g></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.500-4.600-9.300-9.600C1.500 7 3.800 4 7 4c2 0 3.600 1 5 2.800C13.400 5 15 4 17 4c3.200 0 5.500 3 4.300 6.400C19.500 15.400 12 20 12 20z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.500-3.500"/></g></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.500 8.500a5 5 0 010 7"/></g></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.500l4.500 4.500L19 7.500"/></g></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.900 12.100L20 3M16 7l3 3"/></g></symbol>
+  </defs>
+</svg>
+
+<div class="app">
+  <!-- ============ SIDEBAR ============ -->
   <aside class="sidebar">
     <div class="brand">
-      <div class="brand-mark">♫</div>
-      <div><b>AI MUSIC</b><span>COMPOSER</span></div>
+      <div class="brand-mark" id="brandMark"><svg class="ic"><use href="#i-logo"/></svg></div>
+      <div class="brand-name">kampung<b>lagu</b>ponco</div>
+      <div class="brand-tag">AI Music Studio</div>
     </div>
-    <div class="side-label">WORKSPACE</div>
-    <button class="nav active" data-view="composer">✦ <span>Komposer</span></button>
-    <button class="nav" data-view="history">◷ <span>Riwayat</span></button>
-    <div class="side-bottom">
-      <button id="settingsBtn" class="nav">⚙ <span>Pengaturan API</span></button>
-      <div class="version">v1.1</div>
-    </div>
+
+    <button id="creditCard" class="credit-card" title="Kelola API key">
+      <span class="dot" id="creditDot"></span>
+      <span class="credit-lines">
+        <b id="creditMain">Belum ada API key</b>
+        <small id="creditSub">Klik untuk menambahkan</small>
+      </span>
+    </button>
+
+    <nav class="side-nav">
+      <button class="nav active" id="navCompose"><svg class="ic"><use href="#i-note"/></svg><span>Buat Lagu</span></button>
+      <button class="nav" id="navSettings"><svg class="ic"><use href="#i-sliders"/></svg><span>Pengaturan</span></button>
+    </nav>
+
+    <div class="side-foot">kampunglaguponco · v1.3</div>
   </aside>
 
-  <main class="main">
-    <header class="topbar">
-      <div>
-        <div class="crumb">WORKSPACE › KOMPOSER</div>
-        <h1>Buat Lagu</h1>
-      </div>
-      <div class="top-actions">
-        <span id="apiStatus" class="api-status"><i></i> API belum diatur</span>
-        <button id="creditBadge" class="credit-badge" style="display:none" title="Periksa saldo kredit"><span class="credit-dot"></span><span id="creditValue">—</span><small>kredit tersisa</small></button>
-        <button class="icon-btn" id="topSettings" title="Pengaturan">⚙</button>
-      </div>
-    </header>
+  <!-- ============ STAGE ============ -->
+  <div class="stage">
+    <div class="panes">
 
-    <section id="composerView" class="view">
-      <div class="panel">
-        <div class="section-label">MODE</div>
-        <div class="segmented mode-switch">
-          <button class="selected">Buat Baru</button>
-          <button disabled title="Segera hadir">Unggah Cover</button>
-        </div>
+      <!-- ===== KOMPOSER ===== -->
+      <section class="pane composer">
+        <header class="pane-head">
+          <div>
+            <div class="eyebrow">Workspace › Komposer</div>
+            <h1>Buat Lagu</h1>
+          </div>
+          <span class="pill gold" id="keyPill" title="Key yang dipakai untuk generate">API #—</span>
+        </header>
 
-        <div class="field-row">
-          <div class="field grow">
-            <label>JENIS</label>
-            <div class="segmented" id="typeSwitch">
-              <button data-type="instrumental">Instrumental</button>
-              <button data-type="vocal" class="selected">Vokal</button>
+        <div class="pane-scroll">
+          <div class="group">
+            <div class="row2">
+              <div class="field grow">
+                <label>Jenis</label>
+                <div class="segmented" id="typeSwitch">
+                  <button data-type="instrumental"><svg class="ic sm"><use href="#i-wave"/></svg>Instrumental</button>
+                  <button data-type="vocal" class="selected"><svg class="ic sm"><use href="#i-mic"/></svg>Vokal</button>
+                </div>
+              </div>
+              <div class="field model-field">
+                <label for="model">Model</label>
+                <select id="model">
+                  <option value="V6">V6 — terbaru</option>
+                  <option value="V6_MINI">V6 Mini</option>
+                  <option value="V6_WILD">V6 Wild</option>
+                </select>
+              </div>
+            </div>
+
+            <div id="vocalOptions" class="field">
+              <label>Gender Vokal</label>
+              <div class="segmented compact" id="genderSwitch">
+                <button data-gender="m" class="selected">Pria</button>
+                <button data-gender="f">Wanita</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="title">Judul</label>
+              <input id="title" maxlength="72" spellcheck="false" placeholder="Contoh: Meet Me Where the River Turns">
+              <div class="hint">Satu klik menghasilkan 2 lagu: <em>Judul - Lagu 1</em> dan <em>Judul - Lagu 2</em>.</div>
             </div>
           </div>
-          <div class="field model-field">
-            <label>MODEL</label>
-            <select id="model">
-              <option value="V6">V6 — terbaru</option>
-              <option value="V6_MINI">V6 Mini</option>
-              <option value="V6_WILD">V6 Wild</option>
-            </select>
+
+          <div class="group" id="lyricsGroup">
+            <div class="group-head">
+              <div class="tabs" id="lyricTabs">
+                <button class="tab active" data-tab="1">Lirik Lagu 1<i class="tab-dot" id="dot1"></i></button>
+                <button class="tab" data-tab="2">Lirik Lagu 2<i class="tab-dot" id="dot2"></i></button>
+              </div>
+              <div class="tools">
+                <span class="counter"><span id="lyricCount">0</span>/5000</span>
+                <button class="small-btn" id="copyLyrics"><svg class="ic xs"><use href="#i-copy"/></svg><span>Salin</span></button>
+                <button class="small-btn danger" id="clearLyrics"><svg class="ic xs"><use href="#i-trash"/></svg><span>Hapus</span></button>
+              </div>
+            </div>
+            <textarea id="lyrics1" class="lyrics" maxlength="5000" spellcheck="false" placeholder="[Verse 1]&#10;&#10;Tulis lirik Lagu 1 di sini..."></textarea>
+            <textarea id="lyrics2" class="lyrics hidden" maxlength="5000" spellcheck="false" placeholder="[Verse 1]&#10;&#10;Lirik Lagu 2 — berbeda dari Lagu 1..."></textarea>
+          </div>
+
+          <div class="group">
+            <div class="group-head">
+              <label for="style" class="inline">Style Utama <span class="req">wajib</span></label>
+              <div class="tools">
+                <span class="counter"><span id="styleCount">0</span>/1000</span>
+                <button class="small-btn" id="copyStyle"><svg class="ic xs"><use href="#i-copy"/></svg><span>Salin</span></button>
+                <button class="small-btn danger" id="clearStyle"><svg class="ic xs"><use href="#i-trash"/></svg><span>Hapus</span></button>
+              </div>
+            </div>
+            <textarea id="style" class="style" maxlength="1000" spellcheck="false" placeholder="Emotional contemporary worship ballad, 70 BPM, warm male vocal, piano and strings..."></textarea>
+            <div class="hint">Genre, mood, tempo, dan instrumen. Hindari nama artis/band — API sering menolaknya.</div>
+
+            <div class="row2 tight">
+              <div class="field grow">
+                <label for="negative">Negative Tags <span class="optional">opsional</span></label>
+                <input id="negative" spellcheck="false" placeholder="heavy metal, distorted vocals">
+              </div>
+              <div class="field variety-field">
+                <label for="variety">Variasi</label>
+                <div class="range-line">
+                  <input id="variety" type="range" min="0" max="4" value="2">
+                  <b id="varietyValue">2 · Tinggi</b>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="errorBox" class="error hidden" role="alert"></div>
+
+          <div id="taskBox" class="taskbox hidden" role="status">
+            <div class="task-row"><span class="spinner"></span><b>Generasi berjalan</b><small>Jangan tutup aplikasi sampai selesai</small></div>
+            <div class="task-line"><span>Lagu 1</span><code id="task1Id">—</code><em id="task1State">menunggu…</em></div>
+            <div class="task-line"><span>Lagu 2</span><code id="task2Id">—</code><em id="task2State">menunggu…</em></div>
+            <div class="bar"><i></i></div>
           </div>
         </div>
 
-        <div id="vocalOptions" class="field">
-          <label>GENDER VOKAL</label>
-          <div class="segmented compact" id="genderSwitch">
-            <button data-gender="m" class="selected">♂ Pria</button>
-            <button data-gender="f">♀ Wanita</button>
+        <footer class="composer-foot">
+          <button id="generateBtn" class="generate-btn">
+            <svg class="ic"><use href="#i-spark"/></svg>
+            <span>BUAT 2 LAGU</span>
+            <small id="genKey">API #1</small>
+          </button>
+          <button id="resetBtn" class="clear-btn"><svg class="ic sm"><use href="#i-reset"/></svg>Bersihkan</button>
+        </footer>
+      </section>
+
+      <!-- ===== LIBRARY ===== -->
+      <section class="pane library">
+        <header class="pane-head">
+          <div>
+            <div class="eyebrow">Workspace</div>
+            <h1>Library</h1>
+          </div>
+          <button id="clearAll" class="small-btn danger"><svg class="ic xs"><use href="#i-trash"/></svg><span>Hapus semua</span></button>
+        </header>
+
+        <div class="lib-tools">
+          <div class="search">
+            <svg class="ic sm"><use href="#i-search"/></svg>
+            <input id="search" spellcheck="false" placeholder="Cari judul atau style…">
+            <span class="count-badge" id="libCount">0</span>
+          </div>
+          <div class="segmented filters" id="filters">
+            <button data-filter="all" class="selected">Semua</button>
+            <button data-filter="liked">Disukai</button>
           </div>
         </div>
 
-        <div class="field">
-          <label for="title">Judul Lagu</label>
-          <input id="title" maxlength="80" placeholder="Contoh: A Thousand Prayers, One Faith">
-        </div>
+        <div class="pane-scroll lib-scroll" id="libList"></div>
+      </section>
 
-        <div class="lyrics-heading">
-          <label>Lirik Lagu 1</label>
-          <div class="counter"><span id="count1">0</span>/5000</div>
+      <!-- ===== DETAIL ===== -->
+      <section class="pane detail" id="detailPane">
+        <button class="detail-close" id="detailClose" aria-label="Tutup detail"><svg class="ic sm"><use href="#i-close"/></svg></button>
+        <div id="detailEmpty" class="empty">
+          <div class="empty-ic"><svg class="ic lg"><use href="#i-note"/></svg></div>
+          <b>Pilih sebuah lagu</b>
+          <p>Detail style dan lirik akan tampil di sini.</p>
         </div>
-        <textarea id="lyrics1" maxlength="5000" class="lyrics" placeholder="[Verse 1]&#10;&#10;Tulis lirik di sini..."></textarea>
-        <div class="lyrics-tools">
-          <button class="small-btn" data-copy="lyrics1">Salin</button>
-          <button class="small-btn" id="clearLyrics1">Hapus</button>
-        </div>
-
-        <div class="second-toggle">
-          <label class="check"><input type="checkbox" id="twoSongs" checked><span></span></label>
-          <div><b>Generate 2 lagu dengan lirik berbeda</b><small>Mengirim dua request terpisah ke Kie.ai</small></div>
-        </div>
-
-        <div id="secondLyricsBlock">
-          <div class="lyrics-heading">
-            <label>Lirik Lagu 2</label>
-            <div class="counter"><span id="count2">0</span>/5000</div>
-          </div>
-          <textarea id="lyrics2" maxlength="5000" class="lyrics" placeholder="[Verse 1]&#10;&#10;Lirik berbeda dari Lagu 1..."></textarea>
-          <div class="lyrics-tools">
-            <button class="small-btn" data-copy="lyrics2">Salin</button>
-            <button class="small-btn" id="clearLyrics2">Hapus</button>
-          </div>
-        </div>
-
-        <div class="field">
-          <div class="label-line">
-            <label for="style">STYLE UTAMA (WAJIB)</label>
-            <div class="counter"><span id="styleCount">0</span>/1000</div>
-          </div>
-          <textarea id="style" class="style" maxlength="1000" placeholder="Emotional contemporary Christian worship ballad, 70 BPM, 4/4, warm male vocal..."></textarea>
-          <div class="hint">Genre, mood, tempo, instrumen, karakter vokal.</div>
-        </div>
-
-        <div class="field">
-          <label for="negative">NEGATIVE TAGS <span class="optional">(opsional)</span></label>
-          <input id="negative" placeholder="Contoh: heavy metal, distorted vocals">
-        </div>
-
-        <div class="field">
-          <label for="variety">TINGKAT VARIASI</label>
-          <div class="range-line">
-            <input id="variety" type="range" min="0" max="4" value="2">
-            <b id="varietyValue">2 · Tinggi</b>
-          </div>
-        </div>
-
-        <div class="composer-footer"><button id="resetBtn" class="reset-btn">Reset Form</button><button id="generateBtn" class="generate-btn"><span class="generate-icon">✦</span> BUAT LAGU <span id="generateCount" class="generate-count">2 LAGU</span></button></div>
-        <div id="errorBox" class="error hidden"></div>
-        <div id="progress" class="hidden" style="margin-top:14px;text-align:center;color:#8a93a8;">
-          <div id="taskLabel">GENERASI BERJALAN</div>
-          <div id="taskSub" style="font-size:12px;margin-top:4px;"></div>
-          <div id="progressText" style="margin-top:8px;font-size:13px;"></div>
-        </div>
-      </div>
-
-      <div class="results-section" style="margin-top:20px;">
-        <div class="results-head" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-          <div class="section-label" style="margin:0;">HASIL</div>
-          <span id="resultCount" class="result-count">0 hasil</span>
-        </div>
-        <div id="results" class="results-grid"></div>
-      </div>
-    </section>
-
-    <section id="historyView" class="view hidden">
-      <div class="panel">
-        <h2 style="margin-top:0;">Riwayat</h2>
-        <p style="color:#8a93a8;">Fitur riwayat akan ditambahkan di versi berikutnya.</p>
-        <button id="backComposer" class="generate-btn" style="max-width:200px;">Kembali ke Komposer</button>
-      </div>
-    </section>
-  </main>
-</div>
-
-<div id="settingsModal" class="modal hidden">
-  <div class="modal-card">
-    <div class="modal-head"><div><span class="modal-eyebrow">KONEKSI</span><b>Pengaturan API Key</b></div><button id="closeSettings" class="modal-close" aria-label="Tutup">×</button></div>
-    <p>Masukkan Kie.ai API Key. Disimpan terenkripsi di komputer ini.</p>
-    <input id="apiKey" type="password" placeholder="sk-...">
-    <div class="modal-actions">
-      <button id="clearKey" class="reset-btn">Hapus Key</button>
-      <button id="saveKey" class="primary-btn">Simpan</button>
+        <div id="detailBody" class="detail-body hidden"></div>
+      </section>
     </div>
-    <div id="settingsMessage" class="settings-message" role="status"></div><div class="hint">Key disimpan terenkripsi di komputer ini. Jangan bagikan API key kamu.</div>
+
+    <!-- ===== PLAYER ===== -->
+    <footer class="player hidden" id="player">
+      <div class="p-info">
+        <div class="p-cover" id="pCover"></div>
+        <div class="p-text"><b id="pTitle">—</b><small id="pSub">—</small></div>
+      </div>
+      <div class="p-center">
+        <div class="p-btns">
+          <button class="p-btn" id="pPrev" aria-label="Sebelumnya"><svg class="ic"><use href="#i-prev"/></svg></button>
+          <button class="p-btn main" id="pPlay" aria-label="Putar/Jeda"><svg class="ic"><use href="#i-play"/></svg></button>
+          <button class="p-btn" id="pNext" aria-label="Berikutnya"><svg class="ic"><use href="#i-next"/></svg></button>
+        </div>
+        <div class="p-seek">
+          <span id="pCur">0:00</span>
+          <input id="pBar" class="seek" type="range" min="0" max="1000" value="0">
+          <span id="pDur">0:00</span>
+        </div>
+      </div>
+      <div class="p-right">
+        <button class="p-btn" id="pDownload" title="Unduh" aria-label="Unduh"><svg class="ic"><use href="#i-download"/></svg></button>
+        <svg class="ic sm muted"><use href="#i-volume"/></svg>
+        <input id="pVol" class="seek vol" type="range" min="0" max="100" value="80">
+        <button class="p-btn" id="pClose" title="Tutup pemutar" aria-label="Tutup pemutar"><svg class="ic sm"><use href="#i-close"/></svg></button>
+      </div>
+      <audio id="audio" preload="none"></audio>
+    </footer>
   </div>
 </div>
 
+<!-- ============ MODAL API ============ -->
+<div id="settingsModal" class="modal hidden">
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-head">
+      <div><span class="eyebrow gold">Koneksi</span><b id="modalTitle">Pengaturan API Key</b></div>
+      <button id="closeSettings" class="icon-btn" aria-label="Tutup"><svg class="ic sm"><use href="#i-close"/></svg></button>
+    </div>
+
+    <div class="sync-bar">
+      <div><small>Total sisa kredit (online)</small><b id="totalCredits">—</b></div>
+      <button id="syncKeys" class="small-btn"><svg class="ic xs"><use href="#i-reset"/></svg><span>Sinkron ulang</span></button>
+    </div>
+
+    <div id="keyList" class="key-list"></div>
+
+    <label class="modal-label" for="apiKey">Tambah API key</label>
+    <div class="add-row">
+      <input id="apiKey" type="password" placeholder="Tempel Kie.ai API key…" autocomplete="off" spellcheck="false">
+      <button id="addKey" class="primary-btn">Tambah</button>
+    </div>
+    <div id="settingsMessage" class="settings-message" role="status"></div>
+    <div class="hint">Disimpan terenkripsi di komputer ini. Saldo diambil langsung dari server Kie.ai setiap aplikasi dibuka. Satu kali generate memakai satu key (key aktif).</div>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden" role="status"></div>
 <script src="renderer.js"></script>
 </body>
 </html>

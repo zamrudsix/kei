@@ -1,18 +1,22 @@
 const { app, BrowserWindow, ipcMain, safeStorage, shell, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 
 let mainWindow;
-const secretFile = () => path.join(app.getPath('userData'), 'kie-key.bin');
+const keysFile = () => path.join(app.getPath('userData'), 'kie-keys.json');
+const legacyFile = () => path.join(app.getPath('userData'), 'kie-key.bin'); // v1.1 (satu key)
 
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 1450,
-    height: 960,
-    minWidth: 1050,
-    minHeight: 720,
-    backgroundColor: '#090b11',
-    title: 'AI Music Composer',
+    width: 1680,
+    height: 980,
+    minWidth: 1180,
+    minHeight: 700,
+    backgroundColor: '#0a0a0b',
+    title: 'kampunglaguponco',
+    autoHideMenuBar: true,
+    icon: path.join(__dirname, '..', 'icon.ico'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -29,21 +33,51 @@ app.whenReady().then(() => {
 });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 
-ipcMain.handle('key:save', async (_event, key) => {
-  if (typeof key !== 'string' || !key.trim()) throw new Error('API key kosong.');
+/* ---------- penyimpanan key (terenkripsi safeStorage) ---------- */
+function requireCrypto() {
   if (!safeStorage.isEncryptionAvailable()) throw new Error('Penyimpanan terenkripsi Windows tidak tersedia.');
-  fs.mkdirSync(path.dirname(secretFile()), { recursive: true });
-  fs.writeFileSync(secretFile(), safeStorage.encryptString(key.trim()));
-  return true;
-});
-ipcMain.handle('key:status', async () => fs.existsSync(secretFile()));
-ipcMain.handle('key:clear', async () => { if (fs.existsSync(secretFile())) fs.unlinkSync(secretFile()); return true; });
-ipcMain.handle('kie:request', async (_event, { endpoint, method = 'GET', body }) => {
-  if (!fs.existsSync(secretFile())) throw new Error('Masukkan Kie.ai API Key terlebih dahulu melalui Pengaturan.');
-  if (!safeStorage.isEncryptionAvailable()) throw new Error('Penyimpanan terenkripsi tidak tersedia.');
-  const key = safeStorage.decryptString(fs.readFileSync(secretFile()));
-  const url = `https://api.kie.ai${endpoint}`;
-  const response = await fetch(url, {
+}
+function makeEntry(key) {
+  return {
+    id: crypto.randomUUID(),
+    hint: key.length > 8 ? `${key.slice(0, 3)}…${key.slice(-4)}` : '••••',
+    data: safeStorage.encryptString(key).toString('base64')
+  };
+}
+const decrypt = (entry) => safeStorage.decryptString(Buffer.from(entry.data, 'base64'));
+
+function writeStore(store) {
+  fs.mkdirSync(path.dirname(keysFile()), { recursive: true });
+  fs.writeFileSync(keysFile(), JSON.stringify(store));
+}
+function readStore() {
+  let store = { active: null, keys: [] };
+  try { if (fs.existsSync(keysFile())) store = JSON.parse(fs.readFileSync(keysFile(), 'utf8')); } catch { /* file rusak -> kosong */ }
+  if (!Array.isArray(store.keys)) store.keys = [];
+  // migrasi dari v1.1 (satu key)
+  if (!store.keys.length && fs.existsSync(legacyFile())) {
+    try {
+      requireCrypto();
+      const entry = makeEntry(safeStorage.decryptString(fs.readFileSync(legacyFile())));
+      store = { active: entry.id, keys: [entry] };
+      writeStore(store);
+      fs.unlinkSync(legacyFile());
+    } catch { /* abaikan, user bisa input ulang */ }
+  }
+  if (store.keys.length && !store.keys.some(k => k.id === store.active)) store.active = store.keys[0].id;
+  return store;
+}
+function pickKey(keyId) {
+  requireCrypto();
+  const store = readStore();
+  const entry = store.keys.find(k => k.id === (keyId || store.active));
+  if (!entry) throw new Error('Masukkan Kie.ai API Key terlebih dahulu melalui Pengaturan.');
+  return decrypt(entry);
+}
+
+/* ---------- Kie.ai ---------- */
+async function kieFetch(key, endpoint, method = 'GET', body) {
+  const response = await fetch(`https://api.kie.ai${endpoint}`, {
     method,
     headers: { 'Authorization': `Bearer ${key}`, 'Content-Type': 'application/json' },
     ...(body ? { body: JSON.stringify(body) } : {})
@@ -53,8 +87,55 @@ ipcMain.handle('kie:request', async (_event, { endpoint, method = 'GET', body })
     throw new Error(data.msg || `Kie.ai mengembalikan HTTP ${response.status}`);
   }
   return data;
+}
+function parseCredits(res) {
+  const d = res?.data;
+  if (typeof d === 'number') return d;
+  const v = res?.credits ?? d?.credits ?? d?.balance ?? d?.remaining;
+  return v == null || !Number.isFinite(Number(v)) ? null : Number(v);
+}
+
+ipcMain.handle('keys:list', async () => {
+  const store = readStore();
+  return store.keys.map(k => ({ id: k.id, hint: k.hint, active: k.id === store.active }));
 });
-ipcMain.handle('file:download', async (_event, url, suggestedName) => {
+ipcMain.handle('keys:add', async (_e, key) => {
+  if (typeof key !== 'string' || !key.trim()) throw new Error('API key kosong.');
+  requireCrypto();
+  const store = readStore();
+  const clean = key.trim();
+  if (store.keys.some(k => { try { return decrypt(k) === clean; } catch { return false; } })) throw new Error('API key ini sudah tersimpan.');
+  const entry = makeEntry(clean);
+  store.keys.push(entry);
+  if (!store.active) store.active = entry.id;
+  writeStore(store);
+  return entry.id;
+});
+ipcMain.handle('keys:remove', async (_e, id) => {
+  const store = readStore();
+  store.keys = store.keys.filter(k => k.id !== id);
+  if (store.active === id) store.active = store.keys[0]?.id || null;
+  writeStore(store);
+  return true;
+});
+ipcMain.handle('keys:activate', async (_e, id) => {
+  const store = readStore();
+  if (!store.keys.some(k => k.id === id)) throw new Error('Key tidak ditemukan.');
+  store.active = id;
+  writeStore(store);
+  return true;
+});
+// sisa kredit langsung dari server Kie.ai
+ipcMain.handle('keys:credits', async (_e, id) => parseCredits(await kieFetch(pickKey(id), '/api/v1/chat/credit')));
+
+ipcMain.handle('kie:request', async (_e, { keyId, endpoint, method = 'GET', body }) => {
+  if (typeof endpoint !== 'string' || !endpoint.startsWith('/api/')) throw new Error('Endpoint tidak valid.');
+  return kieFetch(pickKey(keyId), endpoint, method, body);
+});
+
+/* ---------- file ---------- */
+ipcMain.handle('file:download', async (_e, url, suggestedName) => {
+  if (typeof url !== 'string' || !/^https:\/\//i.test(url)) throw new Error('URL audio tidak valid.');
   const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
     defaultPath: suggestedName || 'music.mp3',
     filters: [{ name: 'Audio', extensions: ['mp3', 'wav', 'm4a'] }]
@@ -65,6 +146,6 @@ ipcMain.handle('file:download', async (_event, url, suggestedName) => {
   fs.writeFileSync(filePath, Buffer.from(await response.arrayBuffer()));
   return { canceled: false, filePath };
 });
-ipcMain.handle('open:external', async (_event, url) => {
+ipcMain.handle('open:external', async (_e, url) => {
   if (typeof url === 'string' && /^https:\/\//i.test(url)) return shell.openExternal(url);
 });

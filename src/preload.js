@@ -1,8 +1,10 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('composer', {
-  saveKey: (key) => ipcRenderer.invoke('key:save', key),
-  keyStatus: () => ipcRenderer.invoke('key:status'),
-  clearKey: () => ipcRenderer.invoke('key:clear'),
+  listKeys: () => ipcRenderer.invoke('keys:list'),
+  addKey: (key) => ipcRenderer.invoke('keys:add', key),
+  removeKey: (id) => ipcRenderer.invoke('keys:remove', id),
+  activateKey: (id) => ipcRenderer.invoke('keys:activate', id),
+  keyCredits: (id) => ipcRenderer.invoke('keys:credits', id),
   kieRequest: (payload) => ipcRenderer.invoke('kie:request', payload),
   download: (url, name) => ipcRenderer.invoke('file:download', url, name),
   openExternal: (url) => ipcRenderer.invoke('open:external', url)

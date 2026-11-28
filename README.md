@@ -1,38 +1,32 @@
-# AI Music Composer v1.1 (Windows MSI)
+# kampunglaguponco v1.3
 
-Aplikasi desktop Electron dengan UI dark studio dan integrasi Kie.ai Music API.
+Aplikasi desktop (Electron) untuk membuat lagu dengan Kie.ai Music API. Tema hitam-emas, layout 3 panel
+(Komposer · Library · Detail) dengan pemutar di bawah.
 
 ## Fitur
-- Mode vokal / instrumental
-- Model Kie.ai V6, V6 Mini, dan V6 Wild
-- Pilihan vokal pria / wanita
-- Judul, lirik, style, negative tags, dan tingkat variasi
-- Mode Generate 2 lagu dengan lirik berbeda
-- Player hasil audio + tombol download
-- API key disimpan terenkripsi (Electron safeStorage)
-- GitHub Actions otomatis build installer `.msi`
+- **1 klik = 2 lagu** berbeda (Lirik Lagu 1 & Lagu 2), dijalankan paralel dengan **1 API key** yang sama
+- Mode vokal / instrumental, model V6 / V6 Mini / V6 Wild, gender vokal, style, negative tags, variasi
+- **Banyak API key** (API #1, #2, …) dengan pilihan key aktif; semua terenkripsi (Electron safeStorage)
+- **Sisa kredit tiap key diambil online** dari server Kie.ai setiap aplikasi dibuka (dan tiap 60 detik untuk key aktif)
+- **Library** lokal: cari, filter Disukai, putar, unduh, "Ulang" (muat ulang parameter), hapus
+- Task yang sedang berjalan otomatis dilanjutkan jika aplikasi sempat ditutup
+- Pemutar bawah: prev / play / next, seek, volume, unduh
 
-## Cara Build MSI via GitHub Actions
-1. Upload seluruh isi folder ini ke repository GitHub (termasuk folder `.github`).
-2. Push ke branch `main`.
-3. Buat tag versi:
-   ```bash
-   git tag v1.1
-   git push origin v1.1
-   ```
-4. Atau buka tab **Actions** → pilih **Build Windows MSI** → **Run workflow**.
-5. Setelah selesai, download artifact `AI-Music-Composer-Windows-MSI-v1.1`.
+## Logo sendiri (opsional)
+Taruh file logo di `src/assets/logo.png` (persegi, PNG). Jika ada, otomatis dipakai di sidebar.
 
-## Jalankan Lokal
+## Jalankan lokal
 ```bash
 npm install
 npm start
 ```
 
-## Kie.ai API
-- Endpoint: `https://api.kie.ai`
-- Jangan commit API key ke GitHub.
+## Build MSI via GitHub Actions
+1. Upload seluruh isi folder ke repository GitHub (termasuk `.github`).
+2. `git tag v1.3 && git push origin v1.3` — atau jalankan manual dari tab **Actions** → **Build Windows MSI**.
+3. Download artifact `.msi` setelah selesai.
 
 ## Catatan
-- Installer MSI belum di-code-sign. Windows SmartScreen mungkin muncul peringatan.
-- Versi 1.1 adalah fondasi fungsional.
+- API key tidak pernah ikut ke GitHub; disimpan terenkripsi di folder data aplikasi.
+- Key lama dari v1.1/v1.2 otomatis dimigrasi menjadi API #1.
+- Installer belum di-code-sign, jadi Windows SmartScreen mungkin menampilkan peringatan.
