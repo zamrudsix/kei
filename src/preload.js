@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('composer', {
   activateKey: (id) => ipcRenderer.invoke('keys:activate', id),
   keyCredits: (id) => ipcRenderer.invoke('keys:credits', id),
   kieRequest: (payload) => ipcRenderer.invoke('kie:request', payload),
+  uploadAudio: (payload) => ipcRenderer.invoke('audio:upload', payload),
   download: (url, name) => ipcRenderer.invoke('file:download', url, name),
   openExternal: (url) => ipcRenderer.invoke('open:external', url)
 });

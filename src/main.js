@@ -16,7 +16,7 @@ function createWindow() {
     backgroundColor: '#0a0a0b',
     title: 'kampunglaguponco',
     autoHideMenuBar: true,
-    icon: path.join(__dirname, '..', 'icon.ico'),
+    icon: path.join(__dirname, '..', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -131,6 +131,29 @@ ipcMain.handle('keys:credits', async (_e, id) => parseCredits(await kieFetch(pic
 ipcMain.handle('kie:request', async (_e, { keyId, endpoint, method = 'GET', body }) => {
   if (typeof endpoint !== 'string' || !endpoint.startsWith('/api/')) throw new Error('Endpoint tidak valid.');
   return kieFetch(pickKey(keyId), endpoint, method, body);
+});
+
+/* ---------- upload lagu sumber (untuk Cover) ---------- */
+const MAX_UPLOAD = 60 * 1024 * 1024;   // 60 MB
+ipcMain.handle('audio:upload', async (_e, { keyId, name, mime, data }) => {
+  const key = pickKey(keyId);
+  const buf = Buffer.from(data);
+  if (!buf.length) throw new Error('File audio kosong.');
+  if (buf.length > MAX_UPLOAD) throw new Error('File terlalu besar (maksimal 60 MB).');
+  const safe = String(name || 'audio.mp3').replace(/[^a-z0-9._-]/gi, '_').slice(-80) || 'audio.mp3';
+  const form = new FormData();
+  form.append('file', new Blob([buf], { type: mime || 'audio/mpeg' }), safe);
+  form.append('uploadPath', 'klp/uploads');
+  form.append('fileName', `${Date.now().toString(36)}-${safe}`);
+  const response = await fetch('https://kieai.redpandaai.co/api/file-stream-upload', {
+    method: 'POST', headers: { 'Authorization': `Bearer ${key}` }, body: form
+  });
+  const json = await response.json().catch(() => ({}));
+  const url = json?.data?.downloadUrl;
+  if (!response.ok || (typeof json.code === 'number' && json.code !== 200) || !url) {
+    throw new Error(json.msg || `Upload gagal (HTTP ${response.status})`);
+  }
+  return { url, name: safe, size: buf.length, at: Date.now() };
 });
 
 /* ---------- file ---------- */

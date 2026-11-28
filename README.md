@@ -1,20 +1,23 @@
-# kampunglaguponco v1.4
+# kampunglaguponco v1.5
 
 Aplikasi desktop (Electron) untuk membuat lagu dengan Kie.ai Music API. Tema hitam-emas, layout 3 panel
 (Komposer · Library · Detail) dengan pemutar di bawah.
 
 ## Fitur
-- **1 klik = 2 lagu** berbeda (Lirik Lagu 1 & Lagu 2), dijalankan paralel dengan **1 API key** yang sama
-- Mode vokal / instrumental, model V6 / V6 Mini / V6 Wild, gender vokal, style, negative tags, variasi
-- **Banyak API key** (API #1, #2, …) dengan pilihan key aktif; semua terenkripsi (Electron safeStorage)
-- **Saldo semua key dijumlahkan otomatis** (mis. sisa 8 + key baru 80 = 88) dan disinkronkan online dari Kie.ai: saat aplikasi dibuka, tiap 30 detik, saat jendela aktif, dan sebelum generate — tanpa tombol sinkron
-- **1 lagu = 6 kredit → 1 generate (2 lagu beda lirik) = 12 kredit**; dipakai 1 key, otomatis pindah ke key lain yang saldonya cukup
-- **Library** lokal: cari, filter Disukai, putar, unduh, "Ulang" (muat ulang parameter), hapus
-- Task yang sedang berjalan otomatis dilanjutkan jika aplikasi sempat ditutup
-- Pemutar bawah: prev / play / next, seek, volume, unduh
+- **Kredit transparan**: Kie.ai menagih **12 kredit per task**, dan 1 task menghasilkan **2 versi** lagu (A & B). Kedua versi kini disimpan ke Library (versi lama membuang versi B).
+  - Mode **Hemat** = 1 lirik → 2 versi = **12 kredit**
+  - Mode **Duo Lirik** = 2 lirik → 4 lagu = **24 kredit**
+  - **Batas kredit per klik** (default 12) di Pengaturan sebagai pengaman
+- **Cover Lagu Saya**: upload lagu/backsound sendiri (maks 8 menit), tulis lirik baru → AI membuat ulang dengan melodi & aransemen yang sama. Upload ke Kie.ai gratis, file aktif 24 jam.
+- **Studio Lab**: Variasi, Kekuatan Style, Keanehan/Eksperimen, Kemiripan dengan lagu asli, Durasi target, Persona/Voice ID (suara khas)
+- Preset **Genre Nusantara** (Koplo, Campursari, Keroncong, Gamelan Fusion, dll), tombol **Acak Ramuan**, dan tag lirik sekali klik ([Verse], [Chorus], …)
+- Draft form tersimpan otomatis
+- **Banyak API key**, terenkripsi (Electron safeStorage), saldo semua key dijumlahkan & disinkronkan online; 2 task bisa dibagi ke key berbeda
+- **Library** lokal: cari, filter Disukai, putar, unduh, "Ulang", hapus
+- Task yang berjalan otomatis dilanjutkan jika aplikasi sempat ditutup
 
-## Logo sendiri (opsional)
-Taruh file logo di `src/assets/logo.png` (persegi, PNG). Jika ada, otomatis dipakai di sidebar.
+## Icon Ponco
+Icon aplikasi: `icon.ico` (installer/taskbar) dan `src/assets/logo.png` (sidebar). Ganti kedua file untuk memakai logo lain.
 
 ## Jalankan lokal
 ```bash
@@ -24,7 +27,7 @@ npm start
 
 ## Build MSI via GitHub Actions
 1. Upload seluruh isi folder ke repository GitHub (termasuk `.github`).
-2. `git tag v1.4 && git push origin v1.4` — atau jalankan manual dari tab **Actions** → **Build Windows MSI**.
+2. `git tag v1.5 && git push origin v1.5` — atau jalankan manual dari tab **Actions** → **Build Windows MSI**.
 3. Download artifact `.msi` setelah selesai.
 
 ## Catatan
