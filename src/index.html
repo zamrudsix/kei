@@ -56,7 +56,7 @@
       <button class="nav" id="navSettings"><svg class="ic"><use href="#i-sliders"/></svg><span>Pengaturan</span></button>
     </nav>
 
-    <div class="side-foot">kampunglaguponco · v1.3</div>
+    <div class="side-foot">kampunglaguponco · v1.4</div>
   </aside>
 
   <!-- ============ STAGE ============ -->
@@ -246,8 +246,8 @@
     </div>
 
     <div class="sync-bar">
-      <div><small>Total sisa kredit (online)</small><b id="totalCredits">—</b></div>
-      <button id="syncKeys" class="small-btn"><svg class="ic xs"><use href="#i-reset"/></svg><span>Sinkron ulang</span></button>
+      <div><small>Total saldo gabungan semua key</small><b id="totalCredits">—</b></div>
+      <span id="syncStamp" class="sync-stamp"></span>
     </div>
 
     <div id="keyList" class="key-list"></div>
@@ -258,7 +258,7 @@
       <button id="addKey" class="primary-btn">Tambah</button>
     </div>
     <div id="settingsMessage" class="settings-message" role="status"></div>
-    <div class="hint">Disimpan terenkripsi di komputer ini. Saldo diambil langsung dari server Kie.ai setiap aplikasi dibuka. Satu kali generate memakai satu key (key aktif).</div>
+    <div class="hint">Saldo semua key dijumlahkan dan disinkronkan otomatis dari server Kie.ai (saat aplikasi dibuka, tiap 30 detik, dan sebelum generate). 1 lagu = 6 kredit, jadi 1 generate (2 lagu beda lirik) = 12 kredit dan memakai 1 key yang saldonya cukup — otomatis pindah ke key lain bila key utama kurang. Key disimpan terenkripsi di komputer ini.</div>
   </div>
 </div>
 

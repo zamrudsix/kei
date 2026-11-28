@@ -13,7 +13,7 @@ async function main() {
     exe: 'kampunglaguponco.exe',
     name: 'kampunglaguponco',
     manufacturer: 'kampunglaguponco',
-    version: '1.3.0',
+    version: '1.4.0',
     arch: 'x64',
     language: 1033,
     icon: path.join(root, 'icon.ico'),

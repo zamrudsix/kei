@@ -1,4 +1,4 @@
-# kampunglaguponco v1.3
+# kampunglaguponco v1.4
 
 Aplikasi desktop (Electron) untuk membuat lagu dengan Kie.ai Music API. Tema hitam-emas, layout 3 panel
 (Komposer · Library · Detail) dengan pemutar di bawah.
@@ -7,7 +7,8 @@ Aplikasi desktop (Electron) untuk membuat lagu dengan Kie.ai Music API. Tema hit
 - **1 klik = 2 lagu** berbeda (Lirik Lagu 1 & Lagu 2), dijalankan paralel dengan **1 API key** yang sama
 - Mode vokal / instrumental, model V6 / V6 Mini / V6 Wild, gender vokal, style, negative tags, variasi
 - **Banyak API key** (API #1, #2, …) dengan pilihan key aktif; semua terenkripsi (Electron safeStorage)
-- **Sisa kredit tiap key diambil online** dari server Kie.ai setiap aplikasi dibuka (dan tiap 60 detik untuk key aktif)
+- **Saldo semua key dijumlahkan otomatis** (mis. sisa 8 + key baru 80 = 88) dan disinkronkan online dari Kie.ai: saat aplikasi dibuka, tiap 30 detik, saat jendela aktif, dan sebelum generate — tanpa tombol sinkron
+- **1 lagu = 6 kredit → 1 generate (2 lagu beda lirik) = 12 kredit**; dipakai 1 key, otomatis pindah ke key lain yang saldonya cukup
 - **Library** lokal: cari, filter Disukai, putar, unduh, "Ulang" (muat ulang parameter), hapus
 - Task yang sedang berjalan otomatis dilanjutkan jika aplikasi sempat ditutup
 - Pemutar bawah: prev / play / next, seek, volume, unduh
@@ -23,7 +24,7 @@ npm start
 
 ## Build MSI via GitHub Actions
 1. Upload seluruh isi folder ke repository GitHub (termasuk `.github`).
-2. `git tag v1.3 && git push origin v1.3` — atau jalankan manual dari tab **Actions** → **Build Windows MSI**.
+2. `git tag v1.4 && git push origin v1.4` — atau jalankan manual dari tab **Actions** → **Build Windows MSI**.
 3. Download artifact `.msi` setelah selesai.
 
 ## Catatan

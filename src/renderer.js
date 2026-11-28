@@ -50,69 +50,91 @@ function fileName(t) { return `${(t.title || 'music').replace(/[^a-z0-9-_ ]/gi, 
 /* ====================================================
    API KEY & KREDIT (sinkron online)
    ==================================================== */
+const COST_PER_SONG = 6, SONGS = 2, JOB_COST = COST_PER_SONG * SONGS;   // 1 lagu = 6 kredit → 2 lagu = 12
 const activeKey = () => keys.find(k => k.active) || null;
 const keyNo = (id) => keys.findIndex(k => k.id === id) + 1;
-const creditText = (c) => !c ? '—' : c.loading ? '…' : c.error ? 'gagal' : nf.format(c.value ?? 0);
+const creditOf = (id) => Number.isFinite(credits[id]?.value) ? credits[id].value : null;
+const totalCredits = () => keys.reduce((s, k) => s + (creditOf(k.id) || 0), 0);   // saldo gabungan semua key
+let lastSync = 0;
+
+// Pilih key untuk 1x generate (2 lagu = 12 kredit): key pilihan dulu, kalau saldo kurang pindah ke key lain yang cukup.
+function chooseKey() {
+  const pref = activeKey();
+  const ordered = [pref, ...keys.filter(k => k !== pref)].filter(Boolean);
+  const enough = ordered.find(k => (creditOf(k.id) ?? -1) >= JOB_COST);
+  if (enough) return { key: enough };
+  const unknown = ordered.find(k => creditOf(k.id) === null);   // saldo belum diketahui → biar server yang menilai
+  if (unknown) return { key: unknown };
+  const best = [...ordered].sort((x, y) => creditOf(y.id) - creditOf(x.id))[0];
+  return { key: null, best };
+}
 
 function renderKeyUI() {
-  const a = activeKey(), n = a ? keyNo(a.id) : 0, c = a ? credits[a.id] : null;
-  $('creditDot').className = 'dot ' + (!a ? '' : c?.error ? 'err' : c && !c.loading ? 'ok' : '');
-  $('creditMain').textContent = !a ? 'Belum ada API key' : c?.loading || !c ? `API #${n} · menyinkronkan…` : c.error ? `API #${n} · gagal cek` : `${nf.format(c.value ?? 0)} kredit`;
-  $('creditSub').textContent = !a ? 'Klik untuk menambahkan' : `API #${n} aktif · ${keys.length} kunci lokal`;
-  $('keyPill').textContent = a ? `API #${n}${c && !c.loading && !c.error ? ` · ${nf.format(c.value ?? 0)} kredit` : ''}` : 'Belum ada API key';
-  $('genKey').textContent = a ? `API #${n}` : 'API —';
+  const known = keys.some(k => creditOf(k.id) !== null);
+  const sel = chooseKey().key;
+  $('creditDot').className = 'dot ' + (!keys.length ? '' : known ? 'ok' : keys.every(k => credits[k.id]?.error) ? 'err' : '');
+  $('creditMain').textContent = !keys.length ? 'Belum ada API key' : known ? `${nf.format(totalCredits())} kredit` : 'menyinkronkan…';
+  $('creditSub').textContent = !keys.length ? 'Klik untuk menambahkan' : `${keys.length} kunci · sinkron otomatis`;
+  $('keyPill').textContent = !keys.length ? 'Belum ada API key' : sel ? `API #${keyNo(sel.id)}${creditOf(sel.id) !== null ? ` · ${nf.format(creditOf(sel.id))} kredit` : ''}` : 'Kredit tidak cukup';
+  $('genKey').textContent = sel ? `${JOB_COST} kredit · API #${keyNo(sel.id)}` : `${JOB_COST} kredit`;
   renderKeyList();
 }
 function renderKeyList() {
-  const total = keys.reduce((s, k) => s + (Number(credits[k.id]?.value) || 0), 0);
   const anyLoading = keys.some(k => credits[k.id]?.loading);
-  $('totalCredits').textContent = !keys.length ? '—' : anyLoading ? 'menyinkronkan…' : `${nf.format(total)} kredit`;
+  $('totalCredits').textContent = !keys.length ? '—' : `${nf.format(totalCredits())} kredit`;
+  $('syncStamp').innerHTML = !keys.length ? '' : anyLoading ? '<span class="spinner"></span> menyinkronkan…' : lastSync ? `Tersinkron otomatis · ${new Date(lastSync).toLocaleTimeString('id-ID')}` : '';
   $('keyList').innerHTML = keys.length ? keys.map((k, i) => {
-    const c = credits[k.id];
-    const cr = !c || c.loading ? `<span class="spinner"></span>`
-      : c.error ? `<span class="key-credit err" title="${esc(c.error)}">Gagal cek</span>`
-      : `${nf.format(c.value ?? 0)} <small>kredit</small>`;
+    const v = creditOf(k.id), c = credits[k.id];
+    const cr = v !== null ? `${nf.format(v)} <small>kredit · ${Math.floor(v / JOB_COST)}× generate</small>`
+      : c?.error ? `<span class="key-credit err" title="${esc(c.error)}">Gagal cek</span>` : `<span class="spinner"></span>`;
     return `<div class="key-row ${k.active ? 'active' : ''}" data-id="${k.id}">
       <div class="key-no">#${i + 1}</div>
-      <div class="key-info"><b>API #${i + 1} ${k.active ? '<span class="badge wait">Aktif</span>' : ''}</b><code>${esc(k.hint)}</code></div>
+      <div class="key-info"><b>API #${i + 1} ${k.active ? '<span class="badge wait">Utama</span>' : ''}</b><code>${esc(k.hint)}</code></div>
       <div class="key-credit">${cr}</div>
       <div class="key-actions">
-        ${k.active ? '' : `<button class="small-btn" data-kact="use">Pakai</button>`}
+        ${k.active ? '' : `<button class="small-btn" data-kact="use">Jadikan utama</button>`}
         <button class="small-btn danger" data-kact="del" title="Hapus key">${icon('trash', 'xs')}</button>
       </div></div>`;
   }).join('') : `<div class="hint" style="margin:0">Belum ada key. Tambahkan API key Kie.ai di bawah.</div>`;
 }
 async function fetchCredit(id) {
-  credits[id] = { loading: true }; renderKeyUI();
+  credits[id] = { value: credits[id]?.value, loading: true }; renderKeyUI();
   try { credits[id] = { value: await window.composer.keyCredits(id) }; }
-  catch (e) { credits[id] = { error: e.message || 'Gagal' }; }
+  catch (e) { credits[id] = { value: credits[id]?.value, error: e.message || 'Gagal' }; }
   renderKeyUI();
 }
 async function refreshKeys(syncCredits = true) {
   try { keys = await window.composer.listKeys(); } catch { keys = []; }
   Object.keys(credits).forEach(id => { if (!keys.some(k => k.id === id)) delete credits[id]; });
   renderKeyUI();
-  if (syncCredits) await Promise.all(keys.map(k => fetchCredit(k.id)));
+  if (syncCredits) { await Promise.all(keys.map(k => fetchCredit(k.id))); lastSync = Date.now(); renderKeyUI(); }
 }
+// sinkron otomatis: tanpa perlu menekan tombol apa pun
+async function autoSync(minGapMs = 0) { if (Date.now() - lastSync < minGapMs) return; await refreshKeys(true); }
+function bumpCredit(id, delta) { const c = credits[id]; if (c && Number.isFinite(c.value)) { c.value = Math.max(0, c.value + delta); renderKeyUI(); } }
 
 function openSettings() { $('settingsModal').classList.remove('hidden'); setMsg(''); $('apiKey').value = ''; $('apiKey').focus(); refreshKeys(true); }
 function closeSettings() { $('settingsModal').classList.add('hidden'); }
 function setMsg(t, err) { const m = $('settingsMessage'); m.textContent = t; m.classList.toggle('err', !!err); }
 $('creditCard').onclick = openSettings; $('navSettings').onclick = openSettings; $('closeSettings').onclick = closeSettings;
 $('settingsModal').addEventListener('click', e => { if (e.target === $('settingsModal')) closeSettings(); });
-$('syncKeys').onclick = () => refreshKeys(true);
 $('addKey').onclick = async () => {
   const v = $('apiKey').value.trim();
   if (!v) return setMsg('Masukkan API key terlebih dahulu.', true);
-  try { await window.composer.addKey(v); $('apiKey').value = ''; setMsg('API key ditambahkan. Menyinkronkan kredit…'); await refreshKeys(true); setMsg('Tersimpan terenkripsi & tersinkron.'); }
-  catch (e) { setMsg(e.message, true); }
+  const before = totalCredits();
+  try {
+    await window.composer.addKey(v); $('apiKey').value = ''; setMsg('Key ditambahkan. Mengambil saldo…');
+    await refreshKeys(true);
+    const added = totalCredits() - before;
+    setMsg(`Tersimpan. Saldo +${nf.format(added)} → total sekarang ${nf.format(totalCredits())} kredit.`);
+  } catch (e) { setMsg(e.message, true); }
 };
 $('apiKey').addEventListener('keydown', e => { if (e.key === 'Enter') $('addKey').click(); });
 $('keyList').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-kact]'); if (!b) return;
   const id = b.closest('.key-row').dataset.id;
-  if (b.dataset.kact === 'use') { await window.composer.activateKey(id); await refreshKeys(false); toast(`API #${keyNo(id)} sekarang aktif`); }
-  else if (confirm(`Hapus API #${keyNo(id)} dari komputer ini?`)) { await window.composer.removeKey(id); await refreshKeys(false); }
+  if (b.dataset.kact === 'use') { await window.composer.activateKey(id); await refreshKeys(false); toast(`API #${keyNo(id)} dijadikan utama`); }
+  else if (confirm(`Hapus API #${keyNo(id)} dari komputer ini?`)) { await window.composer.removeKey(id); await refreshKeys(false); lastSync = Date.now(); renderKeyUI(); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSettings(); });
 
@@ -201,6 +223,7 @@ async function runItem(item, p, slot) {
   try {
     setState('mengirim…');
     item.taskId = await createTask(p, item, item.keyId);
+    bumpCredit(item.keyId, -COST_PER_SONG);
     $(`task${slot}Id`).textContent = item.taskId; saveLibrary();
     const t = await pollItem(item, setState);
     Object.assign(item, { status: 'success', url: t.audio_url || t.stream_audio_url, image: t.image_url || t.imageUrl || t.cover || '', duration: t.duration || 0 });
@@ -225,10 +248,17 @@ async function generate() {
     if (!p.lyrics[1]) { setTab(2); return showError('Lirik Lagu 2 wajib diisi — satu kali generate menghasilkan 2 lagu dengan lirik berbeda.'); }
     if (p.lyrics[0].toLowerCase() === p.lyrics[1].toLowerCase()) return showError('Lirik Lagu 1 dan Lagu 2 sama. Masukkan lirik yang berbeda.');
   }
-  const key = activeKey();
-  if (!key) { showError('Tambahkan API key Kie.ai terlebih dahulu.'); return openSettings(); }
+  if (!keys.length) { showError('Tambahkan API key Kie.ai terlebih dahulu.'); return openSettings(); }
 
-  busy = true; $('generateBtn').disabled = true;
+  busy = true; $('generateBtn').disabled = true; $('genKey').textContent = 'cek saldo…';
+  await refreshKeys(true);                      // saldo terbaru langsung dari server Kie.ai
+  const pick = chooseKey();
+  if (!pick.key) {
+    busy = false; $('generateBtn').disabled = false; renderKeyUI();
+    const b = pick.best;
+    return showError(`Kredit tidak cukup. 2 lagu = ${JOB_COST} kredit (${COST_PER_SONG} per lagu) dan memakai 1 key. Saldo tertinggi: API #${keyNo(b.id)} = ${nf.format(creditOf(b.id))} kredit. Total semua key ${nf.format(totalCredits())} kredit.`);
+  }
+  const key = pick.key;
   const items = [1, 2].map(n => ({
     id: uid(), title: `${p.title} - Lagu ${n}`, style: p.style, lyrics: instrumental ? '' : p.lyrics[n - 1], model: p.model,
     instrumental, gender, status: 'pending', createdAt: Date.now(), keyId: key.id, keyNo: keyNo(key.id), liked: false
@@ -245,8 +275,8 @@ async function generate() {
   if (fails.length) showError(fails.join('\n'));
   else toast('2 lagu selesai dibuat');
   $('taskBox').classList.add('hidden');
-  busy = false; $('generateBtn').disabled = false;
-  fetchCredit(key.id);
+  busy = false; $('generateBtn').disabled = false; renderKeyUI();
+  autoSync();
 }
 $('generateBtn').onclick = generate;
 document.addEventListener('keydown', e => { if (e.ctrlKey && e.key === 'Enter') generate(); });
@@ -402,6 +432,8 @@ setTab(1); setType('vocal'); updateDots(); renderLibrary(); renderDetail(); rend
 (async () => {
   await refreshKeys(true);            // sinkron saldo online saat aplikasi dibuka
   resumePending();
-  setInterval(() => { const a = activeKey(); if (a && !busy) fetchCredit(a.id); }, 60000);
+  setInterval(() => { if (!document.hidden && !busy) autoSync(); }, 30000);   // semua key, tiap 30 detik
+  window.addEventListener('focus', () => { if (!busy) autoSync(5000); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !busy) autoSync(5000); });
   setInterval(renderLibrary, 60000);  // perbarui "x mnt lalu"
 })();
