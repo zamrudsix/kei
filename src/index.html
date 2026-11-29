@@ -78,7 +78,7 @@
       <button class="nav" id="navSettings"><svg class="ic"><use href="#i-sliders"/></svg><span>Pengaturan</span></button>
     </nav>
 
-    <div class="side-foot">poncomodslagu · v1.6.1</div>
+    <div class="side-foot">poncomodslagu · v1.6.2</div>
   </aside>
 
   <!-- ============ STAGE ============ -->
@@ -198,7 +198,7 @@
               <div class="dz-busy hidden" id="dzBusy"><span class="spinner"></span><b id="dzBusyText">Mengunggah…</b></div>
             </div>
             <audio id="srcAudio" preload="none"></audio>
-            <div class="hint">Lagu diunggah ke server Kie.ai (gratis, aktif 24 jam). Pengaturan Cover terpisah dari Buat Lagu — judul, lirik, style, dan Studio Lab punya isian sendiri.</div>
+            <div class="hint">Lagu diunggah ke server Kie.ai (gratis, aktif 24 jam). <b>Unggah hanya audio milikmu sendiri.</b> Lagu rilisan orang lain akan ditolak Suno dan berisiko klaim hak cipta. Pengaturan Cover terpisah dari Buat Lagu — judul, lirik, style, dan Studio Lab punya isian sendiri.</div>
           </div>
 
           <!-- Lirik -->
@@ -237,11 +237,13 @@
             <div class="cats" id="presetCats"></div>
             <div class="chips scroll" id="presetChips"></div>
 
+            <div class="boost-head">Booster fresh &amp; enak <small>— tambahan kualitas, bisa dicampur</small></div>
+            <div class="chips" id="boostChips"></div>
             <textarea id="style" class="style" maxlength="1000" spellcheck="false" placeholder="Emotional contemporary worship ballad, 70 BPM, warm male vocal, piano and strings..."></textarea>
             <div class="hint">Genre, mood, tempo, dan instrumen. Hindari nama artis/band — API sering menolaknya.</div>
 
             <div class="field" style="margin-top:14px">
-              <label for="negative"><svg class="ic xs"><use href="#i-ban"/></svg>Negative Tags <span class="optional">opsional</span></label>
+              <label for="negative"><svg class="ic xs"><use href="#i-ban"/></svg>Negative Tags <span class="optional">opsional</span><button type="button" class="small-btn gold" id="freshNeg" style="margin-left:auto">Anti-klise</button></label>
               <input id="negative" spellcheck="false" placeholder="heavy metal, distorted vocals">
             </div>
           </div>
