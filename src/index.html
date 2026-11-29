@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; media-src https: blob:; img-src 'self' https: data:; connect-src 'self';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; media-src https: blob: file:; img-src 'self' https: data:; connect-src 'self';">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>poncomodslagu</title>
 <link rel="stylesheet" href="styles.css">
@@ -73,17 +73,18 @@
     <nav class="side-nav">
       <div class="nav-label">Studio</div>
       <button class="nav active" id="navCompose"><svg class="ic"><use href="#i-note"/></svg><span>Buat Lagu</span></button>
-      <button class="nav" id="navCover"><svg class="ic"><use href="#i-disc"/></svg><span>Cover Lagu</span><em class="nav-new">BARU</em></button>
+      <button class="nav" id="navCover"><svg class="ic"><use href="#i-disc"/></svg><span>Cover Lagu</span></button>
+      <button class="nav" id="navVideo"><svg class="ic"><use href="#i-layers"/></svg><span>Video Grid</span><em class="nav-new">BARU</em></button>
       <div class="nav-label">Akun</div>
       <button class="nav" id="navSettings"><svg class="ic"><use href="#i-sliders"/></svg><span>Pengaturan</span></button>
     </nav>
 
-    <div class="side-foot">poncomodslagu · v1.7.1</div>
+    <div class="side-foot">poncomodslagu · v1.8.1</div>
   </aside>
 
   <!-- ============ STAGE ============ -->
   <div class="stage">
-    <div class="panes">
+    <div class="panes" id="panes">
 
       <!-- ===== KOMPOSER ===== -->
       <section class="pane composer">
@@ -334,6 +335,82 @@
           <p>Detail style dan lirik akan tampil di sini.</p>
         </div>
         <div id="detailBody" class="detail-body hidden"></div>
+      </section>
+    </div>
+
+    <!-- ===== VIDEO GRID ===== -->
+    <div class="vview hidden" id="videoView">
+      <section class="pane v-songs">
+        <header class="pane-head">
+          <div class="head-title">
+            <span class="head-ic"><svg class="ic"><use href="#i-library"/></svg></span>
+            <div><div class="eyebrow">Video Grid</div><h1>Lagu Saya</h1></div>
+          </div>
+          <button id="vAddAll" class="small-btn gold"><span>+ Semua</span></button>
+        </header>
+        <div class="lib-tools">
+          <div class="search"><svg class="ic sm"><use href="#i-search"/></svg><input id="vSearch" spellcheck="false" placeholder="Cari lagu…"></div>
+        </div>
+        <div class="pane-scroll" id="vSongList"></div>
+      </section>
+
+      <section class="pane v-main">
+        <header class="pane-head">
+          <div class="head-title">
+            <span class="head-ic"><svg class="ic"><use href="#i-layers"/></svg></span>
+            <div><div class="eyebrow">Workspace › Video</div><h1>Video Grid 16:9</h1></div>
+          </div>
+        </header>
+        <div class="pane-scroll">
+          <div class="segmented" id="vMode" style="margin-bottom:14px">
+            <button data-v="split" class="selected">Bagi 1 video jadi 2×2</button><button data-v="compose">Susun 4 video jadi 1 grid</button>
+          </div>
+
+          <div id="vSplit">
+            <div id="vSrcBox"></div>
+            <div class="vopts">
+              <div><label class="vlabel">Jumlah video dirender <span class="optional">urut: kiri atas → kanan atas → kiri bawah → kanan bawah</span></label>
+                <div class="segmented" id="vCount"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4" class="selected">4</button></div></div>
+              <div><label class="vlabel">Urutan lagu</label>
+                <div class="segmented" id="vShuffle"><button data-v="0" class="selected">Sesuai playlist</button><button data-v="1">Acak</button></div></div>
+            </div>
+            <div class="hint" id="vSplitHint"></div>
+          </div>
+
+          <div id="vCompose" class="hidden">
+            <div class="vprev layout-grid" id="vPreview"></div>
+            <div class="vopts" style="grid-template-columns:1fr">
+              <div><label class="vlabel">Susunan</label>
+                <div class="segmented" id="vLayout">
+                  <button data-v="grid" class="selected">2×2</button><button data-v="cols">4 kolom</button><button data-v="rows">4 baris</button>
+                </div></div>
+            </div>
+            <div class="vlabel" style="margin-top:14px">Video <span class="optional">klik kotak di preview atau tombol di bawah · slot kosong jadi hitam</span></div>
+            <div id="vSlots" class="vslots"></div>
+            <div class="hint">Video dipotong otomatis agar pas (crop tengah) dan diulang (loop) selama lagu masih berjalan. Suara bawaan video dibuang.</div>
+          </div>
+
+          <div class="vopts" style="margin-top:14px;grid-template-columns:1fr">
+            <div><label class="vlabel">Resolusi hasil</label>
+              <div class="segmented" id="vSize"><button data-v="1920x1080" class="selected">1080p</button><button data-v="1280x720">720p</button></div></div>
+          </div>
+        </div>
+        <footer class="composer-foot vfoot">
+          <div class="vprog hidden" id="vProg"><div class="vprog-top"><span id="vProgText">—</span><b id="vProgPct">0%</b></div><div class="vprog-bar"><i id="vProgBar"></i></div></div>
+          <button id="vRender" class="generate-btn"><svg class="ic"><use href="#i-spark"/></svg><span id="vRenderLabel">RENDER VIDEO</span></button>
+          <button id="vCancel" class="clear-btn hidden">Batal</button>
+        </footer>
+      </section>
+
+      <section class="pane v-list">
+        <header class="pane-head">
+          <div class="head-title">
+            <span class="head-ic"><svg class="ic"><use href="#i-note"/></svg></span>
+            <div><div class="eyebrow" id="vTotal">0 lagu · 0:00</div><h1>Playlist</h1></div>
+          </div>
+          <button id="vClear" class="small-btn danger"><svg class="ic xs"><use href="#i-trash"/></svg><span>Kosongkan</span></button>
+        </header>
+        <div class="pane-scroll" id="vPlaylist"></div>
       </section>
     </div>
 

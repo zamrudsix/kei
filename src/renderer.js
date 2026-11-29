@@ -17,6 +17,7 @@ const TASK_COST = 12, VERS = ['A', 'B', 'C', 'D'];
 const SRC_TTL = 23 * 3600 * 1000, MAX_SRC_SEC = 480, MAX_SRC_BYTES = 60 * 1024 * 1024;
 
 /* ---------------- state ---------------- */
+let view = 'compose';   // compose | video
 let mode = 'create', type = 'vocal', gender = 'm', lyricTab = 1, method = 'vocals';
 let forms = {};          // isian form terpisah: forms.create & forms.cover
 let library = loadLibrary();
@@ -35,9 +36,9 @@ function loadSource() { const s = ls.get(SRC_KEY, null); return s && s.url && Da
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
 /* ---------------- util ---------------- */
-function toast(msg) {
+function toast(msg, ms = 2400) {
   const t = $('toast'); t.innerHTML = icon('check', 'xs') + `<span>${esc(msg)}</span>`; t.classList.remove('hidden');
-  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add('hidden'), 2400);
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add('hidden'), ms);
 }
 function fmtTime(sec) { if (!Number.isFinite(sec)) return '0:00'; const s = Math.round(sec); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
 function fmtSize(b) { return b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`; }
@@ -197,8 +198,9 @@ function applyLayout() {
     : cover ? 'Kosongkan = ikuti gaya lagu aslimu. Atau ubah gayanya: Dangdut koplo, kendang, suling...'
     : 'Emotional contemporary worship ballad, 70 BPM, warm male vocal, piano and strings...';
   $('lyrics1').placeholder = cover ? '[Verse 1]\n\nLirik yang akan dinyanyikan di atas lagu sumber...' : '[Verse 1]\n\nTulis lirik di sini...';
-  $('navCompose').classList.toggle('active', !cover);
-  $('navCover').classList.toggle('active', cover);
+  $('navCompose').classList.toggle('active', !cover && view === 'compose');
+  $('navCover').classList.toggle('active', cover && view === 'compose');
+  $('navVideo').classList.toggle('active', view === 'video');
   $('headTitle').textContent = cover ? 'Cover Lagu Saya' : 'Buat Lagu';
   $('headEyebrow').textContent = cover ? 'Workspace › Pakai Lagu Sendiri' : 'Workspace › Komposer';
   $('headIc').innerHTML = icon(cover ? 'disc' : 'note');
@@ -206,6 +208,7 @@ function applyLayout() {
 }
 document.querySelectorAll('#methodSwitch button').forEach(b => b.onclick = () => { method = b.dataset.method; applyLayout(); saveDraft(); });
 function setMode(m) {
+  if (view !== 'compose') showView('compose');
   if (m !== mode) { forms[mode] = captureForm(); mode = m; applyForm(forms[m]); }   // tiap mode punya isian sendiri
   applyLayout(); renderSource(); saveDraft();
 }
@@ -781,6 +784,7 @@ function itemHtml(t) {
   </article>`;
 }
 function renderLibrary() {
+  if (view === 'video') renderVSongs();
   const items = visible();
   $('libCount').textContent = library.length;
   $('libList').innerHTML = items.length ? items.map(itemHtml).join('') : `
@@ -918,6 +922,165 @@ audio.volume = 0.8; setP($('pVol'), 80);
    ==================================================== */
 loadDraft();
 setTab(1); setType(type); applyLayout(); updateDots(); renderLibrary(); renderDetail(); renderKeyUI(); renderSource();
+
+/* ====================================================
+   VIDEO GRID
+   ==================================================== */
+const VG_KEY = 'klp.vgrid.v1';
+const vg = Object.assign({ mode: 'split', source: null, cells: [true, true, true, true], shuffle: false, songs: [], videos: [null, null, null, null], layout: 'grid', size: '1920x1080' }, ls.get(VG_KEY, {}));
+if (!Array.isArray(vg.cells) || vg.cells.length !== 4) vg.cells = [true, true, true, true];
+const CELLS = ['Kiri atas', 'Kanan atas', 'Kiri bawah', 'Kanan bawah'];
+if (!Array.isArray(vg.videos) || vg.videos.length !== 4) vg.videos = [null, null, null, null];
+if (!Array.isArray(vg.songs)) vg.songs = [];
+let vRendering = false, vQuery = '';
+const vErr = (m) => toast(m, 9000);
+const saveVG = () => ls.set(VG_KEY, vg);
+const vSong = (sid) => library.find(t => t.id === sid && t.status === 'success' && t.url);
+
+function showView(v) {
+  view = v;
+  $('panes').classList.toggle('hidden', v !== 'compose');
+  $('videoView').classList.toggle('hidden', v !== 'video');
+  applyLayout();
+  if (v === 'video') renderVideoView();
+}
+$('navVideo').onclick = () => showView('video');
+
+function renderVSongs() {
+  const q = vQuery.trim().toLowerCase();
+  const list = library.filter(t => t.status === 'success' && t.url && (!q || `${t.title} ${t.style}`.toLowerCase().includes(q)));
+  $('vSongList').innerHTML = list.length ? list.map(t => `
+    <div class="vrow" data-id="${t.id}">
+      ${coverHtml(t)}
+      <div class="vrow-b"><div class="t" title="${esc(t.title)}">${esc(t.title)}</div><div class="s">${t.duration ? fmtTime(t.duration) : '—'}${t.instrumental ? ' · Instrumental' : ''}</div></div>
+      <div class="vrow-a"><button data-vact="play" title="Putar">${icon('play', 'xs')}</button><button class="add" data-vact="add" title="Masukkan ke playlist">+</button></div>
+    </div>`).join('') : `<div class="empty"><div class="empty-ic">${icon('note', 'lg')}</div><b>Belum ada lagu</b><p>Lagu yang sudah selesai dibuat akan muncul di sini.</p></div>`;
+}
+function renderVPlaylist() {
+  vg.songs = vg.songs.filter(e => vSong(e.id));
+  const total = vg.songs.reduce((s, e) => s + (vSong(e.id).duration || 0), 0);
+  $('vTotal').textContent = `${vg.songs.length} lagu · ${fmtTime(total)}`;
+  $('vPlaylist').innerHTML = vg.songs.length ? vg.songs.map((e, i) => {
+    const t = vSong(e.id);
+    return `<div class="vrow" data-u="${e.u}"><span class="idx">${i + 1}</span>
+      <div class="vrow-b"><div class="t" title="${esc(t.title)}">${esc(t.title)}</div><div class="s">${t.duration ? fmtTime(t.duration) : '—'}</div></div>
+      <div class="vrow-a"><button data-vact="up" ${i === 0 ? 'disabled' : ''}>↑</button><button data-vact="down" ${i === vg.songs.length - 1 ? 'disabled' : ''}>↓</button><button data-vact="rm" title="Hapus">✕</button></div></div>`;
+  }).join('') : `<div class="empty"><div class="empty-ic">${icon('layers', 'lg')}</div><b>Playlist kosong</b><p>Tekan + pada lagu di kiri. Video akan berdurasi sama dengan total lagu.</p></div>`;
+  const split = vg.mode === 'split', n = vg.cells.filter(Boolean).length;
+  const ok = vg.songs.length && (split ? vg.source && n : vg.videos.some(Boolean));
+  $('vRender').disabled = vRendering || !ok;
+  $('vRenderLabel').textContent = vRendering ? 'SEDANG MERENDER…' : split ? `RENDER ${n} VIDEO${total ? ' · @' + fmtTime(total) : ''}` : `RENDER VIDEO${total ? ' · ' + fmtTime(total) : ''}`;
+  renderVSplitHint(total);
+  return total;
+}
+function renderVPreview() {
+  const el = $('vPreview'); el.className = 'vprev layout-' + vg.layout;
+  el.innerHTML = vg.videos.map((v, i) => `<button class="vcell" data-slot="${i}" title="Pilih video untuk slot ${i + 1}"><span class="vnum">${i + 1}</span>${v ? `<video src="${esc(v.url)}" muted loop autoplay playsinline></video>` : '+ Video'}</button>`).join('');
+  $('vSlots').innerHTML = vg.videos.map((v, i) => `<div class="vslot"><b>${i + 1}</b><span class="${v ? '' : 'empty-s'}" title="${esc(v?.path || '')}">${v ? esc(v.name) : 'Kosong (hitam)'}</span>
+    <button class="small-btn" data-slot="${i}" data-sact="pick">${v ? 'Ganti' : 'Pilih'}</button>${v ? `<button class="small-btn danger" data-slot="${i}" data-sact="rm">✕</button>` : ''}</div>`).join('');
+  document.querySelectorAll('#vLayout button').forEach(b => b.classList.toggle('selected', b.dataset.v === vg.layout));
+  document.querySelectorAll('#vSize button').forEach(b => b.classList.toggle('selected', b.dataset.v === vg.size));
+}
+function renderVSplitHint(total) {
+  const n = vg.cells.filter(Boolean).length;
+  $('vSplitHint').textContent = !vg.source ? 'Upload 1 video 16:9 biasa. Begitu masuk, otomatis dibagi grid 2×2 (4 bagian: kiri atas, kanan atas, kiri bawah, kanan bawah). Tiap bagian yang aktif dirender jadi 1 video 16:9 sendiri.'
+    : `${n} video akan dirender${total ? `, masing-masing berdurasi ${fmtTime(total)} (total lagu)` : ''}. Tiap video diambil dari 1 bagian grid, diperbesar ke 16:9 penuh, dan di-loop sampai lagu habis. ${vg.shuffle ? 'Urutan lagu diacak berbeda untuk tiap video.' : 'Urutan lagu sesuai playlist.'}`;
+}
+function renderVSplit() {
+  const box = $('vSrcBox');
+  if (!vg.source) box.innerHTML = `<button class="vdrop" id="vPickSrc">${icon('upload', 'lg')}<span>Pilih video 16:9</span><small>Video biasa (mp4 / mov / mkv / webm). Setelah masuk, otomatis dibagi grid 2×2.</small></button>`;
+  else box.innerHTML = `<div class="vsrc"><video src="${esc(vg.source.url)}" muted loop autoplay playsinline></video>
+      <div class="vgridov">${CELLS.map((c, i) => `<button class="vq ${vg.cells[i] ? 'on' : 'off'}" data-cell="${i}" title="Klik untuk ${vg.cells[i] ? 'matikan' : 'aktifkan'}"><span>${i + 1} · ${c}${vg.cells[i] ? '' : ' (skip)'}</span></button>`).join('')}</div></div>
+    <div class="vsrcbar"><span title="${esc(vg.source.path)}">${esc(vg.source.name)}</span><button class="small-btn" id="vPickSrc">Ganti</button><button class="small-btn danger" id="vRmSrc">✕</button></div>`;
+  const n = vg.cells.filter(Boolean).length, firstN = vg.cells.every((on, i) => on === (i < n));
+  document.querySelectorAll('#vCount button').forEach(b => b.classList.toggle('selected', firstN && Number(b.dataset.v) === n));
+  document.querySelectorAll('#vShuffle button').forEach(b => b.classList.toggle('selected', (b.dataset.v === '1') === !!vg.shuffle));
+}
+function renderVMode() {
+  document.querySelectorAll('#vMode button').forEach(b => b.classList.toggle('selected', b.dataset.v === vg.mode));
+  $('vSplit').classList.toggle('hidden', vg.mode !== 'split');
+  $('vCompose').classList.toggle('hidden', vg.mode !== 'compose');
+}
+function renderVideoView() { renderVSongs(); renderVMode(); renderVSplit(); renderVPlaylist(); renderVPreview(); }
+async function pickSource() {
+  try { const f = (await window.composer.pickVideos(false))[0]; if (f) { vg.source = f; saveVG(); renderVSplit(); renderVPlaylist(); } } catch (e) { vErr(e.message); }
+}
+$('vSrcBox').addEventListener('click', e => {
+  if (vRendering) return;
+  if (e.target.closest('#vPickSrc')) return pickSource();
+  if (e.target.closest('#vRmSrc')) { vg.source = null; saveVG(); renderVSplit(); renderVPlaylist(); return; }
+  const q = e.target.closest('[data-cell]'); if (!q) return;
+  const i = Number(q.dataset.cell);
+  if (vg.cells[i] && vg.cells.filter(Boolean).length === 1) return vErr('Minimal 1 bagian harus aktif.');
+  vg.cells[i] = !vg.cells[i]; saveVG(); renderVSplit(); renderVPlaylist();
+});
+document.querySelectorAll('#vCount button').forEach(b => b.onclick = () => { const n = Number(b.dataset.v); vg.cells = [0, 1, 2, 3].map(i => i < n); saveVG(); renderVSplit(); renderVPlaylist(); });
+document.querySelectorAll('#vShuffle button').forEach(b => b.onclick = () => { vg.shuffle = b.dataset.v === '1'; saveVG(); renderVSplit(); renderVPlaylist(); });
+document.querySelectorAll('#vMode button').forEach(b => b.onclick = () => { if (vRendering) return; vg.mode = b.dataset.v; saveVG(); renderVMode(); renderVPlaylist(); });
+function shuffled(n) { const a = [...Array(n).keys()]; for (let i = n - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+async function pickInto(slot) {
+  try {
+    const files = await window.composer.pickVideos();
+    files.slice(0, 4 - slot).forEach((f, k) => { vg.videos[slot + k] = f; });
+    if (files.length) { saveVG(); renderVPreview(); renderVPlaylist(); }
+  } catch (e) { vErr(e.message); }
+}
+$('vPreview').addEventListener('click', e => { const c = e.target.closest('[data-slot]'); if (c && !vRendering) pickInto(Number(c.dataset.slot)); });
+$('vSlots').addEventListener('click', e => {
+  const b = e.target.closest('[data-sact]'); if (!b || vRendering) return;
+  const i = Number(b.dataset.slot);
+  if (b.dataset.sact === 'pick') pickInto(i); else { vg.videos[i] = null; saveVG(); renderVPreview(); renderVPlaylist(); }
+});
+document.querySelectorAll('#vLayout button').forEach(b => b.onclick = () => { vg.layout = b.dataset.v; saveVG(); renderVPreview(); });
+document.querySelectorAll('#vSize button').forEach(b => b.onclick = () => { vg.size = b.dataset.v; saveVG(); renderVPreview(); });
+$('vSearch').addEventListener('input', e => { vQuery = e.target.value; renderVSongs(); });
+const addSong = (id) => { vg.songs.push({ id, u: uid() }); };
+$('vSongList').addEventListener('click', e => {
+  const b = e.target.closest('[data-vact]'); if (!b) return;
+  const id = b.closest('.vrow').dataset.id;
+  if (b.dataset.vact === 'play') return play(id);
+  addSong(id); saveVG(); renderVPlaylist(); toast('Masuk playlist');
+});
+$('vAddAll').onclick = () => {
+  const q = vQuery.trim().toLowerCase();
+  library.filter(t => t.status === 'success' && t.url && (!q || `${t.title} ${t.style}`.toLowerCase().includes(q))).reverse().forEach(t => addSong(t.id));
+  saveVG(); renderVPlaylist();
+};
+$('vPlaylist').addEventListener('click', e => {
+  const b = e.target.closest('[data-vact]'); if (!b) return;
+  const i = vg.songs.findIndex(x => x.u === b.closest('.vrow').dataset.u); if (i < 0) return;
+  if (b.dataset.vact === 'rm') vg.songs.splice(i, 1);
+  else { const j = b.dataset.vact === 'up' ? i - 1 : i + 1; [vg.songs[i], vg.songs[j]] = [vg.songs[j], vg.songs[i]]; }
+  saveVG(); renderVPlaylist();
+});
+$('vClear').onclick = () => { if (vg.songs.length && confirm('Kosongkan playlist?')) { vg.songs = []; saveVG(); renderVPlaylist(); } };
+
+window.composer.onRenderProgress(({ phase, pct }) => {
+  $('vProg').classList.remove('hidden');
+  $('vProgText').textContent = phase; $('vProgPct').textContent = `${pct}%`; $('vProgBar').style.width = `${pct}%`;
+});
+$('vCancel').onclick = () => window.composer.cancelRender();
+$('vRender').onclick = async () => {
+  const songs = vg.songs.map(e => vSong(e.id)).filter(Boolean).map(t => ({ url: t.url, title: t.title }));
+  const split = vg.mode === 'split';
+  if (!songs.length) return vErr('Tambahkan minimal 1 lagu ke playlist.');
+  if (split && !vg.source) return vErr('Pilih video sumber dulu.');
+  if (!split && !vg.videos.some(Boolean)) return vErr('Pilih minimal 1 video.');
+  vRendering = true; $('vCancel').classList.remove('hidden'); renderVPlaylist();
+  try {
+    const r = split
+      ? await window.composer.renderSplit({
+          source: vg.source.path, songs, size: vg.size,
+          jobs: vg.cells.map((on, cell) => on ? { cell, order: vg.shuffle ? shuffled(songs.length) : [...songs.keys()] } : null).filter(Boolean)
+        })
+      : await window.composer.renderVideo({ songs, videos: vg.videos.map(v => v?.path || null), layout: vg.layout, size: vg.size });
+    if (r?.canceled) toast('Render dibatalkan');
+    else { toast(`${r.files.length} video tersimpan`); window.composer.revealFile(r.files[0]); }
+  } catch (e) { vErr(e.message || 'Render gagal'); }
+  finally { vRendering = false; $('vCancel').classList.add('hidden'); $('vProg').classList.add('hidden'); $('vProgBar').style.width = '0'; renderVPlaylist(); }
+};
+
 (async () => {
   await refreshKeys(true);            // sinkron saldo online saat aplikasi dibuka
   resumePending();

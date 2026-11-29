@@ -7,6 +7,12 @@ contextBridge.exposeInMainWorld('composer', {
   keyCredits: (id) => ipcRenderer.invoke('keys:credits', id),
   kieRequest: (payload) => ipcRenderer.invoke('kie:request', payload),
   uploadAudio: (payload) => ipcRenderer.invoke('audio:upload', payload),
+  pickVideos: (multi = true) => ipcRenderer.invoke('video:pick', multi),
+  renderSplit: (payload) => ipcRenderer.invoke('video:renderSplit', payload),
+  renderVideo: (payload) => ipcRenderer.invoke('video:render', payload),
+  cancelRender: () => ipcRenderer.invoke('video:cancel'),
+  revealFile: (file) => ipcRenderer.invoke('video:reveal', file),
+  onRenderProgress: (cb) => ipcRenderer.on('video:progress', (_e, d) => cb(d)),
   download: (url, name) => ipcRenderer.invoke('file:download', url, name),
   openExternal: (url) => ipcRenderer.invoke('open:external', url)
 });
