@@ -1,4 +1,4 @@
-# poncomodslagu v1.7
+# poncomodslagu v1.7.1
 
 Aplikasi desktop (Electron) untuk membuat lagu dengan Kie.ai Music API. Tema hitam-emas, layout 3 panel
 (Komposer · Library · Detail) dengan pemutar di bawah.
@@ -17,7 +17,7 @@ Aplikasi desktop (Electron) untuk membuat lagu dengan Kie.ai Music API. Tema hit
 - Task yang berjalan otomatis dilanjutkan jika aplikasi sempat ditutup
 
 ## Uninstall
-Pengaturan → **Uninstall poncomodslagu** (menjalankan `msiexec /x` untuk paket MSI yang terpasang). Data (API key & Library) tetap di `%APPDATA%\kampunglaguponco`.
+Di folder instalasi (di samping `poncomodslagu.exe`) ada file **Uninstall poncomodslagu.cmd** — klik dua kali untuk menghapus aplikasi. Bisa juga lewat Apps & features Windows. Data (API key & Library) tetap di `%APPDATA%\kampunglaguponco`.
 
 ## Icon Ponco
 Icon aplikasi: `icon.ico` (installer/taskbar) dan `src/assets/logo.png` (sidebar). Ganti kedua file untuk memakai logo lain.
@@ -30,7 +30,7 @@ npm start
 
 ## Build MSI via GitHub Actions
 1. Upload seluruh isi folder ke repository GitHub (termasuk `.github`).
-2. `git tag v1.7.0 && git push origin v1.7.0` — atau jalankan manual dari tab **Actions** → **Build Windows MSI**.
+2. `git tag v1.7.1 && git push origin v1.7.1` — atau jalankan manual dari tab **Actions** → **Build Windows MSI**.
 3. Download artifact `.msi` setelah selesai.
 
 ## Catatan

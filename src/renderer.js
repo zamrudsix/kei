@@ -149,12 +149,6 @@ function openSettings() { $('settingsModal').classList.remove('hidden'); setMsg(
 function closeSettings() { $('settingsModal').classList.add('hidden'); }
 function setMsg(t, err) { const m = $('settingsMessage'); m.textContent = t; m.classList.toggle('err', !!err); }
 $('creditCard').onclick = openSettings; $('navSettings').onclick = openSettings; $('closeSettings').onclick = closeSettings;
-$('uninstallBtn').onclick = async () => {
-  try {
-    const r = await window.composer.uninstall();
-    if (r?.fallback) setMsg('Paket tidak ditemukan — dibuka Apps & features Windows, hapus dari sana.');
-  } catch (e) { setMsg(e.message || 'Gagal uninstall', true); }
-};
 $('settingsModal').addEventListener('click', e => { if (e.target === $('settingsModal')) closeSettings(); });
 $('addKey').onclick = async () => {
   const v = $('apiKey').value.trim();

@@ -8,6 +8,5 @@ contextBridge.exposeInMainWorld('composer', {
   kieRequest: (payload) => ipcRenderer.invoke('kie:request', payload),
   uploadAudio: (payload) => ipcRenderer.invoke('audio:upload', payload),
   download: (url, name) => ipcRenderer.invoke('file:download', url, name),
-  uninstall: () => ipcRenderer.invoke('app:uninstall'),
   openExternal: (url) => ipcRenderer.invoke('open:external', url)
 });
