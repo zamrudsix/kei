@@ -13,7 +13,7 @@ async function main() {
     exe: 'poncomodslagu.exe',
     name: 'poncomodslagu',
     manufacturer: 'poncomodslagu',
-    version: '1.6.2',
+    version: '1.7.0',
     arch: 'x64',
     language: 1033,
     icon: path.join(root, 'icon.ico'),

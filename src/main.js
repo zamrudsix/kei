@@ -2,7 +2,7 @@ const { app, BrowserWindow, ipcMain, safeStorage, shell, dialog } = require('ele
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
-const { pathToFileURL, fileURLToPath } = require('url');
+const { execFile, spawn } = require('child_process');
 
 // pertahankan folder data lama agar API key & Library dari kampunglaguponco tidak hilang
 app.setPath('userData', path.join(app.getPath('appData'), 'kampunglaguponco'));
@@ -161,35 +161,13 @@ ipcMain.handle('audio:upload', async (_e, { keyId, name, mime, data }) => {
 });
 
 /* ---------- file ---------- */
-const splitsDir = () => path.join(app.getPath('userData'), 'splits');
-// ambil audio dari URL https (dipakai renderer untuk memotong hasil Mode Gabung)
-ipcMain.handle('audio:fetch', async (_e, url) => {
-  if (typeof url !== 'string' || !/^https:\/\//i.test(url)) throw new Error('URL audio tidak valid.');
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`Gagal mengambil audio: HTTP ${response.status}`);
-  return Buffer.from(await response.arrayBuffer());
-});
-// simpan potongan ke folder data aplikasi, kembalikan file:// URL
-ipcMain.handle('audio:saveLocal', async (_e, { name, data }) => {
-  const safe = String(name || 'clip.wav').replace(/[^a-z0-9._-]/gi, '_').slice(-80);
-  fs.mkdirSync(splitsDir(), { recursive: true });
-  const file = path.join(splitsDir(), safe);
-  fs.writeFileSync(file, Buffer.from(data));
-  return pathToFileURL(file).href;
-});
 ipcMain.handle('file:download', async (_e, url, suggestedName) => {
-  const local = typeof url === 'string' && /^file:\/\//i.test(url);
-  let localPath = '';
-  if (local) {
-    localPath = fileURLToPath(url);
-    if (path.dirname(path.resolve(localPath)) !== path.resolve(splitsDir())) throw new Error('File lokal tidak valid.');
-  } else if (typeof url !== 'string' || !/^https:\/\//i.test(url)) throw new Error('URL audio tidak valid.');
+  if (typeof url !== 'string' || !/^https:\/\//i.test(url)) throw new Error('URL audio tidak valid.');
   const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
     defaultPath: suggestedName || 'music.mp3',
     filters: [{ name: 'Audio', extensions: ['mp3', 'wav', 'm4a'] }]
   });
   if (canceled || !filePath) return { canceled: true };
-  if (local) { fs.copyFileSync(localPath, filePath); return { canceled: false, filePath }; }
   const response = await fetch(url);
   if (!response.ok) throw new Error(`Gagal mengunduh audio: HTTP ${response.status}`);
   fs.writeFileSync(filePath, Buffer.from(await response.arrayBuffer()));
@@ -197,4 +175,47 @@ ipcMain.handle('file:download', async (_e, url, suggestedName) => {
 });
 ipcMain.handle('open:external', async (_e, url) => {
   if (typeof url === 'string' && /^https:\/\//i.test(url)) return shell.openExternal(url);
+});
+
+/* ---------- uninstall (Windows MSI) ---------- */
+const regQuery = (args) => new Promise((resolve) => execFile('reg', args, { windowsHide: true, maxBuffer: 8 * 1024 * 1024 }, (_e, out) => resolve(String(out || ''))));
+// cari Product Code MSI poncomodslagu di registry Uninstall
+function findProductCode(text) {
+  let block = [];
+  const flush = () => {
+    const joined = block.join('\n');
+    if (/DisplayName\s+REG_SZ\s+poncomodslagu\s*$/im.test(joined)) {
+      const m = /UninstallString\s+REG_(?:EXPAND_)?SZ\s+.*?(\{[0-9A-Fa-f-]{36}\})/i.exec(joined) || /\\(\{[0-9A-Fa-f-]{36}\})\s*$/m.exec(joined);
+      if (m) return m[1];
+    }
+    block = [];
+    return null;
+  };
+  for (const line of text.split(/\r?\n/)) {
+    if (/^HKEY_/i.test(line.trim())) { const hit = flush(); if (hit) return hit; }
+    block.push(line);
+  }
+  return flush();
+}
+ipcMain.handle('app:uninstall', async () => {
+  if (process.platform !== 'win32') throw new Error('Uninstall otomatis hanya untuk versi Windows (MSI).');
+  const { response } = await dialog.showMessageBox(mainWindow, {
+    type: 'warning', buttons: ['Batal', 'Uninstall'], defaultId: 0, cancelId: 0, title: 'Uninstall poncomodslagu',
+    message: 'Hapus poncomodslagu dari komputer ini?',
+    detail: 'Aplikasi akan ditutup lalu dihapus lewat Windows Installer. API key dan Library lagu tetap ada di folder data (%APPDATA%\\kampunglaguponco) dan akan terpakai lagi bila kamu install ulang. Hapus folder itu secara manual jika ingin bersih total.'
+  });
+  if (response !== 1) return { started: false };
+  let code = null;
+  for (const root of ['HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall', 'HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall', 'HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall']) {
+    code = findProductCode(await regQuery(['query', root, '/s', '/f', 'poncomodslagu', '/d']));
+    if (code) break;
+  }
+  if (code) {
+    spawn('msiexec.exe', ['/x', code], { detached: true, stdio: 'ignore', windowsHide: false }).unref();
+    setTimeout(() => app.quit(), 500);
+    return { started: true };
+  }
+  // tidak ketemu (mis. dijalankan dari npm start): buka Apps & features
+  await shell.openExternal('ms-settings:appsfeatures');
+  return { started: false, fallback: true };
 });

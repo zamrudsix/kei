@@ -17,7 +17,7 @@ const TASK_COST = 12, VERS = ['A', 'B', 'C', 'D'];
 const SRC_TTL = 23 * 3600 * 1000, MAX_SRC_SEC = 480, MAX_SRC_BYTES = 60 * 1024 * 1024;
 
 /* ---------------- state ---------------- */
-let mode = 'create', type = 'vocal', gender = 'm', plan = 'one', lyricTab = 1, method = 'vocals';
+let mode = 'create', type = 'vocal', gender = 'm', lyricTab = 1, method = 'vocals';
 let forms = {};          // isian form terpisah: forms.create & forms.cover
 let library = loadLibrary();
 let filter = 'all', query = '';
@@ -26,7 +26,7 @@ let keys = [];            // [{id,hint,active}]
 let credits = {};         // id -> {loading, value, error}
 let uploading = false, activeTasks = 0, lastGen = 0;
 const reserved = {};      // kredit yang sudah dialokasikan tapi task-nya belum terkirim
-let limit = Number(ls.get(LIMIT_KEY, 12));          // batas kredit per klik (0 = tanpa batas)
+const limit = 0;                                    // tanpa batas kredit (mode Duo Lirik sudah dihapus)
 let source = loadSource();                          // lagu sumber untuk Cover
 
 function loadLibrary() { const v = ls.get(STORE, []); return Array.isArray(v) ? v : []; }
@@ -35,9 +35,9 @@ function loadSource() { const s = ls.get(SRC_KEY, null); return s && s.url && Da
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
 /* ---------------- util ---------------- */
-function toast(msg, ms = 2400) {
+function toast(msg) {
   const t = $('toast'); t.innerHTML = icon('check', 'xs') + `<span>${esc(msg)}</span>`; t.classList.remove('hidden');
-  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add('hidden'), ms);
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add('hidden'), 2400);
 }
 function fmtTime(sec) { if (!Number.isFinite(sec)) return '0:00'; const s = Math.round(sec); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
 function fmtSize(b) { return b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`; }
@@ -70,9 +70,7 @@ function mkTitle(t, ver, multi) { return `${baseOf(t)}${t.showSlot ? ` - Lagu ${
 /* ====================================================
    MODE · BIAYA
    ==================================================== */
-const planNow = () => (mode === 'create' && type === 'vocal') ? plan : 'one';
-const isJoin = () => planNow() === 'join';
-const taskCount = () => planNow() === 'two' ? 2 : 1;
+const taskCount = () => 1;
 const jobCost = () => taskCount() * TASK_COST;
 const limitOk = (cost) => !limit || cost <= limit;
 
@@ -151,6 +149,12 @@ function openSettings() { $('settingsModal').classList.remove('hidden'); setMsg(
 function closeSettings() { $('settingsModal').classList.add('hidden'); }
 function setMsg(t, err) { const m = $('settingsMessage'); m.textContent = t; m.classList.toggle('err', !!err); }
 $('creditCard').onclick = openSettings; $('navSettings').onclick = openSettings; $('closeSettings').onclick = closeSettings;
+$('uninstallBtn').onclick = async () => {
+  try {
+    const r = await window.composer.uninstall();
+    if (r?.fallback) setMsg('Paket tidak ditemukan — dibuka Apps & features Windows, hapus dari sana.');
+  } catch (e) { setMsg(e.message || 'Gagal uninstall', true); }
+};
 $('settingsModal').addEventListener('click', e => { if (e.target === $('settingsModal')) closeSettings(); });
 $('addKey').onclick = async () => {
   const v = $('apiKey').value.trim();
@@ -170,39 +174,18 @@ $('keyList').addEventListener('click', async (e) => {
   if (b.dataset.kact === 'use') { await window.composer.activateKey(id); await refreshKeys(false); toast(`API #${keyNo(id)} dijadikan utama`); }
   else if (confirm(`Hapus API #${keyNo(id)} dari komputer ini?`)) { await window.composer.removeKey(id); await refreshKeys(false); lastSync = Date.now(); renderKeyUI(); }
 });
-document.querySelectorAll('#limitSwitch button').forEach(b => b.onclick = () => {
-  limit = Number(b.dataset.limit); ls.set(LIMIT_KEY, limit);
-  if (plan === 'two' && !limitOk(2 * TASK_COST)) plan = 'one';
-  renderKeyUI(); saveDraft();
-  toast(limit ? `Batas ${limit} kredit per klik` : 'Batas kredit dimatikan');
-});
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSettings(); });
 
 /* ====================================================
    MODE KREDIT · LAYOUT
    ==================================================== */
 function renderPlanUI() {
-  const lockTwo = !limitOk(2 * TASK_COST);
-  if (lockTwo && plan === 'two') plan = 'one';
-  document.querySelectorAll('#planSwitch button').forEach(b => {
-    b.classList.toggle('selected', b.dataset.plan === plan);
-    if (b.dataset.plan === 'two') b.disabled = lockTwo;
-  });
-  document.querySelectorAll('#limitSwitch button').forEach(b => b.classList.toggle('selected', Number(b.dataset.limit) === limit));
-  $('limitPill').lastElementChild.textContent = limit ? `Batas ${limit}` : 'Tanpa batas';
-  $('planHint').textContent = plan === 'join'
-    ? '1 task = 12 kredit. Lirik 1 dan Lirik 2 dikirim sebagai satu lagu panjang (dipisah jeda), lalu aplikasi memotong hasilnya jadi 2 lagu di titik hening → Lagu 1 & Lagu 2, masing-masing versi A & B. Eksperimen: AI tidak selalu membuat jeda yang jelas. Jika titik potong kurang pas, kamu diberi peringatan; kalau pemotongan gagal, file utuh tetap disimpan (kredit tidak hilang).'
-    : plan === 'two'
-    ? '2 task × 12 kredit = 24 kredit → 4 lagu: Lagu 1 (A & B) dan Lagu 2 (A & B). Dua task bisa jalan di key berbeda.'
-    : `Kie.ai menagih 12 kredit per task, dan tiap task menghasilkan 2 versi (A & B) dari lirik yang sama. Lirik yang dipakai: tab yang sedang terbuka (Lirik Lagu ${lyricTab}).${lockTwo ? ' Mode Duo Lirik terkunci oleh batas kredit — ubah di Pengaturan.' : ''}`;
-  const cover = mode === 'cover';
-  $('genLabel').textContent = cover ? 'BUAT COVER · 2 VERSI' : planNow() === 'two' ? 'BUAT 4 LAGU · 2 LIRIK' : planNow() === 'join' ? 'BUAT 2 LIRIK · 12 KREDIT' : 'BUAT 2 LAGU';
+  $('genLabel').textContent = mode === 'cover' ? 'BUAT COVER · 2 VERSI' : 'BUAT 2 LAGU';
 }
 function applyLayout() {
   const cover = mode === 'cover';
   if (cover && method === 'vocals' && type === 'instrumental') { type = 'vocal'; paintType(); }
   const vocal = type === 'vocal', addv = cover && method === 'vocals';
-  $('planGroup').classList.toggle('hidden', !(mode === 'create' && vocal));
   $('coverGroup').classList.toggle('hidden', !cover);
   $('vocalOptions').classList.toggle('hidden', !vocal);
   $('lyricsGroup').classList.toggle('hidden', !vocal);
@@ -214,8 +197,7 @@ function applyLayout() {
   $('personaBox').classList.toggle('hidden', addv);
   labRow('duration').classList.toggle('hidden', addv);
   $('labAudio').classList.toggle('hidden', !(cover && vocal));
-  $('tab2').classList.toggle('hidden', cover);
-  $('tab1Label').textContent = cover ? 'Lirik Baru' : 'Lirik Lagu 1';
+  $('tab1Label').textContent = cover ? 'Lirik Baru' : 'Lirik Lagu';
   $('styleReq').textContent = addv ? 'wajib' : cover ? 'opsional' : 'wajib';
   $('style').placeholder = addv ? 'Wajib: gaya vokal & musik, mis. Dangdut koplo, female vocal, energetic...'
     : cover ? 'Kosongkan = ikuti gaya lagu aslimu. Atau ubah gayanya: Dangdut koplo, kendang, suling...'
@@ -226,7 +208,6 @@ function applyLayout() {
   $('headTitle').textContent = cover ? 'Cover Lagu Saya' : 'Buat Lagu';
   $('headEyebrow').textContent = cover ? 'Workspace › Pakai Lagu Sendiri' : 'Workspace › Komposer';
   $('headIc').innerHTML = icon(cover ? 'disc' : 'note');
-  if (cover && lyricTab === 2) setTab(1);
   renderKeyUI();
 }
 document.querySelectorAll('#methodSwitch button').forEach(b => b.onclick = () => { method = b.dataset.method; applyLayout(); saveDraft(); });
@@ -236,29 +217,20 @@ function setMode(m) {
 }
 $('navCompose').onclick = () => setMode('create');
 $('navCover').onclick = () => setMode('cover');
-function setPlan(p) { plan = p; renderKeyUI(); saveDraft(); }
-document.querySelectorAll('#planSwitch button').forEach(b => b.onclick = () => { if (!b.disabled) setPlan(b.dataset.plan); });
 
 /* ====================================================
    FORM
    ==================================================== */
 function updateDots() {
   $('dot1').classList.toggle('on', !!$('lyrics1').value.trim());
-  $('dot2').classList.toggle('on', !!$('lyrics2').value.trim());
-  $('lyricCount').textContent = $('lyrics' + lyricTab).value.length;
+  $('lyricCount').textContent = $('lyrics1').value.length;
   $('styleCount').textContent = $('style').value.length;
   const st = $('style').value;
   document.querySelectorAll('#presetChips .chip').forEach(c => c.classList.toggle('on', st.includes(PRESETS[Number(c.dataset.i)][1])));
   document.querySelectorAll('#boostChips .chip').forEach(c => c.classList.toggle('on', st.includes(BOOST[Number(c.dataset.b)][1])));
 }
-function setTab(n) {
-  lyricTab = n;
-  document.querySelectorAll('#lyricTabs .tab').forEach(b => b.classList.toggle('active', Number(b.dataset.tab) === n));
-  $('lyrics1').classList.toggle('hidden', n !== 1); $('lyrics2').classList.toggle('hidden', n !== 2);
-  updateDots(); renderPlanUI();
-}
-document.querySelectorAll('#lyricTabs .tab').forEach(b => b.onclick = () => setTab(Number(b.dataset.tab)));
-['lyrics1', 'lyrics2', 'style'].forEach(id => $(id).addEventListener('input', updateDots));
+function setTab() { lyricTab = 1; updateDots(); renderPlanUI(); }
+['lyrics1', 'style'].forEach(id => $(id).addEventListener('input', updateDots));
 
 function setType(t) {
   type = t;
@@ -275,12 +247,12 @@ async function copyOf(el, btn) {
   await navigator.clipboard.writeText(el.value);
   const s = btn.querySelector('span'); s.textContent = 'Tersalin'; setTimeout(() => s.textContent = 'Salin', 1200);
 }
-$('copyLyrics').onclick = () => copyOf($('lyrics' + lyricTab), $('copyLyrics'));
+$('copyLyrics').onclick = () => copyOf($('lyrics1'), $('copyLyrics'));
 $('copyStyle').onclick = () => copyOf($('style'), $('copyStyle'));
-$('clearLyrics').onclick = () => { $('lyrics' + lyricTab).value = ''; updateDots(); saveDraft(); };
+$('clearLyrics').onclick = () => { $('lyrics1').value = ''; updateDots(); saveDraft(); };
 $('clearStyle').onclick = () => { $('style').value = ''; updateDots(); saveDraft(); };
 $('resetBtn').onclick = () => {
-  ['title', 'lyrics1', 'lyrics2', 'style', 'negative', 'personaId'].forEach(id => $(id).value = '');
+  ['title', 'lyrics1', 'style', 'negative', 'personaId'].forEach(id => $(id).value = '');
   ['style_weight', 'weirdness_constraint', 'audio_weight', 'duration'].forEach(n => setLab(n, null));
   hideError(); setTab(1); updateDots(); saveDraft();
 };
@@ -515,9 +487,9 @@ function setLab(name, v) {
 const labSnapshot = () => ({ style_weight: labValue('style_weight'), weirdness_constraint: labValue('weirdness_constraint'), audio_weight: labValue('audio_weight'), duration: labValue('duration') });
 
 /* ---------- form terpisah per mode + draft otomatis ---------- */
-const FORM_DEFAULT = () => ({ type: 'vocal', gender: 'm', model: 'V6', title: '', l1: '', l2: '', style: '', neg: '', variety: 2, persona: '', personaModel: 'style_persona', lab: {} });
+const FORM_DEFAULT = () => ({ type: 'vocal', gender: 'm', model: 'V6', title: '', l1: '', style: '', neg: '', variety: 2, persona: '', personaModel: 'style_persona', lab: {} });
 function captureForm() {
-  return { type, gender, model: $('model').value, title: $('title').value, l1: $('lyrics1').value, l2: $('lyrics2').value, style: $('style').value, neg: $('negative').value,
+  return { type, gender, model: $('model').value, title: $('title').value, l1: $('lyrics1').value, style: $('style').value, neg: $('negative').value,
     variety: Number($('variety').value), persona: $('personaId').value, personaModel: $('personaModel').value, lab: labSnapshot() };
 }
 function paintType() {
@@ -528,7 +500,7 @@ function applyForm(f) {
   const d = { ...FORM_DEFAULT(), ...(f || {}) };
   type = d.type === 'instrumental' ? 'instrumental' : 'vocal'; gender = d.gender === 'f' ? 'f' : 'm';
   if (MODELS[d.model]) $('model').value = d.model;
-  $('title').value = d.title; $('lyrics1').value = d.l1; $('lyrics2').value = d.l2; $('style').value = d.style; $('negative').value = d.neg;
+  $('title').value = d.title; $('lyrics1').value = d.l1; $('style').value = d.style; $('negative').value = d.neg;
   $('variety').value = d.variety; $('variety').oninput();
   $('personaId').value = d.persona; $('personaModel').value = d.personaModel || 'style_persona';
   ['style_weight', 'weirdness_constraint', 'audio_weight', 'duration'].forEach(n => setLab(n, d.lab?.[n] ?? null));
@@ -536,12 +508,12 @@ function applyForm(f) {
 }
 function saveDraft() {
   clearTimeout(saveDraft.t);
-  saveDraft.t = setTimeout(() => ls.set(DRAFT, { v: 2, mode, plan, method, forms: { ...forms, [mode]: captureForm() } }), 400);
+  saveDraft.t = setTimeout(() => ls.set(DRAFT, { v: 2, mode, method, forms: { ...forms, [mode]: captureForm() } }), 400);
 }
 function loadDraft() {
   const d = ls.get(DRAFT, null);
-  if (d?.v === 2) { forms = d.forms || {}; mode = d.mode === 'cover' ? 'cover' : 'create'; plan = ['two', 'join'].includes(d.plan) ? d.plan : 'one'; method = d.method === 'cover' ? 'cover' : 'vocals'; }
-  else if (d) { forms.create = { type: d.type, gender: d.gender, model: d.model, title: d.title, l1: d.l1, l2: d.l2, style: d.style, neg: d.neg, variety: d.variety, persona: d.persona, personaModel: d.personaModel, lab: d.lab }; plan = ['two', 'join'].includes(d.plan) ? d.plan : 'one'; }
+  if (d?.v === 2) { forms = d.forms || {}; mode = d.mode === 'cover' ? 'cover' : 'create'; method = d.method === 'cover' ? 'cover' : 'vocals'; }
+  else if (d) { forms.create = { type: d.type, gender: d.gender, model: d.model, title: d.title, l1: d.l1, style: d.style, neg: d.neg, variety: d.variety, persona: d.persona, personaModel: d.personaModel, lab: d.lab }; }
   applyForm(forms[mode]);
 }
 document.querySelector('.composer').addEventListener('input', saveDraft);
@@ -646,7 +618,7 @@ function buildPayload(it) {
   if (lab.style_weight != null) input.style_weight = lab.style_weight;
   if (lab.weirdness_constraint != null) input.weirdness_constraint = lab.weirdness_constraint;
   if (m !== 'create' && !it.instrumental && lab.audio_weight != null) input.audio_weight = lab.audio_weight;
-  if (m !== 'vocals' && (lab.duration != null || it.join)) input.duration = lab.duration ?? 300;   // Mode Gabung butuh lagu panjang untuk 2 lirik
+  if (m !== 'vocals' && lab.duration != null) input.duration = lab.duration;
   if (m !== 'vocals' && it.persona) { input.persona_id = it.persona; input.persona_model = it.personaModel || 'style_persona'; }
   return { model: m === 'create' ? 'ai-music-api/generate' : m === 'cover' ? 'ai-music-api/upload-and-cover-audio' : 'ai-music-api/add-vocals', input };
 }
@@ -683,81 +655,6 @@ function applyTracks(it, tracks, spent) {
   });
   if (extra.length) library.splice(library.indexOf(it) + 1, 0, ...extra);
 }
-
-/* ---------- Mode Gabung: 1 task (12 kredit) → 2 lirik → potong di titik hening ---------- */
-const JOIN_MARK = '\n\n[End]\n\n[Silence]\n\n[Intro]\n\n';
-function encodeWav(chs, sr, from, to) {
-  const len = to - from, nc = chs.length, buf = new ArrayBuffer(44 + len * nc * 2), v = new DataView(buf);
-  const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
-  w(0, 'RIFF'); v.setUint32(4, 36 + len * nc * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true);
-  v.setUint16(22, nc, true); v.setUint32(24, sr, true); v.setUint32(28, sr * nc * 2, true); v.setUint16(32, nc * 2, true); v.setUint16(34, 16, true);
-  w(36, 'data'); v.setUint32(40, len * nc * 2, true);
-  let o = 44;
-  for (let i = from; i < to; i++) for (let c = 0; c < nc; c++) { const s = Math.max(-1, Math.min(1, chs[c][i])); v.setInt16(o, s < 0 ? s * 0x8000 : s * 0x7fff, true); o += 2; }
-  return new Uint8Array(buf);
-}
-// cari jeda terpanjang di 20%–80% durasi; kembalikan titik potong (sampel) dan apakah jedanya meyakinkan
-function findCut(chs, sr, n) {
-  const win = Math.floor(sr * 0.02), rms = [];
-  for (let i = 0; i + win <= n; i += win) {
-    let s = 0, k = 0;
-    for (const ch of chs) for (let j = i; j < i + win; j += 4) { s += ch[j] * ch[j]; k++; }
-    rms.push(Math.sqrt(s / k));
-  }
-  const lo = Math.floor(rms.length * 0.2), hi = Math.floor(rms.length * 0.8);
-  let best = null, run = null;
-  for (let i = lo; i < hi; i++) {
-    if (rms[i] < 0.008) { run = run ? { s: run.s, e: i } : { s: i, e: i }; if (!best || run.e - run.s > best.e - best.s) best = { ...run }; } else run = null;
-  }
-  if (best) return { at: Math.floor(((best.s + best.e + 1) / 2) * win), sure: (best.e - best.s + 1) * 0.02 >= 0.5 };
-  let min = Infinity, at = Math.floor((lo + hi) / 2); const k = 15;   // tidak ada hening: pakai bagian paling pelan
-  for (let i = lo; i < hi - k; i++) { let s = 0; for (let j = 0; j < k; j++) s += rms[i + j]; if (s < min) { min = s; at = i + k / 2; } }
-  return { at: Math.floor(at * win), sure: false };
-}
-async function splitTrack(url, stem) {
-  const bytes = await window.composer.fetchAudio(url);
-  const ctx = new AudioContext();
-  let buf; try { buf = await ctx.decodeAudioData(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)); } finally { ctx.close(); }
-  const chs = Array.from({ length: buf.numberOfChannels }, (_, c) => buf.getChannelData(c)), sr = buf.sampleRate, n = buf.length;
-  const { at, sure } = findCut(chs, sr, n);
-  const ranges = [[0, at], [at, n]], parts = [];
-  for (let p = 0; p < 2; p++) {
-    const [a, b] = ranges[p];
-    parts.push({ url: await window.composer.saveLocal({ name: `${stem}-lagu${p + 1}.wav`, data: encodeWav(chs, sr, a, b) }), duration: (b - a) / sr });
-  }
-  return { parts, sure };
-}
-async function applyJoin(it, tracks, spent, onState) {
-  const multi = tracks.length > 1, made = [];   // made[slot-1] = daftar versi
-  let allSure = true;
-  try {
-    for (let i = 0; i < Math.min(tracks.length, VERS.length); i++) {
-      onState?.(`memotong ${VERS[i]}…`);
-      const { parts, sure } = await splitTrack(tracks[i].url, `${it.id}-${VERS[i]}`);
-      if (!sure) allSure = false;
-      parts.forEach((p, k) => { (made[k] ||= []).push({ ...p, t: tracks[i], i }); });
-    }
-  } catch (e) {
-    // gagal memotong: simpan file utuh agar kredit tidak sia-sia
-    it.showSlot = false; it.join = false;
-    applyTracks(it, tracks, spent);
-    toast('Pemotongan otomatis gagal — file utuh (2 lirik jadi satu) disimpan di Library', 6000);
-    return tracks.length;
-  }
-  const lyr = it.lyrics.split(JOIN_MARK), extra = [];
-  made.forEach((versions, k) => versions.forEach((p, vi) => {
-    const first = k === 0 && vi === 0;
-    const target = first ? it : { ...it, id: uid(), liked: false };
-    Object.assign(target, {
-      status: 'success', error: '', join: false, slot: k + 1, showSlot: true, ver: multi ? VERS[p.i] : '', url: p.url, image: p.t.image,
-      duration: p.duration, trackId: p.t.id, spent, base: baseOf(it), lyrics: lyr[k] ?? '', title: mkTitle({ ...it, slot: k + 1, showSlot: true }, VERS[p.i], multi), splitOk: allSure
-    });
-    if (!first) extra.push(target);
-  }));
-  library.splice(library.indexOf(it) + 1, 0, ...extra);
-  if (!allSure) toast('Jeda antar lagu kurang jelas — cek titik potong Lagu 1 & 2, mungkin ada bagian yang terpotong.', 7000);
-  return made.reduce((s, v) => s + v.length, 0);
-}
 const STATE_ID = { waiting: 'menunggu', queuing: 'antre', generating: 'membuat', success: 'selesai', fail: 'gagal' };
 function addTaskRow(label) {
   const d = document.createElement('div'); d.className = 'task-line';
@@ -778,9 +675,9 @@ async function runTask(item, row) {
     bumpCredit(item.keyId, -TASK_COST);
     row.querySelector('code').textContent = item.taskId; saveLibrary();
     const { tracks, spent } = await pollItem(item, setState);
-    const count = item.join ? await applyJoin(item, tracks, spent, setState) : (applyTracks(item, tracks, spent), tracks.length);
+    applyTracks(item, tracks, spent);
     setState('selesai');
-    return count;
+    return tracks.length;
   } catch (e) { Object.assign(item, { status: 'fail', error: e.message || 'Gagal' }); setState('gagal'); throw e; }
   finally { saveLibrary(); renderLibrary(); if (selectedId === item.id) renderDetail(); }
 }
@@ -788,8 +685,8 @@ async function runTask(item, row) {
 async function generate() {
   hideError();
   const cover = mode === 'cover', instrumental = type === 'instrumental' && !(cover && method === 'vocals');
-  const tasks = taskCount(), cost = jobCost(), join = isJoin() && !cover && !instrumental;
-  const lyr = [$('lyrics1').value.trim(), $('lyrics2').value.trim()];
+  const tasks = taskCount(), cost = jobCost();
+  const lyr = [$('lyrics1').value.trim()];
   let title = $('title').value.trim(), style = $('style').value.trim();
   if (!title && cover && source) title = source.name.replace(/\.[^.]+$/, '').slice(0, 72);
   if (!title) return showError('Masukkan judul terlebih dahulu.');
@@ -798,14 +695,8 @@ async function generate() {
     if (!source) return showError('Unggah lagu sumber terlebih dahulu.');
     if (!instrumental && !lyr[0]) { setTab(1); return showError('Lirik Baru wajib diisi — inilah yang menggantikan lirik lagu aslimu.'); }
   } else if (!instrumental) {
-    if (tasks === 2 || join) {
-      if (!lyr[0]) { setTab(1); return showError('Lirik Lagu 1 wajib diisi.'); }
-      if (!lyr[1]) { setTab(2); return showError('Lirik Lagu 2 wajib diisi untuk mode Duo Lirik. Atau pakai mode Hemat (12 kredit) dengan 1 lirik.'); }
-      if (join && lyr[0].length + lyr[1].length + JOIN_MARK.length > 5000) return showError('Lirik 1 + Lirik 2 melebihi batas 5.000 karakter untuk Mode Gabung. Persingkat salah satunya.');
-      if (lyr[0].toLowerCase() === lyr[1].toLowerCase()) return showError('Lirik Lagu 1 dan Lagu 2 sama. Masukkan lirik yang berbeda.');
-    } else if (!lyr[lyricTab - 1]) return showError(`Lirik Lagu ${lyricTab} masih kosong.`);
+    if (!lyr[0]) { setTab(1); return showError('Lirik masih kosong.'); }
   }
-  if (!limitOk(cost)) return showError(`Biaya ${cost} kredit melebihi batas ${limit} kredit per klik. Pakai mode Hemat atau ubah batas di Pengaturan.`);
   if (!keys.length) { showError('Tambahkan API key Kie.ai terlebih dahulu.'); return openSettings(); }
   if (Date.now() - lastGen < 1200) return toast('Tunggu sebentar, klik kedua terlalu cepat');
   lastGen = Date.now();
@@ -823,14 +714,14 @@ async function generate() {
     instrumental, gender, lab: labSnapshot(), persona: $('personaId').value.trim(), personaModel: $('personaModel').value,
     srcName: cover ? source.name : '', sourceUrl: cover ? source.url : ''
   };
-  const slots = tasks === 2 ? [1, 2] : [cover || instrumental ? null : lyricTab];
+  const slots = [null];
   const items = slots.map((slot, i) => {
     const it = {
-      ...common, id: uid(), slot, showSlot: tasks === 2 || join, join, status: 'pending', createdAt: Date.now(), liked: false,
+      ...common, id: uid(), slot, showSlot: false, status: 'pending', createdAt: Date.now(), liked: false,
       keyId: alloc.keys[i].id, keyNo: keyNo(alloc.keys[i].id),
-      lyrics: instrumental ? '' : cover ? lyr[0] : join ? lyr[0] + JOIN_MARK + lyr[1] : lyr[(slot || 1) - 1]
+      lyrics: instrumental ? '' : lyr[0]
     };
-    it.apiTitle = tasks === 2 ? `${title} - Lagu ${slot}` : title; it.title = mkTitle(it, '', false);
+    it.apiTitle = title; it.title = mkTitle(it, '', false);
     return it;
   });
   library.unshift(...items); saveLibrary();
@@ -856,7 +747,7 @@ async function resumePending() {
   for (const it of library.filter(x => x.status === 'pending')) {
     if (!it.taskId) { it.status = 'fail'; it.error = 'Terputus sebelum task dikirim.'; continue; }
     if (!keys.some(k => k.id === it.keyId)) it.keyId = activeKey()?.id;
-    pollItem(it).then(({ tracks, spent }) => it.join ? applyJoin(it, tracks, spent) : applyTracks(it, tracks, spent))
+    pollItem(it).then(({ tracks, spent }) => applyTracks(it, tracks, spent))
       .catch(e => Object.assign(it, { status: 'fail', error: e.message }))
       .finally(() => { saveLibrary(); renderLibrary(); if (selectedId === it.id) renderDetail(); });
   }
@@ -935,13 +826,13 @@ function loadIntoForm(t) {
   const cover = t.kind === 'cover';
   const target = cover ? 'cover' : 'create';
   if (target !== mode) { forms[mode] = captureForm(); mode = target; applyForm(forms[target]); }
-  plan = 'one'; if (cover) method = t.method === 'cover' ? 'cover' : 'vocals';
+  if (cover) method = t.method === 'cover' ? 'cover' : 'vocals';
   setGender(t.gender || 'm'); setType(t.instrumental ? 'instrumental' : 'vocal');
   $('model').value = t.model; $('title').value = baseOf(t).slice(0, 72); $('style').value = t.style || ''; $('negative').value = t.negative || '';
   if (t.variety != null) { $('variety').value = t.variety; $('variety').oninput(); }
   ['style_weight', 'weirdness_constraint', 'audio_weight', 'duration'].forEach(n => setLab(n, t.lab?.[n] ?? null));
   $('personaId').value = t.persona || ''; if (t.personaModel) $('personaModel').value = t.personaModel;
-  const n = cover ? 1 : slotOf(t); $('lyrics' + n).value = t.lyrics || ''; setTab(n);
+  $('lyrics1').value = t.lyrics || ''; setTab(1);
   if (cover && !source && t.sourceUrl && Date.now() - t.createdAt < SRC_TTL) { source = { url: t.sourceUrl, name: t.srcName || 'lagu-sumber', size: 0, at: t.createdAt, duration: 0 }; ls.set(SRC_KEY, source); }
   applyLayout(); renderSource(); updateDots(); hideError(); saveDraft();
   toast('Parameter dimuat ke Komposer');

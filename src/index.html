@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; media-src https: blob: file:; img-src 'self' https: data:; connect-src 'self';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; media-src https: blob:; img-src 'self' https: data:; connect-src 'self';">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>poncomodslagu</title>
 <link rel="stylesheet" href="styles.css">
@@ -134,33 +134,6 @@
             </div>
           </div>
 
-          <!-- Mode kredit -->
-          <div class="group" id="planGroup">
-            <div class="sec-head">
-              <span class="sec-ic"><svg class="ic sm"><use href="#i-coin"/></svg></span>
-              <div class="sec-title"><b>Mode Kredit</b><small>1 task = 12 kredit = 2 versi lagu</small></div>
-              <span class="pill" id="limitPill" title="Ubah di Pengaturan"><svg class="ic xs"><use href="#i-lock"/></svg><span>Batas 12</span></span>
-            </div>
-            <div class="plan" id="planSwitch">
-              <button data-plan="one" class="selected">
-                <span class="plan-ic"><svg class="ic"><use href="#i-zap"/></svg></span>
-                <span class="plan-t"><b>Hemat · 12 kredit</b><small>1 lirik → 2 versi (A &amp; B)</small></span>
-                <i class="plan-check"><svg class="ic xs"><use href="#i-check"/></svg></i>
-              </button>
-              <button data-plan="join">
-                <span class="plan-ic"><svg class="ic"><use href="#i-layers"/></svg></span>
-                <span class="plan-t"><b>Gabung · 12 kredit</b><small>2 lirik → 2 lagu berbeda (eksperimen, dipotong otomatis)</small></span>
-                <i class="plan-check"><svg class="ic xs"><use href="#i-check"/></svg></i>
-              </button>
-              <button data-plan="two">
-                <span class="plan-ic"><svg class="ic"><use href="#i-layers"/></svg></span>
-                <span class="plan-t"><b>Duo Lirik · 24 kredit</b><small>2 lirik → 4 lagu (2 versi tiap lirik)</small></span>
-                <i class="plan-check"><svg class="ic xs"><use href="#i-check"/></svg></i>
-              </button>
-            </div>
-            <div class="hint" id="planHint"></div>
-          </div>
-
           <!-- Sumber lagu (cover) -->
           <div class="group" id="coverGroup">
             <div class="sec-head">
@@ -210,8 +183,7 @@
           <div class="group" id="lyricsGroup">
             <div class="group-head">
               <div class="tabs" id="lyricTabs">
-                <button class="tab active" data-tab="1"><svg class="ic xs"><use href="#i-text"/></svg><span id="tab1Label">Lirik Lagu 1</span><i class="tab-dot" id="dot1"></i></button>
-                <button class="tab" data-tab="2" id="tab2"><svg class="ic xs"><use href="#i-text"/></svg>Lirik Lagu 2<i class="tab-dot" id="dot2"></i></button>
+                <button class="tab active" data-tab="1"><svg class="ic xs"><use href="#i-text"/></svg><span id="tab1Label">Lirik Lagu</span><i class="tab-dot" id="dot1"></i></button>
               </div>
               <div class="tools">
                 <span class="counter"><span id="lyricCount">0</span>/5000</span>
@@ -221,7 +193,6 @@
             </div>
             <div class="tagbar" id="tagBar" title="Klik untuk menyisipkan tag di posisi kursor"></div>
             <textarea id="lyrics1" class="lyrics" maxlength="5000" spellcheck="false" placeholder="[Verse 1]&#10;&#10;Tulis lirik di sini..."></textarea>
-            <textarea id="lyrics2" class="lyrics hidden" maxlength="5000" spellcheck="false" placeholder="[Verse 1]&#10;&#10;Lirik Lagu 2 — berbeda dari Lagu 1..."></textarea>
           </div>
 
           <!-- Style -->
@@ -418,16 +389,11 @@
     </div>
     <div id="settingsMessage" class="settings-message" role="status"></div>
 
-    <label class="modal-label" style="margin-top:16px"><svg class="ic xs"><use href="#i-lock"/></svg>Batas kredit per klik</label>
-    <div class="segmented" id="limitSwitch">
-      <button data-limit="12" class="selected">12</button>
-      <button data-limit="24">24</button>
-      <button data-limit="36">36</button>
-      <button data-limit="0">Tanpa batas</button>
-    </div>
-    <div class="hint">Pengaman: generate yang biayanya melebihi batas ini tidak akan dijalankan. Default 12 kredit = 1 task = 2 lagu.</div>
+    <label class="modal-label" style="margin-top:16px"><svg class="ic xs"><use href="#i-close"/></svg>Hapus aplikasi</label>
+    <button id="uninstallBtn" class="primary-btn" style="background:#3a1517;color:#ff8d8d;border:1px solid #6b2427">Uninstall poncomodslagu</button>
+    <div class="hint">Menutup aplikasi lalu menghapusnya lewat Windows Installer. API key &amp; Library tetap tersimpan di folder data.</div>
 
-    <div class="hint">Saldo semua key dijumlahkan dan disinkronkan otomatis dari server Kie.ai (saat aplikasi dibuka, tiap 30 detik, dan sebelum generate). Kie.ai menagih 12 kredit per task, dan tiap task menghasilkan 2 versi lagu. Jika perlu 2 task, aplikasi otomatis membagi ke key yang saldonya cukup. Key disimpan terenkripsi di komputer ini.</div>
+    <div class="hint">Saldo semua key dijumlahkan dan disinkronkan otomatis dari server Kie.ai (saat aplikasi dibuka, tiap 30 detik, dan sebelum generate). Kie.ai menagih 12 kredit per task, dan tiap task menghasilkan 2 versi lagu. Key disimpan terenkripsi di komputer ini.</div>
   </div>
 </div>
 
