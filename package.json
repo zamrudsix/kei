@@ -1,13 +1,13 @@
 {
-  "name": "kampunglaguponco",
-  "version": "1.5.0",
-  "description": "kampunglaguponco - desktop AI music studio powered by Kie.ai",
+  "name": "poncomodslagu",
+  "version": "1.6.1",
+  "description": "poncomodslagu - desktop AI music studio powered by Kie.ai",
   "main": "src/main.js",
-  "author": "kampunglaguponco",
+  "author": "poncomodslagu",
   "license": "UNLICENSED",
   "scripts": {
     "start": "electron .",
-    "package:win": "electron-packager . \"kampunglaguponco\" --icon=icon.ico --platform=win32 --arch=x64 --out=release --overwrite --prune=true --ignore=release --ignore=.github --ignore=README.md --ignore=.gitignore",
+    "package:win": "electron-packager . \"poncomodslagu\" --icon=icon.ico --platform=win32 --arch=x64 --out=release --overwrite --prune=true --ignore=release --ignore=.github --ignore=README.md --ignore=.gitignore",
     "make:msi": "npm run package:win && node scripts/make-msi.cjs"
   },
   "devDependencies": {
@@ -15,5 +15,5 @@
     "electron-packager": "^17.1.2",
     "electron-wix-msi": "^5.0.0"
   },
-  "productName": "kampunglaguponco"
+  "productName": "poncomodslagu"
 }

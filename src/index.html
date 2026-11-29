@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; media-src https: blob:; img-src 'self' https: data:; connect-src 'self';">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>kampunglaguponco</title>
+<title>poncomodslagu</title>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -58,7 +58,7 @@
   <aside class="sidebar">
     <div class="brand">
       <div class="brand-mark" id="brandMark"><svg class="ic"><use href="#i-logo"/></svg></div>
-      <div class="brand-name">kampung<b>lagu</b>ponco</div>
+      <div class="brand-name">poncomods<b>lagu</b></div>
       <div class="brand-tag">AI Music Studio</div>
     </div>
 
@@ -78,7 +78,7 @@
       <button class="nav" id="navSettings"><svg class="ic"><use href="#i-sliders"/></svg><span>Pengaturan</span></button>
     </nav>
 
-    <div class="side-foot">kampunglaguponco · v1.5</div>
+    <div class="side-foot">poncomodslagu · v1.6.1</div>
   </aside>
 
   <!-- ============ STAGE ============ -->
@@ -163,6 +163,19 @@
               <div class="sec-title"><b>Lagu Sumber</b><small>Lagu / backsound milikmu — maks 8 menit</small></div>
               <span class="pill"><svg class="ic xs"><use href="#i-clock"/></svg><span>Tersimpan 24 jam</span></span>
             </div>
+            <div class="plan method" id="methodSwitch">
+              <button type="button" data-method="vocals" class="selected">
+                <span class="plan-ic"><svg class="ic"><use href="#i-mic"/></svg></span>
+                <span class="plan-t"><b>Soundnya + Liriknya</b><small>Ambil musiknya, AI menyanyikan lirikmu</small></span>
+                <i class="plan-check"><svg class="ic xs"><use href="#i-check"/></svg></i>
+              </button>
+              <button type="button" data-method="cover">
+                <span class="plan-ic"><svg class="ic"><use href="#i-disc"/></svg></span>
+                <span class="plan-t"><b>Cover Lagu Lengkap</b><small>Melodi &amp; aransemen sama, lirik diganti</small></span>
+                <i class="plan-check"><svg class="ic xs"><use href="#i-check"/></svg></i>
+              </button>
+            </div>
+            <div class="hint" id="methodHint" style="margin:-4px 0 12px"></div>
             <div id="dropzone" class="dropzone" tabindex="0">
               <input id="audioFile" type="file" accept="audio/*,.mp3,.wav,.m4a,.flac,.ogg,.aac" hidden>
               <div class="dz-empty" id="dzEmpty">
@@ -185,7 +198,7 @@
               <div class="dz-busy hidden" id="dzBusy"><span class="spinner"></span><b id="dzBusyText">Mengunggah…</b></div>
             </div>
             <audio id="srcAudio" preload="none"></audio>
-            <div class="hint">Lagu diunggah ke server Kie.ai (gratis), lalu AI membuat ulang dengan <em>melodi &amp; aransemen yang sama</em> tapi <em>lirik baru</em> dari kamu. Kalau file-mu hanya backsound/instrumental, AI akan menambahkan vokalnya.</div>
+            <div class="hint">Lagu diunggah ke server Kie.ai (gratis, aktif 24 jam). Pengaturan Cover terpisah dari Buat Lagu — judul, lirik, style, dan Studio Lab punya isian sendiri.</div>
           </div>
 
           <!-- Lirik -->
@@ -218,10 +231,11 @@
             </div>
 
             <div class="preset-head">
-              <span>Genre Nusantara &amp; populer <small>— klik untuk meramu</small></span>
+              <span>Style viral &amp; populer <small>— klik untuk meramu, bisa campur</small></span>
               <button class="small-btn gold" id="rollStyle" type="button"><svg class="ic xs"><use href="#i-dice"/></svg><span>Acak Ramuan</span></button>
             </div>
-            <div class="chips" id="presetChips"></div>
+            <div class="cats" id="presetCats"></div>
+            <div class="chips scroll" id="presetChips"></div>
 
             <textarea id="style" class="style" maxlength="1000" spellcheck="false" placeholder="Emotional contemporary worship ballad, 70 BPM, warm male vocal, piano and strings..."></textarea>
             <div class="hint">Genre, mood, tempo, dan instrumen. Hindari nama artis/band — API sering menolaknya.</div>
@@ -240,6 +254,7 @@
               <svg class="ic sm chev"><use href="#i-chev"/></svg>
             </summary>
 
+            <div class="lab-note">Geser slider untuk mengatur manual. Tombol <b>Auto</b>/<b>Reset</b> mengembalikan ke otomatis.</div>
             <div class="lab-grid">
               <div class="lab-row">
                 <div class="lab-top"><span class="lab-name"><svg class="ic xs"><use href="#i-spark"/></svg>Variasi</span><b class="lab-val" id="varietyValue">2 · Tinggi</b></div>
@@ -249,30 +264,30 @@
 
               <div class="lab-row" data-lab="style_weight">
                 <div class="lab-top"><span class="lab-name"><svg class="ic xs"><use href="#i-palette"/></svg>Kekuatan Style</span><b class="lab-val">Auto</b><button type="button" class="auto-chip on">Auto</button></div>
-                <input type="range" min="0" max="100" value="65" disabled>
+                <input type="range" min="0" max="100" value="65">
                 <div class="hint">Tinggi = patuh ke style yang kamu tulis.</div>
               </div>
 
               <div class="lab-row" data-lab="weirdness_constraint">
                 <div class="lab-top"><span class="lab-name"><svg class="ic xs"><use href="#i-flask"/></svg>Keanehan / Eksperimen</span><b class="lab-val">Auto</b><button type="button" class="auto-chip on">Auto</button></div>
-                <input type="range" min="0" max="100" value="50" disabled>
+                <input type="range" min="0" max="100" value="50">
                 <div class="hint">Tinggi = hasil lebih nyeleneh &amp; tak terduga.</div>
               </div>
 
               <div class="lab-row" data-lab="audio_weight" id="labAudio">
                 <div class="lab-top"><span class="lab-name"><svg class="ic xs"><use href="#i-disc"/></svg>Kemiripan dgn Lagu Asli</span><b class="lab-val">Auto</b><button type="button" class="auto-chip on">Auto</button></div>
-                <input type="range" min="0" max="100" value="65" disabled>
+                <input type="range" min="0" max="100" value="65">
                 <div class="hint">Tinggi = melodi &amp; aransemen makin setia ke lagumu.</div>
               </div>
 
               <div class="lab-row" data-lab="duration">
                 <div class="lab-top"><span class="lab-name"><svg class="ic xs"><use href="#i-clock"/></svg>Durasi Target</span><b class="lab-val">Auto</b><button type="button" class="auto-chip on">Auto</button></div>
-                <input type="range" min="10" max="360" step="5" value="180" disabled>
+                <input type="range" min="10" max="360" step="5" value="180">
                 <div class="hint">10 dtk – 6 menit. Auto = AI yang menentukan.</div>
               </div>
             </div>
 
-            <div class="persona">
+            <div class="persona" id="personaBox">
               <div class="lab-top"><span class="lab-name"><svg class="ic xs"><use href="#i-user"/></svg>Suara Khas <span class="optional">opsional</span></span></div>
               <div class="row2">
                 <input id="personaId" spellcheck="false" placeholder="Persona ID / Voice ID">
@@ -288,9 +303,8 @@
           <div id="errorBox" class="error hidden" role="alert"></div>
 
           <div id="taskBox" class="taskbox hidden" role="status">
-            <div class="task-row"><span class="spinner"></span><b>Generasi berjalan</b><small>Jangan tutup aplikasi sampai selesai</small></div>
-            <div class="task-line" id="taskLine1"><span>Task 1</span><code id="task1Id">—</code><em id="task1State">menunggu…</em></div>
-            <div class="task-line" id="taskLine2"><span>Task 2</span><code id="task2Id">—</code><em id="task2State">menunggu…</em></div>
+            <div class="task-row"><span class="spinner"></span><b id="taskTitle">0 task berjalan</b><small>Boleh generate lagi tanpa menunggu</small></div>
+            <div id="taskList"></div>
             <div class="bar"><i></i></div>
           </div>
         </div>

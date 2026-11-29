@@ -55,7 +55,7 @@ jobs:
       - name: Upload MSI artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AI-Music-Composer-Windows-MSI
+          name: poncomodslagu-Windows-MSI
           path: release/msi/*.msi
           if-no-files-found: error
           retention-days: 30

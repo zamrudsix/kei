@@ -3,6 +3,9 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 
+// pertahankan folder data lama agar API key & Library dari kampunglaguponco tidak hilang
+app.setPath('userData', path.join(app.getPath('appData'), 'kampunglaguponco'));
+
 let mainWindow;
 const keysFile = () => path.join(app.getPath('userData'), 'kie-keys.json');
 const legacyFile = () => path.join(app.getPath('userData'), 'kie-key.bin'); // v1.1 (satu key)
@@ -14,7 +17,7 @@ function createWindow() {
     minWidth: 1180,
     minHeight: 700,
     backgroundColor: '#0a0a0b',
-    title: 'kampunglaguponco',
+    title: 'poncomodslagu',
     autoHideMenuBar: true,
     icon: path.join(__dirname, '..', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     webPreferences: {

@@ -1,9 +1,11 @@
-# kampunglaguponco v1.5
+# poncomodslagu v1.6
 
 Aplikasi desktop (Electron) untuk membuat lagu dengan Kie.ai Music API. Tema hitam-emas, layout 3 panel
 (Komposer · Library · Detail) dengan pemutar di bawah.
 
 ## Fitur
+- **Generate tanpa menunggu**: klik lagi kapan saja, semua task jalan paralel di latar belakang
+- **90+ style viral** per kategori (Viral, Jazz, Reggae, Pop, Hip-hop & R&B, EDM, Rock, Nusantara, Religi & Chill)
 - **Kredit transparan**: Kie.ai menagih **12 kredit per task**, dan 1 task menghasilkan **2 versi** lagu (A & B). Kedua versi kini disimpan ke Library (versi lama membuang versi B).
   - Mode **Hemat** = 1 lirik → 2 versi = **12 kredit**
   - Mode **Duo Lirik** = 2 lirik → 4 lagu = **24 kredit**
@@ -27,7 +29,7 @@ npm start
 
 ## Build MSI via GitHub Actions
 1. Upload seluruh isi folder ke repository GitHub (termasuk `.github`).
-2. `git tag v1.5 && git push origin v1.5` — atau jalankan manual dari tab **Actions** → **Build Windows MSI**.
+2. `git tag v1.6 && git push origin v1.6` — atau jalankan manual dari tab **Actions** → **Build Windows MSI**.
 3. Download artifact `.msi` setelah selesai.
 
 ## Catatan

@@ -3,17 +3,17 @@ const { MSICreator } = require('electron-wix-msi');
 
 async function main() {
   const root = path.resolve(__dirname, '..');
-  const appDirectory = path.join(root, 'release', 'kampunglaguponco-win32-x64');
+  const appDirectory = path.join(root, 'release', 'poncomodslagu-win32-x64');
   const outputDirectory = path.join(root, 'release', 'msi');
 
   const msiCreator = new MSICreator({
     appDirectory,
     outputDirectory,
-    description: 'kampunglaguponco - AI music studio',
-    exe: 'kampunglaguponco.exe',
-    name: 'kampunglaguponco',
-    manufacturer: 'kampunglaguponco',
-    version: '1.5.0',
+    description: 'poncomodslagu - AI music studio',
+    exe: 'poncomodslagu.exe',
+    name: 'poncomodslagu',
+    manufacturer: 'poncomodslagu',
+    version: '1.6.1',
     arch: 'x64',
     language: 1033,
     icon: path.join(root, 'icon.ico'),
@@ -23,8 +23,8 @@ async function main() {
       chooseDirectory: true
     },
     // Shortcut di Start Menu & Desktop
-    shortcutFolderName: 'kampunglaguponco',
-    shortcutName: 'kampunglaguponco'
+    shortcutFolderName: 'poncomodslagu',
+    shortcutName: 'poncomodslagu'
   });
 
   await msiCreator.create();

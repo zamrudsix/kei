@@ -17,13 +17,15 @@ const TASK_COST = 12, VERS = ['A', 'B', 'C', 'D'];
 const SRC_TTL = 23 * 3600 * 1000, MAX_SRC_SEC = 480, MAX_SRC_BYTES = 60 * 1024 * 1024;
 
 /* ---------------- state ---------------- */
-let mode = 'create', type = 'vocal', gender = 'm', plan = 'one', lyricTab = 1;
+let mode = 'create', type = 'vocal', gender = 'm', plan = 'one', lyricTab = 1, method = 'vocals';
+let forms = {};          // isian form terpisah: forms.create & forms.cover
 let library = loadLibrary();
 let filter = 'all', query = '';
 let selectedId = null, playingId = null;
 let keys = [];            // [{id,hint,active}]
 let credits = {};         // id -> {loading, value, error}
-let busy = false, uploading = false;
+let uploading = false, activeTasks = 0, lastGen = 0;
+const reserved = {};      // kredit yang sudah dialokasikan tapi task-nya belum terkirim
 let limit = Number(ls.get(LIMIT_KEY, 12));          // batas kredit per klik (0 = tanpa batas)
 let source = loadSource();                          // lagu sumber untuk Cover
 
@@ -86,7 +88,7 @@ let lastSync = 0;
 function allocate(n) {
   const pref = activeKey();
   const order = [pref, ...keys.filter(k => k !== pref)].filter(Boolean);
-  const bal = new Map(order.map(k => [k.id, creditOf(k.id)]));   // null = belum diketahui → server yang menilai
+  const bal = new Map(order.map(k => [k.id, creditOf(k.id) === null ? null : creditOf(k.id) - (reserved[k.id] || 0)]));   // null = belum diketahui → server yang menilai
   const out = [];
   for (let i = 0; i < n; i++) {
     const k = order.find(x => (bal.get(x.id) ?? Infinity) >= TASK_COST);
@@ -194,28 +196,41 @@ function renderPlanUI() {
   $('genLabel').textContent = cover ? 'BUAT COVER · 2 VERSI' : planNow() === 'two' ? 'BUAT 4 LAGU · 2 LIRIK' : 'BUAT 2 LAGU';
 }
 function applyLayout() {
-  const cover = mode === 'cover', vocal = type === 'vocal';
+  const cover = mode === 'cover';
+  if (cover && method === 'vocals' && type === 'instrumental') { type = 'vocal'; paintType(); }
+  const vocal = type === 'vocal', addv = cover && method === 'vocals';
   $('planGroup').classList.toggle('hidden', !(mode === 'create' && vocal));
   $('coverGroup').classList.toggle('hidden', !cover);
   $('vocalOptions').classList.toggle('hidden', !vocal);
   $('lyricsGroup').classList.toggle('hidden', !vocal);
+  $('typeSwitch').querySelector('[data-type="instrumental"]').disabled = addv;
+  document.querySelectorAll('#methodSwitch button').forEach(b => b.classList.toggle('selected', b.dataset.method === method));
+  $('methodHint').textContent = addv
+    ? 'Paling pas untuk file instrumental / backsound. Kalau lagu aslimu sudah ada vokalnya, vokal lama bisa ikut terbawa — pakai "Cover Lagu Lengkap" atau upload versi tanpa vokal.'
+    : 'Untuk lagu lengkap (ada vokal): AI membuat ulang dengan melodi & aransemen yang sama, tapi liriknya diganti liriknya kamu.';
+  $('personaBox').classList.toggle('hidden', addv);
+  labRow('duration').classList.toggle('hidden', addv);
   $('labAudio').classList.toggle('hidden', !(cover && vocal));
   $('tab2').classList.toggle('hidden', cover);
   $('tab1Label').textContent = cover ? 'Lirik Baru' : 'Lirik Lagu 1';
-  $('styleReq').textContent = cover ? 'opsional' : 'wajib';
-  $('style').placeholder = cover
-    ? 'Kosongkan = ikuti gaya lagu aslimu. Atau ubah gayanya: Dangdut koplo, kendang, suling, female vocal...'
+  $('styleReq').textContent = addv ? 'wajib' : cover ? 'opsional' : 'wajib';
+  $('style').placeholder = addv ? 'Wajib: gaya vokal & musik, mis. Dangdut koplo, female vocal, energetic...'
+    : cover ? 'Kosongkan = ikuti gaya lagu aslimu. Atau ubah gayanya: Dangdut koplo, kendang, suling...'
     : 'Emotional contemporary worship ballad, 70 BPM, warm male vocal, piano and strings...';
-  $('lyrics1').placeholder = cover ? '[Verse 1]\n\nLirik baru yang akan menggantikan lirik lagu aslimu...' : '[Verse 1]\n\nTulis lirik di sini...';
+  $('lyrics1').placeholder = cover ? '[Verse 1]\n\nLirik yang akan dinyanyikan di atas lagu sumber...' : '[Verse 1]\n\nTulis lirik di sini...';
   $('navCompose').classList.toggle('active', !cover);
   $('navCover').classList.toggle('active', cover);
   $('headTitle').textContent = cover ? 'Cover Lagu Saya' : 'Buat Lagu';
-  $('headEyebrow').textContent = cover ? 'Workspace › Ganti Lirik Lagu Sendiri' : 'Workspace › Komposer';
+  $('headEyebrow').textContent = cover ? 'Workspace › Pakai Lagu Sendiri' : 'Workspace › Komposer';
   $('headIc').innerHTML = icon(cover ? 'disc' : 'note');
   if (cover && lyricTab === 2) setTab(1);
   renderKeyUI();
 }
-function setMode(m) { mode = m; applyLayout(); renderSource(); saveDraft(); }
+document.querySelectorAll('#methodSwitch button').forEach(b => b.onclick = () => { method = b.dataset.method; applyLayout(); saveDraft(); });
+function setMode(m) {
+  if (m !== mode) { forms[mode] = captureForm(); mode = m; applyForm(forms[m]); }   // tiap mode punya isian sendiri
+  applyLayout(); renderSource(); saveDraft();
+}
 $('navCompose').onclick = () => setMode('create');
 $('navCover').onclick = () => setMode('cover');
 function setPlan(p) { plan = p; renderKeyUI(); saveDraft(); }
@@ -266,7 +281,12 @@ $('resetBtn').onclick = () => {
   hideError(); setTab(1); updateDots(); saveDraft();
 };
 
-function showError(message) { const b = $('errorBox'); b.innerHTML = icon('alert', 'sm'); const s = document.createElement('span'); s.textContent = message; b.append(s); b.classList.remove('hidden'); b.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+function showError(message, append = false) {
+  const b = $('errorBox'); if (!append) b.innerHTML = '';
+  const d = document.createElement('div'); d.className = 'err-line'; d.innerHTML = icon('alert', 'sm');
+  const sp = document.createElement('span'); sp.textContent = message; d.append(sp); b.append(d);
+  b.classList.remove('hidden'); b.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
 function hideError() { $('errorBox').classList.add('hidden'); }
 
 /* ---------- tag lirik ---------- */
@@ -285,22 +305,123 @@ $('tagBar').addEventListener('click', (e) => {
 
 /* ---------- genre nusantara & acak ramuan ---------- */
 const PRESETS = [
-  ['Koplo Jawa', 'Dangdut koplo, kendang ketipung, suling, groovy bass, 140 BPM, energetic Javanese vocal'],
-  ['Campursari', 'Campursari, Javanese pop, gamelan, keyboard, kendang, soft emotional vocal, 85 BPM'],
-  ['Dangdut Klasik', 'Classic Indonesian dangdut, tabla, mandolin, flute, nostalgic, 100 BPM'],
-  ['Pop Jawa Galau', 'Sad Javanese pop ballad, acoustic guitar, strings, heartbroken vocal, 72 BPM'],
-  ['Keroncong', 'Keroncong, ukulele cak and cuk, flute, cello, vintage warm, 80 BPM'],
-  ['Gamelan Fusion', 'Gamelan fusion, bonang, gender, modern electronic beat, cinematic, 95 BPM'],
-  ['Akustik Senja', 'Acoustic indie folk, fingerpicked guitar, soft vocal, golden hour mood, 78 BPM'],
-  ['Lo-fi Hujan', 'Lo-fi chill, rain ambience, mellow keys, vinyl crackle, dreamy, 70 BPM'],
-  ['Worship Ballad', 'Contemporary worship ballad, piano, strings, building dynamics, uplifting, 70 BPM'],
-  ['Qasidah Modern', 'Modern qasidah pop, rebana frame drum, oud, warm choir, devotional, 90 BPM'],
-  ['Reggae Santai', 'Reggae, offbeat guitar skank, deep bass, relaxed island vibe, 85 BPM'],
-  ['Hip-hop Jawa', 'Boom bap hip-hop, Javanese rap flow, kendang samples, gritty bass, 90 BPM'],
-  ['Rock Anthem', 'Anthemic pop rock, driving drums, crunchy guitars, stadium chorus, 120 BPM'],
-  ['EDM Festival', 'Festival EDM, big drop, supersaw leads, four on the floor, euphoric, 128 BPM']
+  // [nama, style, kategori]
+  ['Slowed + Reverb','Slowed and reverb, dreamy washed vocals, deep reverb, lo-fi texture, 70 BPM, melancholic late-night mood','Viral'],
+  ['Sped Up Nightcore','Sped up nightcore, pitched-up bright vocals, energetic pop beat, 160 BPM, catchy hook','Viral'],
+  ['Phonk Drift','Brazilian phonk, cowbell melody, distorted 808 bass, aggressive drift energy, dark, 130 BPM','Viral'],
+  ['Amapiano','Amapiano, log drum bassline, shaker percussion, smooth piano chords, groovy, 112 BPM','Viral'],
+  ['Afrobeats','Afrobeats, talking drum, bouncy percussion, warm guitar, sunny feel-good vibe, 104 BPM','Viral'],
+  ['City Pop','Japanese city pop, 80s funk bass, glossy synths, slap bass, nostalgic night drive, 108 BPM','Viral'],
+  ['DJ Remix Viral','Viral club remix, punchy kick, catchy synth hook, bass drop, TikTok dance energy, 128 BPM','Viral'],
+  ['Hyperpop','Hyperpop, glitchy synths, pitched vocals, distorted 808, chaotic bright energy, 150 BPM','Viral'],
+  ['Jersey Club','Jersey club, rapid kick patterns, chopped vocal samples, bouncy bed squeak, 140 BPM','Viral'],
+  ['Melodic Rap','Melodic trap rap, auto-tuned vocals, emotional guitar loop, hard 808, 140 BPM','Viral'],
+  ['Brazilian Funk','Brazilian funk, heavy bass, tamborzao beat, chanted hook, party energy, 130 BPM','Viral'],
+  ['Cinematic Epic','Epic cinematic, huge drums, soaring strings, choir, trailer build-up, emotional climax, 90 BPM','Viral'],
+  ['Sad Piano Ballad','Sad emotional piano ballad, soft strings, heartbreak vocal, slow build, 65 BPM','Viral'],
+  ['Dreamy Indie','Dreamy indie pop, shimmering guitars, airy vocal, soft drums, bedroom pop feel, 95 BPM','Viral'],
+
+  ['Smooth Jazz','Smooth jazz, mellow saxophone, Rhodes piano, soft brushed drums, relaxed late night, 85 BPM','Jazz'],
+  ['Jazz Ballad','Slow jazz ballad, warm piano trio, upright bass, intimate vocal, candlelight mood, 60 BPM','Jazz'],
+  ['Bossa Nova','Bossa nova, nylon guitar, gentle brush drums, breathy vocal, cafe afternoon, 100 BPM','Jazz'],
+  ['Swing Jazz','Swing jazz, walking bass, brass section, upbeat swing drums, 1940s dance hall, 140 BPM','Jazz'],
+  ['Big Band','Big band jazz, full brass and woodwinds, punchy horn hits, grand and lively, 150 BPM','Jazz'],
+  ['Acid Jazz','Acid jazz, funky bass, wah guitar, groovy drums, Rhodes, cool urban vibe, 105 BPM','Jazz'],
+  ['Latin Jazz','Latin jazz, congas, bright piano montuno, trumpet, fiery and rhythmic, 120 BPM','Jazz'],
+  ['Jazz Fusion','Jazz fusion, intricate electric bass, synth solos, tight drums, virtuosic, 110 BPM','Jazz'],
+  ['Gypsy Jazz','Gypsy jazz, fast acoustic guitar picking, violin, upright bass, lively street cafe, 150 BPM','Jazz'],
+  ['Lo-fi Jazz Hop','Lo-fi jazz hop, dusty drums, mellow jazz chords, vinyl crackle, study chill, 80 BPM','Jazz'],
+  ['Vocal Jazz Lounge','Vocal jazz lounge, velvet female vocal, soft piano, muted trumpet, elegant bar mood, 75 BPM','Jazz'],
+  ['Neo Soul Jazz','Neo soul jazz, lush electric piano, warm vocals, laid-back groove, sensual, 90 BPM','Jazz'],
+
+  ['Roots Reggae','Roots reggae, offbeat guitar skank, deep dub bass, one drop drums, spiritual, 75 BPM','Reggae'],
+  ['Reggae Pop','Reggae pop, sunny offbeat guitar, catchy melody, light organ bubble, beach feel-good, 90 BPM','Reggae'],
+  ['Reggae Santai','Relaxed reggae, offbeat guitar, warm bass, laid-back island vibe, 85 BPM','Reggae'],
+  ['Reggae SKA','Reggae ska, upbeat skank guitar, bright horns, fast walking bass, danceable, 130 BPM','Reggae'],
+  ['Dancehall','Modern dancehall, dembow-style riddim, heavy bass, vocal chants, party, 100 BPM','Reggae'],
+  ['Reggaeton','Reggaeton, dembow beat, latin guitar, catchy hook, sensual summer vibe, 95 BPM','Reggae'],
+  ['Dub Reggae','Dub reggae, heavy echo and reverb, deep sub bass, sparse skank, hypnotic, 70 BPM','Reggae'],
+  ['Lovers Rock','Lovers rock reggae, smooth romantic vocal, soft organ, gentle bass, 78 BPM','Reggae'],
+  ['Tropical Reggae','Tropical reggae, steel drum, ukulele, warm bass, sunset beach, 88 BPM','Reggae'],
+  ['Reggae Rock','Reggae rock, crunchy guitar mixed with offbeat skank, driving drums, 100 BPM','Reggae'],
+
+  ['Synth-pop','Synth-pop, shimmering synths, punchy drum machine, catchy chorus, 118 BPM','Pop'],
+  ['Dream Pop','Dream pop, reverb-drenched guitars, floating vocal, hazy atmosphere, 90 BPM','Pop'],
+  ['K-pop Dance','K-pop dance, tight hooks, dynamic beat switch, polished vocals, bright synths, 122 BPM','Pop'],
+  ['Acoustic Pop','Acoustic pop, strummed guitar, warm vocal, gentle percussion, heartfelt singalong, 92 BPM','Pop'],
+  ['Power Ballad','Power ballad, big emotional vocal, piano, string swells, soaring chorus, 68 BPM','Pop'],
+  ['Pop Punk','Pop punk, fast power chords, driving drums, shout-along chorus, youthful energy, 170 BPM','Pop'],
+  ['Electropop','Electropop, glossy synths, pulsing bass, sleek female vocal, club-ready, 120 BPM','Pop'],
+  ['Disco Pop','Disco pop, groovy bassline, string stabs, funky guitar, glittering dancefloor, 118 BPM','Pop'],
+  ['Retro 80s Pop','80s pop, gated reverb drums, analog synths, bright chorus, nostalgic, 110 BPM','Pop'],
+  ['Bubblegum Pop','Bubblegum pop, sweet playful melody, bouncy synths, cheerful and catchy, 125 BPM','Pop'],
+
+  ['Trap','Modern trap, rolling hi-hats, booming 808, dark melody, confident flow, 140 BPM','Hip-hop & R&B'],
+  ['Boom Bap','Boom bap hip-hop, dusty drum break, jazzy sample, gritty bass, 90 BPM','Hip-hop & R&B'],
+  ['Lo-fi Hip-hop','Lo-fi hip-hop, mellow keys, vinyl crackle, laid-back drums, chill study beat, 78 BPM','Hip-hop & R&B'],
+  ['Drill','Drill, sliding 808s, sharp hi-hat triplets, dark piano, menacing, 142 BPM','Hip-hop & R&B'],
+  ['Contemporary R&B','Contemporary R&B, silky vocal, smooth 808s, airy pads, sensual groove, 85 BPM','Hip-hop & R&B'],
+  ['Neo Soul','Neo soul, warm Rhodes, live drums, soulful vocal, organic groove, 88 BPM','Hip-hop & R&B'],
+  ['Old School Funk','Funk, slap bass, wah guitar, tight horns, danceable groove, 108 BPM','Hip-hop & R&B'],
+  ['Gospel Choir','Gospel, powerful choir, Hammond organ, handclaps, joyful and uplifting, 100 BPM','Hip-hop & R&B'],
+
+  ['House','House, four on the floor, groovy bassline, piano stabs, club energy, 124 BPM','EDM'],
+  ['Deep House','Deep house, warm sub bass, soft pads, hypnotic groove, sunset lounge, 120 BPM','EDM'],
+  ['Tropical House','Tropical house, marimba plucks, airy vocal chops, sunny chill drop, 100 BPM','EDM'],
+  ['Future Bass','Future bass, supersaw chords, vocal chops, emotional drop, 150 BPM','EDM'],
+  ['Techno','Driving techno, pounding kick, hypnotic synth loop, dark warehouse, 135 BPM','EDM'],
+  ['Trance','Uplifting trance, soaring lead, arpeggios, euphoric breakdown, 138 BPM','EDM'],
+  ['Drum and Bass','Drum and bass, fast breakbeats, rolling bassline, energetic, 174 BPM','EDM'],
+  ['Eurodance 90s','90s eurodance, catchy synth hook, pumping beat, rap and sung chorus, 140 BPM','EDM'],
+  ['Synthwave','Synthwave, retro analog arps, gated drums, neon night drive, 100 BPM','EDM'],
+  ['Hardstyle','Hardstyle, distorted reverse bass kick, euphoric lead, festival power, 150 BPM','EDM'],
+  ['Funkot','Funkot Indonesian hard house, fast kick, pitched synth riff, party chants, 160 BPM','EDM'],
+
+  ['Pop Rock','Pop rock, bright guitars, steady drums, singalong chorus, 118 BPM','Rock'],
+  ['Rock Anthem','Anthemic rock, driving drums, crunchy guitars, stadium chorus, 120 BPM','Rock'],
+  ['Indie Rock','Indie rock, jangly guitars, laid-back drums, earnest vocal, 112 BPM','Rock'],
+  ['Alternative Rock','Alternative rock, heavy riffs, dynamic quiet-loud shifts, intense vocal, 125 BPM','Rock'],
+  ['Punk Rock','Punk rock, fast power chords, raw drums, shouted vocals, 180 BPM','Rock'],
+  ['Hard Rock','Hard rock, big riffs, gritty vocal, thunderous drums, guitar solo, 130 BPM','Rock'],
+  ['Emo Rock','Emo rock, emotional vocal, melodic guitars, cathartic build, 140 BPM','Rock'],
+  ['Shoegaze','Shoegaze, wall of fuzzy guitars, buried vocal, dreamy noise, 100 BPM','Rock'],
+  ['Country Pop','Country pop, twangy guitar, banjo, warm vocal, singalong hook, 105 BPM','Rock'],
+  ['Blues Rock','Blues rock, soulful guitar bends, shuffle groove, gritty vocal, 95 BPM','Rock'],
+
+  ['Koplo Jawa','Dangdut koplo, kendang ketipung, suling, groovy bass, 140 BPM, energetic Javanese vocal','Nusantara'],
+  ['Dangdut Remix DJ','Dangdut remix DJ, koplo kendang, EDM drop, bass heavy, joget energy, 135 BPM','Nusantara'],
+  ['Koplo Reggae','Koplo reggae fusion, kendang with offbeat skank, suling, relaxed joget, 100 BPM','Nusantara'],
+  ['Campursari','Campursari, Javanese pop, gamelan, keyboard, kendang, soft emotional vocal, 85 BPM','Nusantara'],
+  ['Dangdut Klasik','Classic Indonesian dangdut, tabla, mandolin, flute, nostalgic, 100 BPM','Nusantara'],
+  ['Pop Jawa Galau','Sad Javanese pop ballad, acoustic guitar, strings, heartbroken vocal, 72 BPM','Nusantara'],
+  ['Keroncong','Keroncong, ukulele cak and cuk, flute, cello, vintage warm, 80 BPM','Nusantara'],
+  ['Gamelan Fusion','Gamelan fusion, bonang, gender, modern electronic beat, cinematic, 95 BPM','Nusantara'],
+  ['Pop Sunda','Pop Sunda, kacapi suling, gentle kendang, sweet vocal, serene highland mood, 90 BPM','Nusantara'],
+  ['Jaipong','Jaipong, energetic kendang Sunda, rebab, lively dance rhythm, 120 BPM','Nusantara'],
+  ['Pop Melayu','Pop Melayu, accordion, gambus, soft drums, romantic nostalgic vocal, 88 BPM','Nusantara'],
+  ['Pop Indonesia Galau','Indonesian pop ballad, piano, strings, emotional heartbreak vocal, 70 BPM','Nusantara'],
+  ['Akustik Senja','Acoustic indie folk, fingerpicked guitar, soft vocal, golden hour mood, 78 BPM','Nusantara'],
+  ['Hip-hop Jawa','Boom bap hip-hop, Javanese rap flow, kendang samples, gritty bass, 90 BPM','Nusantara'],
+
+  ['Worship Ballad','Contemporary worship ballad, piano, strings, building dynamics, uplifting, 70 BPM','Religi & Chill'],
+  ['Worship Anthem','Worship anthem, big drums, soaring guitars, congregation singalong, 76 BPM','Religi & Chill'],
+  ['Qasidah Modern','Modern qasidah pop, rebana frame drum, oud, warm choir, devotional, 90 BPM','Religi & Chill'],
+  ['Sholawat Modern','Modern sholawat, soft rebana, warm strings, gentle choir, peaceful devotion, 80 BPM','Religi & Chill'],
+  ['Nasyid','Nasyid a cappella, layered harmonies, light hand percussion, uplifting, 95 BPM','Religi & Chill'],
+  ['Lo-fi Hujan','Lo-fi chill, rain ambience, mellow keys, vinyl crackle, dreamy, 70 BPM','Religi & Chill'],
+  ['Ambient Relax','Ambient, soft evolving pads, gentle piano, calm and spacious, meditation, 60 BPM','Religi & Chill'],
+  ['Piano Instrumental','Solo piano instrumental, emotional, gentle dynamics, cinematic and intimate, 70 BPM','Religi & Chill']
 ];
-$('presetChips').innerHTML = PRESETS.map((p, i) => `<button type="button" class="chip" data-i="${i}">${esc(p[0])}</button>`).join('');
+const CATS = ['Semua', ...new Set(PRESETS.map(p => p[2]))];
+let presetCat = 'Viral';
+function renderPresets() {
+  $('presetCats').innerHTML = CATS.map(c => `<button type="button" class="cat ${c === presetCat ? 'on' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('');
+  $('presetChips').innerHTML = PRESETS.map((p, i) => [p, i]).filter(([p]) => presetCat === 'Semua' || p[2] === presetCat)
+    .map(([p, i]) => `<button type="button" class="chip" data-i="${i}">${esc(p[0])}</button>`).join('');
+  updateDots();
+}
+$('presetCats').addEventListener('click', (e) => { const b = e.target.closest('[data-cat]'); if (!b) return; presetCat = b.dataset.cat; renderPresets(); });
+renderPresets();
 $('presetChips').addEventListener('click', (e) => {
   const b = e.target.closest('.chip'); if (!b) return;
   const text = PRESETS[Number(b.dataset.i)][1], cur = $('style').value.trim();
@@ -331,9 +452,9 @@ $('rollStyle').onclick = () => {
 document.querySelectorAll('.lab-row[data-lab]').forEach(row => {
   const name = row.dataset.lab, range = row.querySelector('input'), chip = row.querySelector('.auto-chip'), val = row.querySelector('.lab-val');
   const fmt = name === 'duration' ? (v) => fmtTime(Number(v)) : (v) => (Number(v) / 100).toFixed(2);
-  row._sync = () => { const auto = chip.classList.contains('on'); range.disabled = auto; val.textContent = auto ? 'Auto' : fmt(range.value); };
-  chip.onclick = () => { chip.classList.toggle('on'); row._sync(); saveDraft(); };
-  range.addEventListener('input', () => { row._sync(); saveDraft(); });
+  row._sync = () => { const auto = chip.classList.contains('on'); row.classList.toggle('is-auto', auto); val.textContent = auto ? 'Auto' : fmt(range.value); chip.textContent = auto ? 'Auto' : 'Reset'; };
+  chip.onclick = () => { chip.classList.add('on'); row._sync(); saveDraft(); };                       // kembali ke Auto
+  range.addEventListener('input', () => { chip.classList.remove('on'); row._sync(); saveDraft(); });  // geser = otomatis manual
   row._sync();
 });
 const labRow = (n) => document.querySelector(`.lab-row[data-lab="${n}"]`);
@@ -349,24 +470,35 @@ function setLab(name, v) {
 }
 const labSnapshot = () => ({ style_weight: labValue('style_weight'), weirdness_constraint: labValue('weirdness_constraint'), audio_weight: labValue('audio_weight'), duration: labValue('duration') });
 
-/* ---------- draft otomatis ---------- */
+/* ---------- form terpisah per mode + draft otomatis ---------- */
+const FORM_DEFAULT = () => ({ type: 'vocal', gender: 'm', model: 'V6', title: '', l1: '', l2: '', style: '', neg: '', variety: 2, persona: '', personaModel: 'style_persona', lab: {} });
+function captureForm() {
+  return { type, gender, model: $('model').value, title: $('title').value, l1: $('lyrics1').value, l2: $('lyrics2').value, style: $('style').value, neg: $('negative').value,
+    variety: Number($('variety').value), persona: $('personaId').value, personaModel: $('personaModel').value, lab: labSnapshot() };
+}
+function paintType() {
+  document.querySelectorAll('#typeSwitch button').forEach(b => b.classList.toggle('selected', b.dataset.type === type));
+  document.querySelectorAll('#genderSwitch button').forEach(b => b.classList.toggle('selected', b.dataset.gender === gender));
+}
+function applyForm(f) {
+  const d = { ...FORM_DEFAULT(), ...(f || {}) };
+  type = d.type === 'instrumental' ? 'instrumental' : 'vocal'; gender = d.gender === 'f' ? 'f' : 'm';
+  if (MODELS[d.model]) $('model').value = d.model;
+  $('title').value = d.title; $('lyrics1').value = d.l1; $('lyrics2').value = d.l2; $('style').value = d.style; $('negative').value = d.neg;
+  $('variety').value = d.variety; $('variety').oninput();
+  $('personaId').value = d.persona; $('personaModel').value = d.personaModel || 'style_persona';
+  ['style_weight', 'weirdness_constraint', 'audio_weight', 'duration'].forEach(n => setLab(n, d.lab?.[n] ?? null));
+  paintType(); setTab(1); updateDots();
+}
 function saveDraft() {
   clearTimeout(saveDraft.t);
-  saveDraft.t = setTimeout(() => ls.set(DRAFT, {
-    mode, type, gender, plan, model: $('model').value, title: $('title').value, l1: $('lyrics1').value, l2: $('lyrics2').value,
-    style: $('style').value, neg: $('negative').value, variety: $('variety').value, persona: $('personaId').value, personaModel: $('personaModel').value, lab: labSnapshot()
-  }), 400);
+  saveDraft.t = setTimeout(() => ls.set(DRAFT, { v: 2, mode, plan, method, forms: { ...forms, [mode]: captureForm() } }), 400);
 }
 function loadDraft() {
-  const d = ls.get(DRAFT, null); if (!d) return;
-  mode = d.mode === 'cover' ? 'cover' : 'create'; type = d.type === 'instrumental' ? 'instrumental' : 'vocal'; plan = d.plan === 'two' ? 'two' : 'one';
-  setGender(d.gender === 'f' ? 'f' : 'm');
-  if (MODELS[d.model]) $('model').value = d.model;
-  $('title').value = d.title || ''; $('lyrics1').value = d.l1 || ''; $('lyrics2').value = d.l2 || ''; $('style').value = d.style || ''; $('negative').value = d.neg || '';
-  if (d.variety != null) { $('variety').value = d.variety; $('variety').oninput(); }
-  $('personaId').value = d.persona || ''; if (d.personaModel) $('personaModel').value = d.personaModel;
-  Object.entries(d.lab || {}).forEach(([k, v]) => setLab(k, v));
-  document.querySelectorAll('#typeSwitch button').forEach(b => b.classList.toggle('selected', b.dataset.type === type));
+  const d = ls.get(DRAFT, null);
+  if (d?.v === 2) { forms = d.forms || {}; mode = d.mode === 'cover' ? 'cover' : 'create'; plan = d.plan === 'two' ? 'two' : 'one'; method = d.method === 'cover' ? 'cover' : 'vocals'; }
+  else if (d) { forms.create = { type: d.type, gender: d.gender, model: d.model, title: d.title, l1: d.l1, l2: d.l2, style: d.style, neg: d.neg, variety: d.variety, persona: d.persona, personaModel: d.personaModel, lab: d.lab }; plan = d.plan === 'two' ? 'two' : 'one'; }
+  applyForm(forms[mode]);
 }
 document.querySelector('.composer').addEventListener('input', saveDraft);
 document.querySelector('.composer').addEventListener('change', saveDraft);
@@ -436,30 +568,43 @@ $('dzPlay').onclick = () => {
 /* ====================================================
    KIE.AI
    ==================================================== */
+function findTracks(o, depth = 0) {   // cari array track audio di bentuk respons apa pun
+  if (!o || depth > 6) return [];
+  if (typeof o === 'string') { try { return findTracks(JSON.parse(o), depth + 1); } catch { return /^https?:\/\//.test(o) ? [{ audio_url: o }] : []; } }
+  const urlOf = (x) => x && typeof x === 'object' && (x.audio_url || x.audioUrl || x.stream_audio_url || x.streamAudioUrl || x.source_audio_url || x.sourceAudioUrl);
+  if (Array.isArray(o)) {
+    const hit = o.filter(urlOf); if (hit.length) return hit;
+    if (o.length && o.every(x => typeof x === 'string' && /^https?:\/\//.test(x))) return o.map(u => ({ audio_url: u }));
+    for (const x of o) { const r = findTracks(x, depth + 1); if (r.length) return r; }
+    return [];
+  }
+  if (typeof o === 'object') {
+    for (const k of ['response', 'data', 'sunoData', 'resultJson', 'resultUrls', 'tracks', 'result']) if (o[k] != null) { const r = findTracks(o[k], depth + 1); if (r.length) return r; }
+    for (const v of Object.values(o)) if (v && typeof v === 'object') { const r = findTracks(v, depth + 1); if (r.length) return r; }
+  }
+  return [];
+}
 function parseTracks(record) {
-  let parsed = record?.data?.response?.data || record?.data?.data || record?.response?.data || [];
-  if (typeof record?.data?.resultJson === 'string') { try { const j = JSON.parse(record.data.resultJson); parsed = j?.data?.response?.data || j?.data || j?.resultUrls || parsed; } catch { /* abaikan */ } }
-  if (typeof parsed === 'string') { try { parsed = JSON.parse(parsed); } catch { parsed = []; } }
-  if (!Array.isArray(parsed) && parsed && typeof parsed === 'object') parsed = parsed.data || parsed.resultUrls || [];
-  if (Array.isArray(parsed) && parsed.length && typeof parsed[0] === 'string') parsed = parsed.map((url, i) => ({ audio_url: url, title: `Track ${i + 1}` }));
-  return (Array.isArray(parsed) ? parsed : []).filter(x => x && (x.audio_url || x.audioUrl || x.stream_audio_url || x.streamAudioUrl)).map(x => ({
-    id: x.id || '', url: x.audio_url || x.audioUrl || x.stream_audio_url || x.streamAudioUrl,
+  return findTracks(record?.data).map(x => ({
+    id: x.id || '', url: x.audio_url || x.audioUrl || x.stream_audio_url || x.streamAudioUrl || x.source_audio_url || x.sourceAudioUrl,
     image: x.image_url || x.imageUrl || x.cover || '', duration: Number(x.duration) || 0
   }));
 }
 function buildPayload(it) {
-  const cover = it.kind === 'cover', lab = it.lab || {};
-  const input = { instrumental: it.instrumental, model: it.model, title: it.apiTitle.slice(0, 80), variety: it.variety };
-  if (cover) input.upload_url = it.sourceUrl; else input.custom_mode = true;
+  const m = it.kind === 'cover' ? (it.method || 'cover') : 'create', lab = it.lab || {};
+  const input = { model: it.model, title: it.apiTitle.slice(0, 80), variety: it.variety };
+  if (m === 'create') { input.custom_mode = true; input.instrumental = it.instrumental; }
+  else if (m === 'cover') { input.instrumental = it.instrumental; input.upload_url = it.sourceUrl; }
+  else { input.upload_url = it.sourceUrl; input.negative_tags = it.negative || 'low quality, noise'; }   // Add Vocals: negative_tags wajib
   if (it.style) input.style = it.style;
   if (!it.instrumental) { input.lyrics = it.lyrics; input.vocal_gender = it.gender; }
-  if (it.negative) input.negative_tags = it.negative;
+  if (it.negative && m !== 'vocals') input.negative_tags = it.negative;
   if (lab.style_weight != null) input.style_weight = lab.style_weight;
   if (lab.weirdness_constraint != null) input.weirdness_constraint = lab.weirdness_constraint;
-  if (cover && !it.instrumental && lab.audio_weight != null) input.audio_weight = lab.audio_weight;   // tidak didukung tanpa vokal
-  if (lab.duration != null) input.duration = lab.duration;
-  if (it.persona) { input.persona_id = it.persona; input.persona_model = it.personaModel || 'style_persona'; }
-  return { model: cover ? 'ai-music-api/upload-and-cover-audio' : 'ai-music-api/generate', input };
+  if (m !== 'create' && !it.instrumental && lab.audio_weight != null) input.audio_weight = lab.audio_weight;
+  if (m !== 'vocals' && lab.duration != null) input.duration = lab.duration;
+  if (m !== 'vocals' && it.persona) { input.persona_id = it.persona; input.persona_model = it.personaModel || 'style_persona'; }
+  return { model: m === 'create' ? 'ai-music-api/generate' : m === 'cover' ? 'ai-music-api/upload-and-cover-audio' : 'ai-music-api/add-vocals', input };
 }
 async function createTask(it) {
   const res = await window.composer.kieRequest({ keyId: it.keyId, endpoint: '/api/v1/jobs/createTask', method: 'POST', body: buildPayload(it) });
@@ -495,16 +640,24 @@ function applyTracks(it, tracks, spent) {
   if (extra.length) library.splice(library.indexOf(it) + 1, 0, ...extra);
 }
 const STATE_ID = { waiting: 'menunggu', queuing: 'antre', generating: 'membuat', success: 'selesai', fail: 'gagal' };
-async function runTask(item, line) {
-  const setState = (t, pr) => {
-    const el = $(`task${line}State`); if (!el) return;
-    el.textContent = (STATE_ID[t] || t) + (pr >= 1 && pr <= 100 && t !== 'success' ? ` · ${Math.round(pr)}%` : '');
-  };
+function addTaskRow(label) {
+  const d = document.createElement('div'); d.className = 'task-line';
+  d.innerHTML = `<span title="${esc(label)}">${esc(label)}</span><code>—</code><em>menunggu…</em>`;
+  $('taskList').append(d); return d;
+}
+function updateTaskBox() {
+  $('taskBox').classList.toggle('hidden', activeTasks === 0);
+  $('taskTitle').textContent = `${activeTasks} task berjalan`;
+}
+async function runTask(item, row) {
+  const em = row.querySelector('em');
+  const setState = (t, pr) => { em.textContent = (STATE_ID[t] || t) + (pr >= 1 && pr <= 100 && t !== 'success' ? ` · ${Math.round(pr)}%` : ''); };
   try {
     setState('mengirim…');
-    item.taskId = await createTask(item);
+    try { item.taskId = await createTask(item); }
+    finally { reserved[item.keyId] = Math.max(0, (reserved[item.keyId] || 0) - TASK_COST); }
     bumpCredit(item.keyId, -TASK_COST);
-    $(`task${line}Id`).textContent = item.taskId; saveLibrary();
+    row.querySelector('code').textContent = item.taskId; saveLibrary();
     const { tracks, spent } = await pollItem(item, setState);
     applyTracks(item, tracks, spent);
     setState('selesai');
@@ -514,15 +667,14 @@ async function runTask(item, line) {
 }
 
 async function generate() {
-  if (busy) return;
   hideError();
-  const cover = mode === 'cover', instrumental = type === 'instrumental';
+  const cover = mode === 'cover', instrumental = type === 'instrumental' && !(cover && method === 'vocals');
   const tasks = taskCount(), cost = jobCost();
   const lyr = [$('lyrics1').value.trim(), $('lyrics2').value.trim()];
   let title = $('title').value.trim(), style = $('style').value.trim();
   if (!title && cover && source) title = source.name.replace(/\.[^.]+$/, '').slice(0, 72);
   if (!title) return showError('Masukkan judul terlebih dahulu.');
-  if (!cover && !style) return showError('Style utama wajib diisi.');
+  if ((!cover || method === 'vocals') && !style) return showError('Style utama wajib diisi' + (cover ? ' untuk mode Soundnya + Liriknya.' : '.'));
   if (cover) {
     if (!source) return showError('Unggah lagu sumber terlebih dahulu.');
     if (!instrumental && !lyr[0]) { setTab(1); return showError('Lirik Baru wajib diisi — inilah yang menggantikan lirik lagu aslimu.'); }
@@ -535,17 +687,19 @@ async function generate() {
   }
   if (!limitOk(cost)) return showError(`Biaya ${cost} kredit melebihi batas ${limit} kredit per klik. Pakai mode Hemat atau ubah batas di Pengaturan.`);
   if (!keys.length) { showError('Tambahkan API key Kie.ai terlebih dahulu.'); return openSettings(); }
+  if (Date.now() - lastGen < 1200) return toast('Tunggu sebentar, klik kedua terlalu cepat');
+  lastGen = Date.now();
 
-  busy = true; $('generateBtn').disabled = true; $('genKey').textContent = 'cek saldo…';
-  await refreshKeys(true);                      // saldo terbaru langsung dari server Kie.ai
+  await autoSync(8000);                         // saldo terbaru dari server (dilewati bila baru saja sinkron)
   const alloc = allocate(tasks);
   if (!alloc.keys) {
-    busy = false; $('generateBtn').disabled = false; renderKeyUI();
-    const bal = keys.map(k => `API #${keyNo(k.id)} = ${nf.format(creditOf(k.id) ?? 0)}`).join(', ');
-    return showError(`Kredit tidak cukup. ${tasks} task × ${TASK_COST} = ${cost} kredit, dan 1 task butuh minimal ${TASK_COST} kredit dalam satu key.\nSaldo: ${bal} (total ${nf.format(totalCredits())}).`);
+    renderKeyUI();
+    const bal = keys.map(k => `API #${keyNo(k.id)} = ${nf.format(Math.max(0, (creditOf(k.id) ?? 0) - (reserved[k.id] || 0)))}`).join(', ');
+    return showError(`Kredit tidak cukup. ${tasks} task × ${TASK_COST} = ${cost} kredit, dan 1 task butuh minimal ${TASK_COST} kredit dalam satu key.\nSaldo tersedia: ${bal}.`);
   }
+  alloc.keys.forEach(k => { reserved[k.id] = (reserved[k.id] || 0) + TASK_COST; });   // kunci saldo agar generate berikutnya tidak bentrok
   const common = {
-    kind: cover ? 'cover' : 'create', base: title, style, negative: $('negative').value.trim(), variety: Number($('variety').value), model: $('model').value,
+    kind: cover ? 'cover' : 'create', method: cover ? method : 'create', base: title, style, negative: $('negative').value.trim(), variety: Number($('variety').value), model: $('model').value,
     instrumental, gender, lab: labSnapshot(), persona: $('personaId').value.trim(), personaModel: $('personaModel').value,
     srcName: cover ? source.name : '', sourceUrl: cover ? source.url : ''
   };
@@ -561,21 +715,18 @@ async function generate() {
   });
   library.unshift(...items); saveLibrary();
   filter = 'all'; query = ''; $('search').value = ''; syncFilterUI();
-  selectedId = items[0].id; renderLibrary(); renderDetail();
-  [1, 2].forEach(n => { $(`task${n}Id`).textContent = '—'; $(`task${n}State`).textContent = 'menunggu…'; });
-  $('taskLine2').classList.toggle('hidden', tasks < 2);
-  document.querySelector('#taskLine1 span').textContent = tasks === 2 ? 'Lagu 1' : 'Task';
-  document.querySelector('#taskLine2 span').textContent = 'Lagu 2';
-  $('taskBox').classList.remove('hidden');
+  selectedId = items[0].id; renderLibrary(); renderDetail(); renderKeyUI();
+  toast(`${items.length === 2 ? '2 task' : '1 task'} dikirim — boleh generate lagi`);
 
-  const out = await Promise.allSettled(items.map((it, i) => runTask(it, i + 1)));
-  const fails = out.map((r, i) => r.status === 'rejected' ? `${tasks === 2 ? `Lagu ${i + 1}` : 'Task'}: ${r.reason?.message || 'gagal'}` : null).filter(Boolean);
-  const songs = out.reduce((s, r) => s + (r.status === 'fulfilled' ? r.value : 0), 0);
-  if (fails.length) showError(fails.join('\n'));
-  if (songs) toast(`${songs} lagu selesai dibuat`);
-  $('taskBox').classList.add('hidden');
-  busy = false; $('generateBtn').disabled = false; renderKeyUI();
-  autoSync();
+  // jalan di latar belakang: tombol tetap aktif, tidak perlu menunggu selesai
+  items.forEach((it) => {
+    const row = addTaskRow(it.title.length > 26 ? it.title.slice(0, 25) + '…' : it.title);
+    activeTasks++; updateTaskBox();
+    runTask(it, row)
+      .then((n) => toast(`${n} lagu selesai: ${it.base}`))
+      .catch((e) => showError(`${it.title}: ${e.message || 'gagal'}`, true))
+      .finally(() => { activeTasks--; setTimeout(() => row.remove(), 3500); updateTaskBox(); renderKeyUI(); autoSync(4000); });
+  });
 }
 $('generateBtn').onclick = generate;
 document.addEventListener('keydown', e => { if (e.ctrlKey && e.key === 'Enter') generate(); });
@@ -599,6 +750,7 @@ function visible() {
   const q = query.trim().toLowerCase();
   return library.filter(t => (filter === 'all' || t.liked) && (!q || `${t.title} ${t.style}`.toLowerCase().includes(q)));
 }
+const covBadge = (t) => t.kind !== 'cover' ? '' : `<span class="badge cov">${t.method === 'vocals' ? '+ Vokal' : 'Cover'}</span>`;
 function badgeStatus(t) {
   return t.status === 'success' ? `<span class="badge ok">${icon('check', 'xs')}Success</span>`
     : t.status === 'fail' ? '<span class="badge fail">Gagal</span>'
@@ -611,7 +763,7 @@ function itemHtml(t) {
     <div class="item-body">
       <div class="item-title" title="${esc(t.title)}">${esc(t.title)}</div>
       <div class="item-sub">${ago(t.createdAt)}${t.duration ? ' · ' + fmtTime(t.duration) : ''}${t.keyNo ? ' · API #' + t.keyNo : ''}</div>
-      <div class="badges">${badgeStatus(t)}${t.kind === 'cover' ? '<span class="badge cov">Cover</span>' : ''}<span class="badge">${t.instrumental ? 'Instrumental' : 'Vokal'}</span><span class="badge">${esc(MODELS[t.model] || t.model)}</span></div>
+      <div class="badges">${badgeStatus(t)}${covBadge(t)}<span class="badge">${t.instrumental ? 'Instrumental' : 'Vokal'}</span><span class="badge">${esc(MODELS[t.model] || t.model)}</span></div>
       ${t.status === 'fail' ? `<div class="item-err">${esc(t.error || 'Gagal')}</div>` : ''}
       <div class="item-actions">
         <button class="play" data-act="play" ${ok ? '' : 'disabled'}>${icon(now ? 'pause' : 'play', 'xs')}<span>${now ? 'Jeda' : 'Putar'}</span></button>
@@ -661,7 +813,9 @@ $('libList').addEventListener('click', async (e) => {
 });
 function loadIntoForm(t) {
   const cover = t.kind === 'cover';
-  mode = cover ? 'cover' : 'create'; plan = 'one';
+  const target = cover ? 'cover' : 'create';
+  if (target !== mode) { forms[mode] = captureForm(); mode = target; applyForm(forms[target]); }
+  plan = 'one'; if (cover) method = t.method === 'cover' ? 'cover' : 'vocals';
   setGender(t.gender || 'm'); setType(t.instrumental ? 'instrumental' : 'vocal');
   $('model').value = t.model; $('title').value = baseOf(t).slice(0, 72); $('style').value = t.style || ''; $('negative').value = t.negative || '';
   if (t.variety != null) { $('variety').value = t.variety; $('variety').oninput(); }
@@ -684,7 +838,7 @@ function renderDetail() {
   $('detailBody').innerHTML = `
     <div class="d-head">${coverHtml(t)}
       <div><div class="d-title">${esc(t.title)}</div>
-        <div class="d-meta">${badgeStatus(t)}${t.kind === 'cover' ? '<span class="badge cov">Cover</span>' : ''}<span class="badge">${t.instrumental ? 'Instrumental' : 'Vokal'}</span><span class="badge">${esc(MODELS[t.model] || t.model)}</span>
+        <div class="d-meta">${badgeStatus(t)}${covBadge(t)}<span class="badge">${t.instrumental ? 'Instrumental' : 'Vokal'}</span><span class="badge">${esc(MODELS[t.model] || t.model)}</span>
         <button class="like ${t.liked ? 'on' : ''}" style="position:static;width:auto;height:auto;padding:2px 6px" data-dact="like">${icon('heart', 'sm')}</button></div></div></div>
     <div class="d-actions">
       <button class="play" data-dact="play" ${ok ? '' : 'disabled'}>${icon(now ? 'pause' : 'play', 'sm')}${now ? 'Jeda' : 'Putar'}</button>
@@ -697,7 +851,7 @@ function renderDetail() {
       <div class="d-text">${esc(t.lyrics) || '—'}</div></div>`}
     <div class="d-sec"><div class="d-sec-head"><span>${icon('info', 'xs')}Info</span></div><div class="d-kv">
       <span>Dibuat</span><b>${new Date(t.createdAt).toLocaleString('id-ID')}</b>
-      <span>Jenis</span><b>${t.kind === 'cover' ? 'Cover lagu sendiri' : 'Lagu baru'}${t.ver ? ` · Versi ${esc(t.ver)}` : ''}</b>
+      <span>Jenis</span><b>${t.kind !== 'cover' ? 'Lagu baru' : t.method === 'vocals' ? 'Soundnya + lirik baru' : 'Cover lagu lengkap'}${t.ver ? ` · Versi ${esc(t.ver)}` : ''}</b>
       ${t.kind === 'cover' ? `<span>Sumber</span><b>${esc(t.srcName || '—')}</b>` : ''}
       <span>Durasi</span><b>${t.duration ? fmtTime(t.duration) : '—'}</b>
       <span>API key</span><b>${t.keyNo ? '#' + t.keyNo : '—'}</b>
@@ -762,8 +916,8 @@ setTab(1); setType(type); applyLayout(); updateDots(); renderLibrary(); renderDe
 (async () => {
   await refreshKeys(true);            // sinkron saldo online saat aplikasi dibuka
   resumePending();
-  setInterval(() => { if (!document.hidden && !busy) autoSync(); }, 30000);   // semua key, tiap 30 detik
-  window.addEventListener('focus', () => { if (!busy) autoSync(5000); });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && !busy) autoSync(5000); });
+  setInterval(() => { if (!document.hidden) autoSync(); }, 30000);   // semua key, tiap 30 detik
+  window.addEventListener('focus', () => { autoSync(5000); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) autoSync(5000); });
   setInterval(renderLibrary, 60000);  // perbarui "x mnt lalu"
 })();
