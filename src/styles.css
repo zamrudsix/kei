@@ -177,6 +177,7 @@ select{appearance:none;cursor:pointer;padding-right:32px;
 
 /* mode kredit */
 .plan{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#planSwitch button[data-plan=join]{grid-column:1/-1}
 .plan button{position:relative;display:flex;align-items:center;gap:11px;padding:12px;text-align:left;border-radius:var(--r-md);background:var(--field);border:1px solid var(--line);transition:.15s}
 .plan button:hover:not(:disabled){border-color:var(--line-2)}
 .plan button.selected{border-color:var(--gold);background:linear-gradient(180deg,rgba(246,196,69,.13),rgba(246,196,69,.04));box-shadow:0 0 0 3px rgba(246,196,69,.1)}

@@ -35,9 +35,9 @@ function loadSource() { const s = ls.get(SRC_KEY, null); return s && s.url && Da
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
 /* ---------------- util ---------------- */
-function toast(msg) {
+function toast(msg, ms = 2400) {
   const t = $('toast'); t.innerHTML = icon('check', 'xs') + `<span>${esc(msg)}</span>`; t.classList.remove('hidden');
-  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add('hidden'), 2400);
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add('hidden'), ms);
 }
 function fmtTime(sec) { if (!Number.isFinite(sec)) return '0:00'; const s = Math.round(sec); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
 function fmtSize(b) { return b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`; }
@@ -71,6 +71,7 @@ function mkTitle(t, ver, multi) { return `${baseOf(t)}${t.showSlot ? ` - Lagu ${
    MODE · BIAYA
    ==================================================== */
 const planNow = () => (mode === 'create' && type === 'vocal') ? plan : 'one';
+const isJoin = () => planNow() === 'join';
 const taskCount = () => planNow() === 'two' ? 2 : 1;
 const jobCost = () => taskCount() * TASK_COST;
 const limitOk = (cost) => !limit || cost <= limit;
@@ -189,11 +190,13 @@ function renderPlanUI() {
   });
   document.querySelectorAll('#limitSwitch button').forEach(b => b.classList.toggle('selected', Number(b.dataset.limit) === limit));
   $('limitPill').lastElementChild.textContent = limit ? `Batas ${limit}` : 'Tanpa batas';
-  $('planHint').textContent = plan === 'two'
+  $('planHint').textContent = plan === 'join'
+    ? '1 task = 12 kredit. Lirik 1 dan Lirik 2 dikirim sebagai satu lagu panjang (dipisah jeda), lalu aplikasi memotong hasilnya jadi 2 lagu di titik hening → Lagu 1 & Lagu 2, masing-masing versi A & B. Eksperimen: AI tidak selalu membuat jeda yang jelas. Jika titik potong kurang pas, kamu diberi peringatan; kalau pemotongan gagal, file utuh tetap disimpan (kredit tidak hilang).'
+    : plan === 'two'
     ? '2 task × 12 kredit = 24 kredit → 4 lagu: Lagu 1 (A & B) dan Lagu 2 (A & B). Dua task bisa jalan di key berbeda.'
     : `Kie.ai menagih 12 kredit per task, dan tiap task menghasilkan 2 versi (A & B) dari lirik yang sama. Lirik yang dipakai: tab yang sedang terbuka (Lirik Lagu ${lyricTab}).${lockTwo ? ' Mode Duo Lirik terkunci oleh batas kredit — ubah di Pengaturan.' : ''}`;
   const cover = mode === 'cover';
-  $('genLabel').textContent = cover ? 'BUAT COVER · 2 VERSI' : planNow() === 'two' ? 'BUAT 4 LAGU · 2 LIRIK' : 'BUAT 2 LAGU';
+  $('genLabel').textContent = cover ? 'BUAT COVER · 2 VERSI' : planNow() === 'two' ? 'BUAT 4 LAGU · 2 LIRIK' : planNow() === 'join' ? 'BUAT 2 LIRIK · 12 KREDIT' : 'BUAT 2 LAGU';
 }
 function applyLayout() {
   const cover = mode === 'cover';
@@ -537,8 +540,8 @@ function saveDraft() {
 }
 function loadDraft() {
   const d = ls.get(DRAFT, null);
-  if (d?.v === 2) { forms = d.forms || {}; mode = d.mode === 'cover' ? 'cover' : 'create'; plan = d.plan === 'two' ? 'two' : 'one'; method = d.method === 'cover' ? 'cover' : 'vocals'; }
-  else if (d) { forms.create = { type: d.type, gender: d.gender, model: d.model, title: d.title, l1: d.l1, l2: d.l2, style: d.style, neg: d.neg, variety: d.variety, persona: d.persona, personaModel: d.personaModel, lab: d.lab }; plan = d.plan === 'two' ? 'two' : 'one'; }
+  if (d?.v === 2) { forms = d.forms || {}; mode = d.mode === 'cover' ? 'cover' : 'create'; plan = ['two', 'join'].includes(d.plan) ? d.plan : 'one'; method = d.method === 'cover' ? 'cover' : 'vocals'; }
+  else if (d) { forms.create = { type: d.type, gender: d.gender, model: d.model, title: d.title, l1: d.l1, l2: d.l2, style: d.style, neg: d.neg, variety: d.variety, persona: d.persona, personaModel: d.personaModel, lab: d.lab }; plan = ['two', 'join'].includes(d.plan) ? d.plan : 'one'; }
   applyForm(forms[mode]);
 }
 document.querySelector('.composer').addEventListener('input', saveDraft);
@@ -643,7 +646,7 @@ function buildPayload(it) {
   if (lab.style_weight != null) input.style_weight = lab.style_weight;
   if (lab.weirdness_constraint != null) input.weirdness_constraint = lab.weirdness_constraint;
   if (m !== 'create' && !it.instrumental && lab.audio_weight != null) input.audio_weight = lab.audio_weight;
-  if (m !== 'vocals' && lab.duration != null) input.duration = lab.duration;
+  if (m !== 'vocals' && (lab.duration != null || it.join)) input.duration = lab.duration ?? 300;   // Mode Gabung butuh lagu panjang untuk 2 lirik
   if (m !== 'vocals' && it.persona) { input.persona_id = it.persona; input.persona_model = it.personaModel || 'style_persona'; }
   return { model: m === 'create' ? 'ai-music-api/generate' : m === 'cover' ? 'ai-music-api/upload-and-cover-audio' : 'ai-music-api/add-vocals', input };
 }
@@ -680,6 +683,81 @@ function applyTracks(it, tracks, spent) {
   });
   if (extra.length) library.splice(library.indexOf(it) + 1, 0, ...extra);
 }
+
+/* ---------- Mode Gabung: 1 task (12 kredit) → 2 lirik → potong di titik hening ---------- */
+const JOIN_MARK = '\n\n[End]\n\n[Silence]\n\n[Intro]\n\n';
+function encodeWav(chs, sr, from, to) {
+  const len = to - from, nc = chs.length, buf = new ArrayBuffer(44 + len * nc * 2), v = new DataView(buf);
+  const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + len * nc * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true);
+  v.setUint16(22, nc, true); v.setUint32(24, sr, true); v.setUint32(28, sr * nc * 2, true); v.setUint16(32, nc * 2, true); v.setUint16(34, 16, true);
+  w(36, 'data'); v.setUint32(40, len * nc * 2, true);
+  let o = 44;
+  for (let i = from; i < to; i++) for (let c = 0; c < nc; c++) { const s = Math.max(-1, Math.min(1, chs[c][i])); v.setInt16(o, s < 0 ? s * 0x8000 : s * 0x7fff, true); o += 2; }
+  return new Uint8Array(buf);
+}
+// cari jeda terpanjang di 20%–80% durasi; kembalikan titik potong (sampel) dan apakah jedanya meyakinkan
+function findCut(chs, sr, n) {
+  const win = Math.floor(sr * 0.02), rms = [];
+  for (let i = 0; i + win <= n; i += win) {
+    let s = 0, k = 0;
+    for (const ch of chs) for (let j = i; j < i + win; j += 4) { s += ch[j] * ch[j]; k++; }
+    rms.push(Math.sqrt(s / k));
+  }
+  const lo = Math.floor(rms.length * 0.2), hi = Math.floor(rms.length * 0.8);
+  let best = null, run = null;
+  for (let i = lo; i < hi; i++) {
+    if (rms[i] < 0.008) { run = run ? { s: run.s, e: i } : { s: i, e: i }; if (!best || run.e - run.s > best.e - best.s) best = { ...run }; } else run = null;
+  }
+  if (best) return { at: Math.floor(((best.s + best.e + 1) / 2) * win), sure: (best.e - best.s + 1) * 0.02 >= 0.5 };
+  let min = Infinity, at = Math.floor((lo + hi) / 2); const k = 15;   // tidak ada hening: pakai bagian paling pelan
+  for (let i = lo; i < hi - k; i++) { let s = 0; for (let j = 0; j < k; j++) s += rms[i + j]; if (s < min) { min = s; at = i + k / 2; } }
+  return { at: Math.floor(at * win), sure: false };
+}
+async function splitTrack(url, stem) {
+  const bytes = await window.composer.fetchAudio(url);
+  const ctx = new AudioContext();
+  let buf; try { buf = await ctx.decodeAudioData(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)); } finally { ctx.close(); }
+  const chs = Array.from({ length: buf.numberOfChannels }, (_, c) => buf.getChannelData(c)), sr = buf.sampleRate, n = buf.length;
+  const { at, sure } = findCut(chs, sr, n);
+  const ranges = [[0, at], [at, n]], parts = [];
+  for (let p = 0; p < 2; p++) {
+    const [a, b] = ranges[p];
+    parts.push({ url: await window.composer.saveLocal({ name: `${stem}-lagu${p + 1}.wav`, data: encodeWav(chs, sr, a, b) }), duration: (b - a) / sr });
+  }
+  return { parts, sure };
+}
+async function applyJoin(it, tracks, spent, onState) {
+  const multi = tracks.length > 1, made = [];   // made[slot-1] = daftar versi
+  let allSure = true;
+  try {
+    for (let i = 0; i < Math.min(tracks.length, VERS.length); i++) {
+      onState?.(`memotong ${VERS[i]}…`);
+      const { parts, sure } = await splitTrack(tracks[i].url, `${it.id}-${VERS[i]}`);
+      if (!sure) allSure = false;
+      parts.forEach((p, k) => { (made[k] ||= []).push({ ...p, t: tracks[i], i }); });
+    }
+  } catch (e) {
+    // gagal memotong: simpan file utuh agar kredit tidak sia-sia
+    it.showSlot = false; it.join = false;
+    applyTracks(it, tracks, spent);
+    toast('Pemotongan otomatis gagal — file utuh (2 lirik jadi satu) disimpan di Library', 6000);
+    return tracks.length;
+  }
+  const lyr = it.lyrics.split(JOIN_MARK), extra = [];
+  made.forEach((versions, k) => versions.forEach((p, vi) => {
+    const first = k === 0 && vi === 0;
+    const target = first ? it : { ...it, id: uid(), liked: false };
+    Object.assign(target, {
+      status: 'success', error: '', join: false, slot: k + 1, showSlot: true, ver: multi ? VERS[p.i] : '', url: p.url, image: p.t.image,
+      duration: p.duration, trackId: p.t.id, spent, base: baseOf(it), lyrics: lyr[k] ?? '', title: mkTitle({ ...it, slot: k + 1, showSlot: true }, VERS[p.i], multi), splitOk: allSure
+    });
+    if (!first) extra.push(target);
+  }));
+  library.splice(library.indexOf(it) + 1, 0, ...extra);
+  if (!allSure) toast('Jeda antar lagu kurang jelas — cek titik potong Lagu 1 & 2, mungkin ada bagian yang terpotong.', 7000);
+  return made.reduce((s, v) => s + v.length, 0);
+}
 const STATE_ID = { waiting: 'menunggu', queuing: 'antre', generating: 'membuat', success: 'selesai', fail: 'gagal' };
 function addTaskRow(label) {
   const d = document.createElement('div'); d.className = 'task-line';
@@ -700,9 +778,9 @@ async function runTask(item, row) {
     bumpCredit(item.keyId, -TASK_COST);
     row.querySelector('code').textContent = item.taskId; saveLibrary();
     const { tracks, spent } = await pollItem(item, setState);
-    applyTracks(item, tracks, spent);
+    const count = item.join ? await applyJoin(item, tracks, spent, setState) : (applyTracks(item, tracks, spent), tracks.length);
     setState('selesai');
-    return tracks.length;
+    return count;
   } catch (e) { Object.assign(item, { status: 'fail', error: e.message || 'Gagal' }); setState('gagal'); throw e; }
   finally { saveLibrary(); renderLibrary(); if (selectedId === item.id) renderDetail(); }
 }
@@ -710,7 +788,7 @@ async function runTask(item, row) {
 async function generate() {
   hideError();
   const cover = mode === 'cover', instrumental = type === 'instrumental' && !(cover && method === 'vocals');
-  const tasks = taskCount(), cost = jobCost();
+  const tasks = taskCount(), cost = jobCost(), join = isJoin() && !cover && !instrumental;
   const lyr = [$('lyrics1').value.trim(), $('lyrics2').value.trim()];
   let title = $('title').value.trim(), style = $('style').value.trim();
   if (!title && cover && source) title = source.name.replace(/\.[^.]+$/, '').slice(0, 72);
@@ -720,9 +798,10 @@ async function generate() {
     if (!source) return showError('Unggah lagu sumber terlebih dahulu.');
     if (!instrumental && !lyr[0]) { setTab(1); return showError('Lirik Baru wajib diisi — inilah yang menggantikan lirik lagu aslimu.'); }
   } else if (!instrumental) {
-    if (tasks === 2) {
+    if (tasks === 2 || join) {
       if (!lyr[0]) { setTab(1); return showError('Lirik Lagu 1 wajib diisi.'); }
       if (!lyr[1]) { setTab(2); return showError('Lirik Lagu 2 wajib diisi untuk mode Duo Lirik. Atau pakai mode Hemat (12 kredit) dengan 1 lirik.'); }
+      if (join && lyr[0].length + lyr[1].length + JOIN_MARK.length > 5000) return showError('Lirik 1 + Lirik 2 melebihi batas 5.000 karakter untuk Mode Gabung. Persingkat salah satunya.');
       if (lyr[0].toLowerCase() === lyr[1].toLowerCase()) return showError('Lirik Lagu 1 dan Lagu 2 sama. Masukkan lirik yang berbeda.');
     } else if (!lyr[lyricTab - 1]) return showError(`Lirik Lagu ${lyricTab} masih kosong.`);
   }
@@ -747,9 +826,9 @@ async function generate() {
   const slots = tasks === 2 ? [1, 2] : [cover || instrumental ? null : lyricTab];
   const items = slots.map((slot, i) => {
     const it = {
-      ...common, id: uid(), slot, showSlot: tasks === 2, status: 'pending', createdAt: Date.now(), liked: false,
+      ...common, id: uid(), slot, showSlot: tasks === 2 || join, join, status: 'pending', createdAt: Date.now(), liked: false,
       keyId: alloc.keys[i].id, keyNo: keyNo(alloc.keys[i].id),
-      lyrics: instrumental ? '' : cover ? lyr[0] : lyr[(slot || 1) - 1]
+      lyrics: instrumental ? '' : cover ? lyr[0] : join ? lyr[0] + JOIN_MARK + lyr[1] : lyr[(slot || 1) - 1]
     };
     it.apiTitle = tasks === 2 ? `${title} - Lagu ${slot}` : title; it.title = mkTitle(it, '', false);
     return it;
@@ -777,7 +856,7 @@ async function resumePending() {
   for (const it of library.filter(x => x.status === 'pending')) {
     if (!it.taskId) { it.status = 'fail'; it.error = 'Terputus sebelum task dikirim.'; continue; }
     if (!keys.some(k => k.id === it.keyId)) it.keyId = activeKey()?.id;
-    pollItem(it).then(({ tracks, spent }) => applyTracks(it, tracks, spent))
+    pollItem(it).then(({ tracks, spent }) => it.join ? applyJoin(it, tracks, spent) : applyTracks(it, tracks, spent))
       .catch(e => Object.assign(it, { status: 'fail', error: e.message }))
       .finally(() => { saveLibrary(); renderLibrary(); if (selectedId === it.id) renderDetail(); });
   }

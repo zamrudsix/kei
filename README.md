@@ -8,7 +8,8 @@ Aplikasi desktop (Electron) untuk membuat lagu dengan Kie.ai Music API. Tema hit
 - **90+ style viral** per kategori (Viral, Jazz, Reggae, Pop, Hip-hop & R&B, EDM, Rock, Nusantara, Religi & Chill)
 - **Kredit transparan**: Kie.ai menagih **12 kredit per task**, dan 1 task menghasilkan **2 versi** lagu (A & B). Kedua versi kini disimpan ke Library (versi lama membuang versi B).
   - Mode **Hemat** = 1 lirik → 2 versi = **12 kredit**
-  - Mode **Duo Lirik** = 2 lirik → 4 lagu = **24 kredit**
+  - Mode **Gabung (eksperimen)** = 2 lirik dalam 1 task = **12 kredit**: dikirim sebagai satu lagu panjang, lalu aplikasi memotong otomatis di titik hening jadi Lagu 1 & Lagu 2 (masing-masing versi A & B, disimpan sebagai WAV di folder data aplikasi). Kalau jeda kurang jelas, muncul peringatan; kalau pemotongan gagal, file utuh tetap disimpan.
+  - Mode **Duo Lirik** = 2 lirik terpisah → 4 lagu = **24 kredit** (hasil paling bersih, tiap lirik jadi lagu sendiri)
   - **Batas kredit per klik** (default 12) di Pengaturan sebagai pengaman
 - **Cover Lagu Saya**: upload lagu/backsound sendiri (maks 8 menit), tulis lirik baru → AI membuat ulang dengan melodi & aransemen yang sama. Upload ke Kie.ai gratis, file aktif 24 jam.
 - **Studio Lab**: Variasi, Kekuatan Style, Keanehan/Eksperimen, Kemiripan dengan lagu asli, Durasi target, Persona/Voice ID (suara khas)

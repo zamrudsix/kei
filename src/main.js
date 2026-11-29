@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, safeStorage, shell, dialog } = require('ele
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
+const { pathToFileURL, fileURLToPath } = require('url');
 
 // pertahankan folder data lama agar API key & Library dari kampunglaguponco tidak hilang
 app.setPath('userData', path.join(app.getPath('appData'), 'kampunglaguponco'));
@@ -160,13 +161,35 @@ ipcMain.handle('audio:upload', async (_e, { keyId, name, mime, data }) => {
 });
 
 /* ---------- file ---------- */
-ipcMain.handle('file:download', async (_e, url, suggestedName) => {
+const splitsDir = () => path.join(app.getPath('userData'), 'splits');
+// ambil audio dari URL https (dipakai renderer untuk memotong hasil Mode Gabung)
+ipcMain.handle('audio:fetch', async (_e, url) => {
   if (typeof url !== 'string' || !/^https:\/\//i.test(url)) throw new Error('URL audio tidak valid.');
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`Gagal mengambil audio: HTTP ${response.status}`);
+  return Buffer.from(await response.arrayBuffer());
+});
+// simpan potongan ke folder data aplikasi, kembalikan file:// URL
+ipcMain.handle('audio:saveLocal', async (_e, { name, data }) => {
+  const safe = String(name || 'clip.wav').replace(/[^a-z0-9._-]/gi, '_').slice(-80);
+  fs.mkdirSync(splitsDir(), { recursive: true });
+  const file = path.join(splitsDir(), safe);
+  fs.writeFileSync(file, Buffer.from(data));
+  return pathToFileURL(file).href;
+});
+ipcMain.handle('file:download', async (_e, url, suggestedName) => {
+  const local = typeof url === 'string' && /^file:\/\//i.test(url);
+  let localPath = '';
+  if (local) {
+    localPath = fileURLToPath(url);
+    if (path.dirname(path.resolve(localPath)) !== path.resolve(splitsDir())) throw new Error('File lokal tidak valid.');
+  } else if (typeof url !== 'string' || !/^https:\/\//i.test(url)) throw new Error('URL audio tidak valid.');
   const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
     defaultPath: suggestedName || 'music.mp3',
     filters: [{ name: 'Audio', extensions: ['mp3', 'wav', 'm4a'] }]
   });
   if (canceled || !filePath) return { canceled: true };
+  if (local) { fs.copyFileSync(localPath, filePath); return { canceled: false, filePath }; }
   const response = await fetch(url);
   if (!response.ok) throw new Error(`Gagal mengunduh audio: HTTP ${response.status}`);
   fs.writeFileSync(filePath, Buffer.from(await response.arrayBuffer()));

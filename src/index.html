@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; media-src https: blob:; img-src 'self' https: data:; connect-src 'self';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; media-src https: blob: file:; img-src 'self' https: data:; connect-src 'self';">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>poncomodslagu</title>
 <link rel="stylesheet" href="styles.css">
@@ -145,6 +145,11 @@
               <button data-plan="one" class="selected">
                 <span class="plan-ic"><svg class="ic"><use href="#i-zap"/></svg></span>
                 <span class="plan-t"><b>Hemat · 12 kredit</b><small>1 lirik → 2 versi (A &amp; B)</small></span>
+                <i class="plan-check"><svg class="ic xs"><use href="#i-check"/></svg></i>
+              </button>
+              <button data-plan="join">
+                <span class="plan-ic"><svg class="ic"><use href="#i-layers"/></svg></span>
+                <span class="plan-t"><b>Gabung · 12 kredit</b><small>2 lirik → 2 lagu berbeda (eksperimen, dipotong otomatis)</small></span>
                 <i class="plan-check"><svg class="ic xs"><use href="#i-check"/></svg></i>
               </button>
               <button data-plan="two">
