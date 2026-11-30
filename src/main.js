@@ -200,6 +200,20 @@ ipcMain.handle('video:pick', async (_e, multi = true) => {
   if (canceled) return [];
   return filePaths.map(p => ({ path: p, name: path.basename(p), url: pathToFileURL(p).href }));
 });
+const AUDIO_EXT = ['mp3', 'wav', 'm4a', 'flac', 'ogg', 'aac', 'wma', 'opus', 'mp4'];
+ipcMain.handle('audio:pick', async () => {
+  const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
+    title: 'Pilih lagu dari komputer / device', properties: ['openFile', 'multiSelections'],
+    filters: [{ name: 'Audio', extensions: AUDIO_EXT }]
+  });
+  if (canceled) return [];
+  const out = [];
+  for (const p of filePaths) {
+    const dur = await probeDuration(p);
+    out.push({ path: p, name: path.basename(p), title: path.basename(p, path.extname(p)), duration: dur > 0 ? dur : 0 });
+  }
+  return out;
+});
 ipcMain.handle('video:pickDir', async () => {
   const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, { title: 'Pilih folder simpan video', properties: ['openDirectory', 'createDirectory'] });
   return canceled ? null : filePaths[0];
@@ -242,9 +256,15 @@ async function fetchToFile(url, dest) {
 async function prepareSongs(songs, tmp, send) {
   const out = [];
   for (let i = 0; i < songs.length; i++) {
-    send({ phase: `Mengunduh lagu ${i + 1}/${songs.length}…`, pct: 0 });
-    const file = path.join(tmp, `a${i}.audio`);
-    await fetchToFile(songs[i].url, file);
+    let file;
+    if (songs[i].path) {   // lagu dari komputer: dipakai langsung, tanpa unduh
+      file = String(songs[i].path);
+      if (!AUDIO_EXT.includes(path.extname(file).slice(1).toLowerCase()) || !fs.existsSync(file)) throw new Error(`File lagu tidak ditemukan: ${path.basename(file)}`);
+    } else {
+      send({ phase: `Mengunduh lagu ${i + 1}/${songs.length}…`, pct: 0 });
+      file = path.join(tmp, `a${i}.audio`);
+      await fetchToFile(songs[i].url, file);
+    }
     if (renderCanceled) throw new Error('Dibatalkan');
     const dur = await probeDuration(file);
     if (!(dur > 0)) throw new Error('Durasi lagu tidak terbaca. Pastikan ffmpeg tersedia.');

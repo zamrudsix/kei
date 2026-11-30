@@ -37,7 +37,7 @@
   const thick = (n) => ',dilation'.repeat(n);
   const BOOST = ',lutrgb=r=val*2.2:g=val*2.2:b=val*2.2';
 
-  // ---------- SPECTRUM (25) ----------
+  // ---------- SPECTRUM (45) ----------
   // src(o): rantai filter dari audio [o.in] sampai video RGB; o = {in,p,w,h,fps}
   const FQ = (o, mode, extra = '') => `[${o.in}]showfreqs=s=${o.w}x${o.h}:rate=${o.fps}:mode=${mode}:fscale=log:ascale=sqrt:win_size=4096:overlap=0.8:averaging=3:colors=white${extra},format=gbrp`;
   const WV = (o, mode) => `[${o.in}]showwaves=s=${o.w}x${o.h}:rate=${o.fps}:mode=${mode}:colors=white:n=${Math.max(1, Math.round(44100 / o.fps / (o.w / 4)))},format=gbrp`;
@@ -53,6 +53,18 @@
   // spektrogram: dihitung di lebar kecil lalu diperbesar -> cepat penuh & bergaya piksel
   const SPG = (o, args) => `[${o.in}]showspectrum=s=${even(o.w / 4)}x${even(o.h / 2)}:${args}:fscale=log:legend=0:fps=${o.fps},format=gbrp,scale=${o.w}:${o.h}:flags=neighbor`;
   const persp = (o, x0, x1, y1, y3) => `perspective=x0=${x0}:y0=0:x1=${x1}:y1=${y1}:x2=0:y2=${o.h}:x3=${o.w}:y3=${y3}:sense=destination:interpolation=linear`;
+
+
+  // ---------- helper untuk 20 spectrum baru (v1.12) ----------
+  const hmirror = (o, chain, tag = 'h') => `${chain},split=2[${o.p}${tag}1][${o.p}${tag}2];[${o.p}${tag}2]hflip[${o.p}${tag}3];[${o.p}${tag}3][${o.p}${tag}1]hstack`;
+  // ring generik: chain = bar/garis horizontal lebar 2.2w x 0.6h; inward = batang menunjuk ke dalam
+  const ringFrom = (o, chain, inward) => `${chain},split=2[${o.p}r1][${o.p}r2];[${o.p}r2]vflip[${o.p}r3];${inward ? `[${o.p}r3][${o.p}r1]` : `[${o.p}r1][${o.p}r3]`}vstack,v360=input=equirect:output=sg:pitch=-90:w=${o.w}:h=${o.h}`;
+  const ringFQ = (o, mode, extra = '') => `[${o.in}]showfreqs=s=${even(o.w * 2.2)}x${even(o.h * 0.6)}:rate=${o.fps}:mode=${mode}:fscale=log:ascale=sqrt:win_size=4096:overlap=0.8:averaging=3:colors=white${extra},format=gbrp`;
+  const SPGO = (o, w, h, args) => `[${o.in}]showspectrum=s=${even(w)}x${even(h)}:${args}:fscale=log:legend=0:fps=${o.fps},format=gbrp`;
+  // warna per posisi: r/g/b dihitung dari kecerahan bar (kanal r)
+  const edge0 = 'drawbox=x=0:y=0:w=iw:h=ih:c=black:t=3,';   // tepi hitam agar perspective tidak menyeret piksel tepi
+  const gradeRGB = (r, g, b) => `,geq=r='${r}':g='${g}':b='${b}'`;
+  const bandWave = (o, id, filt, vol, rgb) => `[${o.p}s${id}]${filt}volume=${vol},showwaves=s=${o.w}x${o.h}:rate=${o.fps}:mode=p2p:colors=white:n=${Math.max(1, Math.round(44100 / o.fps / (o.w / 4)))},format=gray,format=gbrp,dilation,colorchannelmixer=rr=${rgb[0]}:gg=${rgb[1]}:bb=${rgb[2]}[${o.p}w${id}]`;
 
   const SPECTRUMS = [
     { id: 'neon-bars', name: 'Neon Bars', cat: 'Bars', ar: 16 / 9, color: 'gold', glow: 5, src: (o) => BARS(o, 64) },
@@ -94,6 +106,48 @@
       src: (o) => `[${o.in}]ahistogram=s=${even(o.w / 4)}x${even(o.h / 2)}:rate=${o.fps}:dmode=separate:scale=log:ascale=log:rheight=0.1,format=gbrp,scale=${o.w}:${o.h}:flags=neighbor` },
     { id: 'vu-meter', name: 'VU Meter', cat: 'Scope', ar: 8, color: 'gold', glow: 3,
       src: (o) => `[${o.in}]showvolume=r=${o.fps}:w=${o.w}:h=${even(o.h / 2 - 2)}:b=0:t=0:v=0:f=0.9,scale=${o.w}:${o.h},format=gbrp` }
+    ,
+    // ===== v1.12: 20 spectrum baru =====
+    { id: 'rainbow-bars', name: 'Rainbow Bars', cat: 'Warna', mk: 'bars', mc: 'rainbow', ar: 16 / 9, color: 'auto', glow: 5, natural: true,
+      src: (o) => `${BARS(o, 48, 3)}${gradeRGB('r(X,Y)*(0.55+0.45*sin(X/W*6.2832))', 'r(X,Y)*(0.55+0.45*sin(X/W*6.2832+2.094))', 'r(X,Y)*(0.55+0.45*sin(X/W*6.2832+4.189))')}` },
+    { id: 'fire-bars', name: 'Fire Bars', cat: 'Warna', mk: 'bars', mc: 'fire', ar: 16 / 9, color: 'auto', glow: 6, natural: true,
+      src: (o) => `${BARS(o, 56, 3)}${gradeRGB('r(X,Y)', 'r(X,Y)*clip((1-Y/H)*2.4,0,1)', 'r(X,Y)*0.18*pow(clip((1-Y/H)*1.6,0,1),3)')}` },
+    { id: 'stack-led', name: 'Stack LED Warna', cat: 'Warna', mk: 'led', mc: 'led', ar: 16 / 9, color: 'auto', glow: 4, natural: true,
+      src: (o) => `${BARS(o, 24, 5)},drawgrid=w=iw+8:h=${Math.max(6, Math.round(o.h / 16))}:t=3:c=black${gradeRGB('r(X,Y)*clip((1-Y/H)*2.2,0,1)', 'r(X,Y)*clip(2.2-(1-Y/H)*2.2,0,1)', '0')}` },
+    { id: 'wings', name: 'Mirror Wings', cat: 'Bars', mk: 'wings', ar: 16 / 9, color: 'cyan', glow: 5,
+      src: (o) => hmirror(o, BARS({ ...o, w: even(o.w / 2) }, 30, 3)) },
+    { id: 'reflect-bars', name: 'Reflection Bars', cat: 'Bars', mk: 'reflect', ar: 16 / 9, color: 'pink', glow: 5,
+      src: (o) => { const ht = even(o.h * 0.64), hb = even(o.h - ht); return `${BARS({ ...o, h: ht }, 44, 3)},split=2[${o.p}f1][${o.p}f2];[${o.p}f2]vflip,crop=iw:${hb}:0:0${gradeRGB('r(X,Y)*0.5*(1-Y/H)', 'g(X,Y)*0.5*(1-Y/H)', 'b(X,Y)*0.5*(1-Y/H)')}[${o.p}f3];[${o.p}f1][${o.p}f3]vstack`; } },
+    { id: 'mountain', name: 'Smooth Mountain', cat: 'Bars', mk: 'mountain', ar: 16 / 9, color: 'violet', glow: 7,
+      src: (o) => `${FQ(o, 'bar')},gblur=sigma=5:sigmaV=0.6,lutrgb=r=val*2.6:g=val*2.6:b=val*2.6` },
+    { id: 'needles', name: 'Needle Mirror', cat: 'Bars', mk: 'needles', ar: 16 / 9, color: 'white', glow: 6,
+      src: (o) => mirror(o, BARS({ ...o, h: even(o.h / 2) }, 110, 2)) },
+    { id: 'wall-3d', name: '3D Wall', cat: '3D & Ring', mk: 'wall', ar: 16 / 9, color: 'cyan', glow: 5,
+      src: (o) => `${BARS(o, 40, 4)},${edge0}${persp(o, 0, o.w, o.h * 0.2, o.h * 0.8)}` },
+    { id: 'terrain-3d', name: '3D Synthwave Terrain', cat: '3D & Ring', mk: 'spectro', ar: 16 / 9, color: 'auto', glow: 0, natural: true,
+      src: (o) => `${SPGO(o, o.w / 4, o.h / 2, 'mode=combined:slide=scroll:color=plasma:orientation=horizontal')},scale=${o.w}:${o.h}:flags=neighbor,${edge0}${persp(o, o.w * 0.3, o.w * 0.7, 0, o.h)}` },
+    { id: 'wave-floor-3d', name: '3D Wave Floor', cat: '3D & Ring', mk: 'wave', ar: 16 / 9, color: 'cyan', glow: 6,
+      src: (o) => `${WV(o, 'p2p')}${thick(1)}${BOOST},${edge0}${persp(o, o.w * 0.22, o.w * 0.78, 0, o.h)}` },
+    { id: 'tilt-ring-3d', name: '3D Tilt Ring', cat: '3D & Ring', mk: 'tilt', ar: 16 / 9, color: 'pink', glow: 6,
+      src: (o) => { const d = even(o.h); return `${ringFrom({ ...o, w: d, h: d }, ringFQ({ ...o, w: d, h: d }, 'bar'), false)}${thick(0)},pad=${o.w}:${o.h}:${even((o.w - d) / 2)}:0:black,${edge0}${persp(o, o.w * 0.12, o.w * 0.88, o.h * 0.3, o.h)}`; } },
+    { id: 'vortex', name: 'Vortex Tunnel', cat: '3D & Ring', mk: 'ring', ar: 1, color: 'auto', glow: 4, natural: true,
+      src: (o) => `${SPGO(o, o.w / 2, o.h / 2, 'mode=combined:slide=scroll:color=rainbow:orientation=horizontal')},scale=${even(o.w * 2)}:${o.h}:flags=bilinear,v360=input=equirect:output=sg:pitch=-90:w=${o.w}:h=${o.h}` },
+    { id: 'radial-spec', name: 'Radial Spectrogram', cat: 'Spectrogram', mk: 'ring', ar: 1, color: 'auto', glow: 4, natural: true,
+      src: (o) => `${SPGO(o, o.w / 2, o.h / 2, 'mode=combined:slide=scroll:color=magma')},scale=${even(o.w * 2)}:${o.h}:flags=bilinear,v360=input=equirect:output=sg:pitch=-90:w=${o.w}:h=${o.h}` },
+    { id: 'dot-ring', name: 'Dot Ring', cat: '3D & Ring', mk: 'ring', ar: 1, color: 'gold', glow: 6,
+      src: (o) => ringFrom(o, ringFQ(o, 'dot') + thick(2), false) },
+    { id: 'inner-ring', name: 'Inner Ring', cat: '3D & Ring', mk: 'ring', ar: 1, color: 'green', glow: 6,
+      src: (o) => ringFrom(o, ringFQ(o, 'bar'), true) },
+    { id: 'double-ring', name: 'Double Ring', cat: '3D & Ring', mk: 'ring', ar: 1, color: 'violet', glow: 6,
+      src: (o) => `${ringFrom(o, ringFQ(o, 'bar'), false)},split=2[${o.p}d1][${o.p}d2];[${o.p}d2]scale=${even(o.w * 0.5)}:${even(o.h * 0.5)},pad=${o.w}:${o.h}:${even(o.w * 0.25)}:${even(o.h * 0.25)}:black[${o.p}d3];[${o.p}d1][${o.p}d3]blend=all_mode=addition` },
+    { id: 'flower-ring', name: 'Flower Ring', cat: '3D & Ring', mk: 'ring', ar: 1, color: 'orange', glow: 7,
+      src: (o) => ringFrom(o, `[${o.in}]showfreqs=s=18x${even(o.h * 0.6)}:rate=${o.fps}:mode=bar:fscale=log:ascale=sqrt:win_size=4096:overlap=0.8:averaging=3:colors=white,format=gbrp,scale=${even(o.w * 2.2)}:${even(o.h * 0.6)}:flags=bicubic`, false) },
+    { id: 'tri-wave', name: 'Tri-Band Wave', cat: 'Wave', mk: 'tri', mc: 'tri', ar: 16 / 9, color: 'auto', glow: 5, natural: true,
+      src: (o) => `[${o.in}]asplit=3[${o.p}s1][${o.p}s2][${o.p}s3];${bandWave(o, 1, 'lowpass=f=300,', 1.6, [1, 0.24, 0.6])};${bandWave(o, 2, 'highpass=f=300,lowpass=f=3000,', 1.8, [1, 0.8, 0.24])};${bandWave(o, 3, 'highpass=f=3000,', 3, [0.22, 0.9, 1])};[${o.p}w1][${o.p}w2]blend=all_mode=screen[${o.p}w12];[${o.p}w12][${o.p}w3]blend=all_mode=screen` },
+    { id: 'kaleido', name: 'Kaleidoscope', cat: 'Spectrogram', mk: 'spectro', ar: 1, color: 'auto', glow: 3, natural: true,
+      src: (o) => `${SPGO(o, o.w / 4, o.h / 4, 'mode=combined:slide=scroll:color=rainbow')},scale=${even(o.w / 2)}:${even(o.h / 2)}:flags=neighbor,split=2[${o.p}k1][${o.p}k2];[${o.p}k2]hflip[${o.p}k3];[${o.p}k1][${o.p}k3]hstack,split=2[${o.p}k4][${o.p}k5];[${o.p}k5]vflip[${o.p}k6];[${o.p}k4][${o.p}k6]vstack` },
+    { id: 'vector-dots', name: 'Vector Stars', cat: 'Scope', mk: 'scope', ar: 1, color: 'cyan', glow: 6,
+      src: (o) => `[${o.in}]avectorscope=s=${o.w}x${o.h}:rate=${o.fps}:mode=lissajous_xy:zoom=3:draw=dot:rf=70:gf=70:bf=70,format=gbrp${thick(1)}` }
   ];
 
   // ---------- PARTICLES (18) ----------

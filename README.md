@@ -1,7 +1,9 @@
-# poncomodslagu v1.11.2
+# poncomodslagu v1.12.0
 
 Aplikasi desktop (Electron) untuk membuat lagu dengan Kie.ai Music API. Tema hitam-emas, layout 3 panel
 (Komposer · Library · Detail) dengan pemutar di bawah.
+
+- **Lagu sendiri di Video Grid**: tombol "Masukkan lagu sendiri dari komputer / device" (mp3, wav, m4a, flac, ogg, aac) langsung masuk playlist, bisa dicampur dengan lagu hasil Kie.ai.
 
 ## Fitur
 - **Generate tanpa menunggu**: klik lagi kapan saja, semua task jalan paralel di latar belakang
@@ -10,8 +12,8 @@ Aplikasi desktop (Electron) untuk membuat lagu dengan Kie.ai Music API. Tema hit
   - Satu lirik → 2 versi (A & B) = **12 kredit** per klik
 - **Cover Lagu Saya**: upload lagu/backsound sendiri (maks 8 menit), tulis lirik baru → AI membuat ulang dengan melodi & aransemen yang sama. Upload ke Kie.ai gratis, file aktif 24 jam.
 - **Video Grid** (sidebar kiri): pilih lagu dari Library → playlist (bisa diurutkan / diacak). **Bagi 1 video jadi 2×2**: upload 1 video 16:9 biasa, otomatis dibagi grid 2×2; pilih berapa bagian yang dirender (1–4, urut kiri atas → kanan atas → kiri bawah → kanan bawah), tiap bagian jadi 1 video 16:9 yang di-loop sepanjang total lagu. Ada juga mode **Susun 4 video jadi 1 grid**. Render memakai ffmpeg (`ffmpeg-static`, ikut di MSI): **Target CBR** 720·2500·30 / 1080·6500·30, interval keyframe 1–4 detik, nama & folder simpan, audio AAC 160k (bisa dimatikan), **GPU** otomatis (NVIDIA NVENC / AMD AMF / Intel QSV, fallback CPU) dan mode **Adem** (prioritas rendah, thread dibatasi, jeda antar video) supaya PC tidak panas.
-- **Efek Visual** (v1.11.0, halaman Video Grid): **tiap cell 2×2 punya efek sendiri** (tab Cell 1–4, ada tombol salin ke semua cell). Tambahkan **Spectrum** (25 preset: Neon Bars, Mirror Bars, LED Equalizer, Circle/Ring Line/Wave Ring, 3D Floor, 3D Tunnel, Bass Pulse Ring, Bass Orb, Wave, Piano/Waterfall CQT, Magma/Rainbow/Nebula Spectrogram, Lissajous, Histogram, VU Meter, dll), **Particles** (18 preset: Salju, Badai Salju, Kunang-kunang, Debu Emas, Hujan, Hujan Meteor, Hujan Digital, Bokeh, Bintang, Glitter, Bara Api, Sakura, Gelembung, Hati, Aurora, Kabut, dll) dan **Teks** (8 font, gaya polos/neon/outline/kotak/3D, animasi fade/berdenyut/memantul, atau judul lagu otomatis). Semua bisa diseret di preview, diubah ukuran, warna, opasitas. Spectrum selalu mengikuti audio (ada sensitivitas); particles & teks punya opsi **Ikut lagu** (berdenyut mengikuti musik) atau jalan sendiri. Efek dihitung CPU, jadi render lebih lama (particles paling berat; kualitas Hemat/Normal/Halus).
-- **Popup promo**: saat aplikasi dibuka muncul gambar iklan + tautan Demo, tombol **Buka Shopee** (membuka jendela popup), dan opsi "Jangan tampilkan lagi hari ini". Bisa dibuka lagi lewat menu **Promo & Shopee**.
+- **Efek Visual** (v1.11.0, halaman Video Grid): **tiap cell 2×2 punya efek sendiri** (tab Cell 1–4, ada tombol salin ke semua cell). Tambahkan **Spectrum** (45 preset, termasuk 3D Wall, 3D Synthwave Terrain, Vortex Tunnel, Rainbow/Fire Bars, Reflection Bars, Double/Flower/Dot Ring, Tri-Band Wave, Kaleidoscope, dll; lama: Neon Bars, Mirror Bars, LED Equalizer, Circle/Ring Line/Wave Ring, 3D Floor, 3D Tunnel, Bass Pulse Ring, Bass Orb, Wave, Piano/Waterfall CQT, Magma/Rainbow/Nebula Spectrogram, Lissajous, Histogram, VU Meter, dll), **Particles** (18 preset: Salju, Badai Salju, Kunang-kunang, Debu Emas, Hujan, Hujan Meteor, Hujan Digital, Bokeh, Bintang, Glitter, Bara Api, Sakura, Gelembung, Hati, Aurora, Kabut, dll) dan **Teks** (8 font, gaya polos/neon/outline/kotak/3D, animasi fade/berdenyut/memantul, atau judul lagu otomatis). Semua bisa diseret di preview, diubah ukuran, warna, opasitas. Spectrum selalu mengikuti audio (ada sensitivitas); particles & teks punya opsi **Ikut lagu** (berdenyut mengikuti musik) atau jalan sendiri. Efek dihitung CPU, jadi render lebih lama (particles paling berat; kualitas Hemat/Normal/Halus).
+- **Popup promo**: saat aplikasi dibuka muncul 1x di tengah layar (gambar iklan + tautan Demo). Menekan **✕ / Tutup** membuka halaman Shopee di jendela popup.
 - **Studio Lab**: Variasi, Kekuatan Style, Keanehan/Eksperimen, Kemiripan dengan lagu asli, Durasi target, Persona/Voice ID (suara khas)
 - Preset **Genre Nusantara** (Koplo, Campursari, Keroncong, Gamelan Fusion, dll), tombol **Acak Ramuan**, dan tag lirik sekali klik ([Verse], [Chorus], …)
 - Draft form tersimpan otomatis
@@ -33,7 +35,7 @@ npm start
 
 ## Build MSI via GitHub Actions
 1. Upload seluruh isi folder ke repository GitHub (termasuk `.github`).
-2. `git tag v1.11.2 && git push origin v1.11.2` — atau jalankan manual dari tab **Actions** → **Build Windows MSI**.
+2. `git tag v1.12.0 && git push origin v1.12.0` — atau jalankan manual dari tab **Actions** → **Build Windows MSI**.
 3. Download artifact `.msi` setelah selesai.
 
 ## Catatan

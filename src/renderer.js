@@ -938,6 +938,7 @@ let vRendering = false, vQuery = '';
 const vErr = (m) => toast(m, 9000);
 const saveVG = () => ls.set(VG_KEY, vg);
 const vSong = (sid) => library.find(t => t.id === sid && t.status === 'success' && t.url);
+const vRes = (e) => e.local ? e.local : vSong(e.id);   // entri playlist: lagu Library atau file dari komputer
 
 function showView(v) {
   view = v;
@@ -959,13 +960,13 @@ function renderVSongs() {
     </div>`).join('') : `<div class="empty"><div class="empty-ic">${icon('note', 'lg')}</div><b>Belum ada lagu</b><p>Lagu yang sudah selesai dibuat akan muncul di sini.</p></div>`;
 }
 function renderVPlaylist() {
-  vg.songs = vg.songs.filter(e => vSong(e.id));
-  const total = vg.songs.reduce((s, e) => s + (vSong(e.id).duration || 0), 0);
+  vg.songs = vg.songs.filter(e => vRes(e));
+  const total = vg.songs.reduce((s, e) => s + (vRes(e).duration || 0), 0);
   $('vTotal').textContent = `${vg.songs.length} lagu · ${fmtTime(total)}`;
   $('vPlaylist').innerHTML = vg.songs.length ? vg.songs.map((e, i) => {
-    const t = vSong(e.id);
+    const t = vRes(e);
     return `<div class="vrow" data-u="${e.u}"><span class="idx">${i + 1}</span>
-      <div class="vrow-b"><div class="t" title="${esc(t.title)}">${esc(t.title)}</div><div class="s">${t.duration ? fmtTime(t.duration) : '—'}</div></div>
+      <div class="vrow-b"><div class="t" title="${esc(t.title)}">${esc(t.title)}${e.local ? '<span class="tag-local">KOMPUTER</span>' : ''}</div><div class="s">${t.duration ? fmtTime(t.duration) : '—'}</div></div>
       <div class="vrow-a"><button data-vact="up" ${i === 0 ? 'disabled' : ''}>↑</button><button data-vact="down" ${i === vg.songs.length - 1 ? 'disabled' : ''}>↓</button><button data-vact="rm" title="Hapus">✕</button></div></div>`;
   }).join('') : `<div class="empty"><div class="empty-ic">${icon('layers', 'lg')}</div><b>Playlist kosong</b><p>Tekan + pada lagu di kiri. Video akan berdurasi sama dengan total lagu.</p></div>`;
   const split = vg.mode === 'split', n = vg.cells.filter(Boolean).length;
@@ -1078,6 +1079,14 @@ $('vPlaylist').addEventListener('click', e => {
   else { const j = b.dataset.vact === 'up' ? i - 1 : i + 1; [vg.songs[i], vg.songs[j]] = [vg.songs[j], vg.songs[i]]; }
   saveVG(); renderVPlaylist();
 });
+$('vAddLocal').onclick = async () => {
+  if (vRendering) return;
+  try {
+    const files = await window.composer.pickAudio();
+    files.forEach(f => vg.songs.push({ u: uid(), local: { path: f.path, title: f.title, duration: f.duration } }));
+    if (files.length) { saveVG(); renderVPlaylist(); toast(`${files.length} lagu dari komputer masuk playlist`); }
+  } catch (e) { vErr(e.message); }
+};
 $('vClear').onclick = () => { if (vg.songs.length && confirm('Kosongkan playlist?')) { vg.songs = []; saveVG(); renderVPlaylist(); } };
 
 window.composer.onRenderProgress(({ phase, pct }) => {
@@ -1086,7 +1095,7 @@ window.composer.onRenderProgress(({ phase, pct }) => {
 });
 $('vCancel').onclick = () => window.composer.cancelRender();
 $('vRender').onclick = async () => {
-  const songs = vg.songs.map(e => vSong(e.id)).filter(Boolean).map(t => ({ url: t.url, title: t.title }));
+  const songs = vg.songs.map(vRes).filter(Boolean).map(t => t.path ? { path: t.path, title: t.title } : { url: t.url, title: t.title });
   const split = vg.mode === 'split';
   if (!songs.length) return vErr('Tambahkan minimal 1 lagu ke playlist.');
   if (split && !vg.source) return vErr('Pilih video sumber dulu.');
@@ -1153,7 +1162,10 @@ function fxRenderBg() {
     bg.innerHTML = vg.videos.map(v => `<div>${v ? `<video src="${esc(v.url)}" muted loop autoplay playsinline></video>` : ''}</div>`).join('');
   }
 }
-function fxRenderGrid() { const g = $('fxGrid'); g.innerHTML = '<i></i><i></i><i></i><i></i>'; g.className = 'fx-grid'; }
+function fxRenderGrid() {   // mode Bagi 2×2: layar sudah 1 cell penuh -> tanpa garis pecah grid; garis hanya untuk video gabungan
+  const g = $('fxGrid'), split = vg.mode === 'split';
+  g.innerHTML = split ? '' : '<i></i><i></i><i></i><i></i>'; g.className = split ? 'fx-grid none' : 'fx-grid';
+}
 function fxRenderLayers() {
   const box = $('fxLayers'), H = fxStageEl().clientHeight || 300;
   box.innerHTML = fxSet().map((l) => {
@@ -1390,6 +1402,7 @@ const kick = (t) => Math.pow(0.5 + 0.5 * Math.sin(t * 7), 3);
 function fxMockSpectrum(c, w, h, l, t) {
   const id = l.fx, col = fxColor(l, t), n = 36;
   c.shadowBlur = 0; c.lineWidth = Math.max(1.5, w / 160);
+  { const d = FX.spectrumDef(id); if (FX.SPECTRUMS.indexOf(d) >= 25) return fxMockNew(c, w, h, l, t, d, col); }
   if (!col) {   // spektrogram / CQT: kolom warna bergulir
     for (let x = 0; x < w; x += 3) for (let y = 0; y < h; y += 4) {
       const v = Math.abs(Math.sin((x * 0.03 - t * 3) + y * 0.05) * Math.cos(y * 0.07 + t));
@@ -1435,6 +1448,38 @@ function fxMockSpectrum(c, w, h, l, t) {
     if (mir) c.fillRect(x, h / 2 - bh, bw, bh * 2); else c.fillRect(x, h - bh, bw, bh);
   }
   if (led) { c.globalCompositeOperation = 'destination-out'; c.shadowBlur = 0; for (let y = 0; y < h; y += Math.max(5, h / 14)) c.fillRect(0, y, w, 2); c.globalCompositeOperation = 'source-over'; }
+}
+/* preview 20 spectrum baru (perkiraan visual; hasil asli dirender ffmpeg) */
+function fxMockNew(c, w, h, l, t, d, col) {
+  const mk = d.mk, n = 40, glow = l.glow === false ? 0 : 8, mc = col ? null : d.mc;
+  c.lineWidth = Math.max(1.5, w / 160); c.shadowBlur = glow; c.shadowColor = col || '#fff';
+  const rainbow = (i, m) => `hsl(${(i / m) * 330},95%,60%)`;
+  const setC = (i, m, y) => { c.fillStyle = c.strokeStyle = col || (mc === 'rainbow' ? rainbow(i, m) : '#fff'); };
+  const bars = (x0, wid, base, maxH, m, up = true, cb) => { for (let i = 0; i < m; i++) { const bh = bandH(i, m, t) * maxH, x = x0 + i / m * wid; setC(i, m); if (cb) cb(i, x, bh); c.fillRect(x + 1, up ? base - bh : base, wid / m - 2, bh); } };
+  if (mk === 'bars' && mc === 'fire') { const g = c.createLinearGradient(0, h, 0, 0); g.addColorStop(0, '#ff2a00'); g.addColorStop(1, '#ffe14a'); c.fillStyle = col || g; for (let i = 0; i < n; i++) { const bh = bandH(i, n, t) * h; c.fillRect(i / n * w + 1, h - bh, w / n - 2, bh); } return; }
+  if (mk === 'bars') return bars(0, w, h, h, n);
+  if (mk === 'led') { const bw = w / 22; for (let i = 0; i < 22; i++) { const bh = bandH(i, 22, t) * h, k = Math.max(5, h / 14); for (let y = h; y > h - bh; y -= k) { const p = 1 - y / h; c.fillStyle = col || `hsl(${120 - p * 130},95%,50%)`; c.fillRect(i * bw + 2, y - k + 2, bw - 4, k - 3); } } return; }
+  if (mk === 'wings') { for (let i = 0; i < 30; i++) { const bh = bandH(i, 30, t) * h * 0.9, bw = w / 60; c.fillStyle = col; c.fillRect(w / 2 + i * bw + 1, h - bh, bw - 2, bh); c.fillRect(w / 2 - (i + 1) * bw + 1, h - bh, bw - 2, bh); } return; }
+  if (mk === 'reflect') { const base = h * 0.64; c.fillStyle = col; for (let i = 0; i < 44; i++) { const bh = bandH(i, 44, t) * base, x = i / 44 * w + 1; c.fillRect(x, base - bh, w / 44 - 2, bh); c.globalAlpha = 0.28; c.fillRect(x, base, w / 44 - 2, bh * 0.55); c.globalAlpha = 1; } return; }
+  if (mk === 'mountain') { const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, col); g.addColorStop(1, 'transparent'); c.fillStyle = g; c.strokeStyle = col; c.beginPath(); c.moveTo(0, h); for (let i = 0; i <= 80; i++) c.lineTo(i / 80 * w, h - bandH(i, 80, t) * h * 0.95); c.lineTo(w, h); c.closePath(); c.fill(); c.stroke(); return; }
+  if (mk === 'needles') { c.fillStyle = col; for (let i = 0; i < 110; i++) { const bh = bandH(i, 110, t) * h / 2, x = i / 110 * w; c.fillRect(x, h / 2 - bh, Math.max(1, w / 110 - 2), bh * 2); } return; }
+  if (mk === 'wall') { c.fillStyle = col; for (let i = 0; i < n; i++) { const k = 1 - 0.3 * i / n, bh = bandH(i, n, t) * h * 0.8 * k, x = i / n * w; c.fillRect(x + 1, h * (0.9 - 0.15 * i / n) - bh, w / n - 2, bh); } return; }
+  if (mk === 'wave' || mk === 'tri') {
+    const cols = mc === 'tri' ? ['#ff3d9a', '#ffc83d', '#38e8ff'] : [col];
+    cols.forEach((cc, k) => { c.strokeStyle = cc; c.shadowColor = cc; c.beginPath(); for (let x = 0; x <= w; x += 2) { const a = Math.sin(x * (0.03 + k * 0.03) + t * (3 + k)) * Math.sin(x * 0.01 + t) * h * (0.32 - k * 0.07); x ? c.lineTo(x, h / 2 + a) : c.moveTo(x, h / 2 + a); } c.stroke(); });
+    return;
+  }
+  if (mk === 'scope') { c.fillStyle = col; for (let i = 0; i < 160; i++) { const a = i * 2.399 + t, r = (0.2 + 0.8 * ((i * 37) % 100) / 100) * Math.min(w, h) * 0.45 * (0.7 + 0.3 * Math.sin(t * 3 + i)); c.fillRect(w / 2 + Math.cos(a) * r, h / 2 + Math.sin(a * 1.3) * r, 2.5, 2.5); } return; }
+  if (mk === 'tilt') { c.save(); c.translate(w / 2, h / 2); c.scale(1, 0.55); const r0 = Math.min(w, h) * 0.34; c.strokeStyle = col; for (let i = 0; i < 72; i++) { const a = i / 72 * Math.PI * 2, L = r0 * (0.1 + bandH(i % 36, 36, t) * 0.45); c.beginPath(); c.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); c.lineTo(Math.cos(a) * (r0 + L), Math.sin(a) * (r0 + L)); c.stroke(); } c.restore(); return; }
+  if (mk === 'ring' || mk === 'spectro') {
+    const r0 = Math.min(w, h) * 0.3; c.translate(w / 2, h / 2);
+    if (!col) { for (let k = 6; k > 0; k--) { c.strokeStyle = `hsl(${(k * 50 + t * 60) % 360},90%,55%)`; c.lineWidth = Math.max(3, r0 / 7); c.beginPath(); c.arc(0, 0, r0 * k / 6.2, 0, 7); c.stroke(); } return; }
+    c.strokeStyle = col; c.fillStyle = col;
+    const rings = d.id === 'double-ring' ? [1, 0.5] : [1];
+    rings.forEach((m) => { c.beginPath(); for (let i = 0; i <= 120; i++) { const a = i / 120 * Math.PI * 2, r = r0 * m * (1 + 0.25 * bandH(i % 40, 40, t) * (d.id === 'inner-ring' ? -1 : 1)); i ? c.lineTo(Math.cos(a) * r, Math.sin(a) * r) : c.moveTo(Math.cos(a) * r, Math.sin(a) * r); } c.closePath(); c.stroke(); });
+    return;
+  }
+  bars(0, w, h, h, n);
 }
 function fxMockParticles(c, w, h, l, t, dt) {
   const def = fxDef(l);
