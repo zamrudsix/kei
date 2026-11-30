@@ -55,7 +55,7 @@ function audioGraph(audios, firstIdx) {
 function applyFx({ fx, region, W, H, fps, total, audio, baseLabel, hasAudioGraph }) {
   const act = fx ? FX.activeLayers(fx.layers, region) : [];
   if (!act.length) return { active: false, filters: [], vlabel: baseLabel, amap: audio ? '[aout]' : null, needAudio: audio };
-  const spec = act.filter(l => l.type === 'spectrum').length, filters = [];
+  const spec = FX.tapCount(act), filters = [];
   const taps = Array.from({ length: spec }, (_, i) => `fa${i}`);
   let amap = audio ? '[aout]' : null;
   if (spec) {
@@ -100,7 +100,7 @@ function buildArgs({ videos, audios, total, layout, profile, enc, audio = true, 
 /** Mode "Bagi": 1 video 16:9 dibagi 2×2 → ambil 1 bagian (cell 0..3), perbesar ke 16:9, loop sepanjang lagu. */
 function buildSplitArgs({ source, cell, audios, total, profile, enc, audio = true, out, fx = null }) {
   const { w: W, h: H, fps } = prof(profile), col = cell % 2, row = Math.floor(cell / 2);
-  const fxo = applyFx({ fx, region: FX.REGIONS[cell], W, H, fps, total, audio, baseLabel: 'vbase' });
+  const fxo = applyFx({ fx, region: FX.FULL, W, H, fps, total, audio, baseLabel: 'vbase' });
   const args = [...head, '-stream_loop', '-1', '-i', source];
   if (fxo.needAudio) audios.forEach(a => args.push('-i', a));
   const f = [`[0:v]crop=w=trunc(iw/4)*2:h=trunc(ih/4)*2:x=${col}*trunc(iw/4)*2:y=${row}*trunc(ih/4)*2,scale=${W}:${H}:force_original_aspect_ratio=increase:flags=lanczos,crop=${W}:${H},setsar=1,fps=${fps},format=yuv420p[${fxo.active ? 'vbase' : 'vout'}]`];

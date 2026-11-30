@@ -1098,9 +1098,9 @@ $('vRender').onclick = async () => {
     const r = split
       ? await window.composer.renderSplit({
           source: vg.source.path, songs, opts,
-          fx: vg.fx.layers, jobs: vg.cells.map((on, cell) => on ? { cell, order: vg.shuffle ? shuffled(songs.length) : [...songs.keys()] } : null).filter(Boolean)
+          fx: { sets: vg.fx.sets }, jobs: vg.cells.map((on, cell) => on ? { cell, order: vg.shuffle ? shuffled(songs.length) : [...songs.keys()] } : null).filter(Boolean)
         })
-      : await window.composer.renderVideo({ songs, videos: vg.videos.map(v => v?.path || null), layout: vg.layout, opts, fx: vg.fx.layers });
+      : await window.composer.renderVideo({ songs, videos: vg.videos.map(v => v?.path || null), layout: vg.layout, opts, fx: { sets: vg.fx.sets } });
     if (r?.canceled) toast('Render dibatalkan');
     else { toast(r.gpuFailed ? `${r.files.length} video tersimpan (GPU gagal, dirender dengan CPU)` : `${r.files.length} video tersimpan`, r.gpuFailed ? 6000 : 2400); window.composer.revealFile(r.files[0]); }
   } catch (e) { vErr(e.message || 'Render gagal'); }
@@ -1109,62 +1109,67 @@ $('vRender').onclick = async () => {
 
 
 /* ====================================================
-   EFEK VISUAL (spectrum · particles · teks) — drag di preview
+   EFEK VISUAL (spectrum · particles · teks) — tiap cell punya efek sendiri
    ==================================================== */
-if (!vg.fx || !Array.isArray(vg.fx.layers)) vg.fx = { layers: [] };
+if (!vg.fx || typeof vg.fx !== 'object') vg.fx = {};
+if (!Array.isArray(vg.fx.sets)) { vg.fx.sets = [[], [], [], [], []]; if (Array.isArray(vg.fx.layers)) vg.fx.sets[4] = vg.fx.layers; delete vg.fx.layers; }
+while (vg.fx.sets.length < 5) vg.fx.sets.push([]);
+if (!(vg.fx.tab >= 0 && vg.fx.tab < 4)) vg.fx.tab = 0;
 let fxSel = null;
 const fxMock = new Map();   // keadaan animasi mock per layer
 const FONT_CSS = { impact: 'Impact', arialbd: 'Arial', segoe: '"Segoe UI"', georgia: 'Georgia', trebuc: '"Trebuchet MS"', comic: '"Comic Sans MS"', times: '"Times New Roman"', consola: 'Consolas' };
+const fxIdx = () => vg.mode === 'split' ? vg.fx.tab : 4;           // set efek aktif: cell 0-3 atau hasil gabungan (4)
+const fxSet = () => vg.fx.sets[fxIdx()];
 const fxPal = (id) => FX.PALETTES.find(p => p.id === id) || FX.PALETTES[0];
-const fxLayer = (id) => vg.fx.layers.find(l => l.id === id);
+const fxLayer = (id) => fxSet().find(l => l.id === id);
 const fxDef = (l) => l.type === 'spectrum' ? FX.spectrumDef(l.fx) : l.type === 'particles' ? FX.particleDef(l.fx) : null;
 const fxName = (l) => l.type === 'text' ? `Teks: ${(l.text || (l.useTitle ? 'Judul lagu' : '…')).slice(0, 14)}` : fxDef(l).name;
 const fxIcon = (l) => ({ spectrum: '▮▮', particles: '✦', text: 'T' }[l.type]);
 const fxStageEl = () => $('fxStage');
 
 function fxNew(type) {
-  const base = { id: uid(), type, on: true, color: 'auto', op: 1 };
-  const n = vg.fx.layers.length;
+  const base = { id: uid(), type, on: true, color: 'auto', op: 1, sens: 1 };
+  const n = fxSet().length;
   if (type === 'spectrum') return { ...base, fx: 'neon-bars', x: 0.5, y: 0.82, w: 0.5, glow: true };
-  if (type === 'particles') return { ...base, fx: 'snow', x: 0.5, y: 0.5, w: 1, q: 2, den: 1, spd: 1 };
-  return { ...base, type: 'text', text: 'PONCO', font: 'impact', size: 0.1, color: 'gold', style: 'neon', anim: 'static', useTitle: false, x: 0.5, y: 0.2 + (n % 3) * 0.1, w: 0.3 };
-}
-function fxRegionsOf(l) {
-  if (vg.mode !== 'split') return null;
-  const names = [];
-  FX.REGIONS.forEach((r, i) => { if (FX.activeLayers([l], r).length) names.push(CELLS[i]); });
-  return names;
+  if (type === 'particles') return { ...base, fx: 'snow', x: 0.5, y: 0.5, w: 1, q: 2, den: 1, spd: 1, react: false };
+  return { ...base, type: 'text', text: 'PONCO', font: 'impact', size: 0.1, color: 'gold', style: 'neon', anim: 'static', useTitle: false, react: false, x: 0.5, y: 0.2 + (n % 3) * 0.1, w: 0.3 };
 }
 
-/* ---------- stage ---------- */
+/* ---------- tab cell + stage ---------- */
+function fxRenderTabs() {
+  const el = $('fxTabs'), split = vg.mode === 'split';
+  $('fxCopy').style.display = split ? '' : 'none';
+  if (!split) { el.innerHTML = '<span class="fx-tabnote">Efek untuk video hasil gabungan</span>'; return; }
+  el.innerHTML = CELLS.map((c, i) => `<button class="fx-tab${i === vg.fx.tab ? ' sel' : ''}${vg.cells[i] ? '' : ' off'}" data-tab="${i}" title="${vg.cells[i] ? '' : 'Cell ini tidak dirender'}">${i + 1} · ${c}${vg.fx.sets[i].length ? `<i>${vg.fx.sets[i].length}</i>` : ''}</button>`).join('');
+}
 function fxRenderBg() {
   const bg = $('fxBg'), split = vg.mode === 'split';
-  if (split) bg.innerHTML = vg.source ? `<video src="${esc(vg.source.url)}" muted loop autoplay playsinline></video>` : '<div class="fx-empty">Pilih video sumber untuk preview</div>';
-  else { bg.className = 'fx-bg layout-' + vg.layout; bg.innerHTML = vg.videos.map(v => `<div>${v ? `<video src="${esc(v.url)}" muted loop autoplay playsinline></video>` : ''}</div>`).join(''); return; }
-  bg.className = 'fx-bg';
+  if (split) {
+    const col = vg.fx.tab % 2, row = vg.fx.tab >> 1;
+    bg.innerHTML = vg.source ? `<video class="q" src="${esc(vg.source.url)}" muted loop autoplay playsinline style="width:200%;height:200%;left:${-col * 100}%;top:${-row * 100}%"></video>` : '<div class="fx-empty">Pilih video sumber untuk preview</div>';
+    bg.className = 'fx-bg';
+  } else {
+    bg.className = 'fx-bg layout-' + vg.layout;
+    bg.innerHTML = vg.videos.map(v => `<div>${v ? `<video src="${esc(v.url)}" muted loop autoplay playsinline></video>` : ''}</div>`).join('');
+  }
 }
-function fxRenderGrid() {
-  const g = $('fxGrid');
-  if (vg.mode === 'split') g.innerHTML = CELLS.map((c, i) => `<i class="${vg.cells[i] ? '' : 'off'}"><span>${i + 1} · ${c}</span></i>`).join('');
-  else g.innerHTML = '';
-  g.className = 'fx-grid' + (vg.mode === 'split' ? '' : ' none');
-}
+function fxRenderGrid() { const g = $('fxGrid'); g.innerHTML = '<i></i><i></i><i></i><i></i>'; g.className = 'fx-grid'; }
 function fxRenderLayers() {
   const box = $('fxLayers'), H = fxStageEl().clientHeight || 300;
-  box.innerHTML = vg.fx.layers.map((l) => {
-    const sel = l.id === fxSel ? ' sel' : '', off = l.on === false ? ' off' : '';
+  box.innerHTML = fxSet().map((l) => {
+    const sel = l.id === fxSel ? ' sel' : '', off = l.on === false ? ' off' : '', rc = l.react ? ' react' : '';
     if (l.type === 'text') {
       const st = `left:${l.x * 100}%;top:${l.y * 100}%;font-size:${Math.max(8, l.size * H)}px;font-family:${FONT_CSS[l.font] || 'Arial'};color:${fxPal(l.color === 'auto' ? 'white' : l.color).hex};opacity:${l.op ?? 1}`;
-      const txt = l.useTitle ? '♪ Judul lagu otomatis' : (l.text || 'Teks');
-      return `<div class="fx-l t-text st-${l.style}${sel}${off}" data-id="${l.id}" style="${st}">${esc(txt)}</div>`;
+      return `<div class="fx-l t-text st-${l.style}${sel}${off}${rc}" data-id="${l.id}" style="${st}">${esc(l.useTitle ? '♪ Judul lagu otomatis' : (l.text || 'Teks'))}</div>`;
     }
     const h = FX.layerH(l);
     const st = `left:${(l.x - l.w / 2) * 100}%;top:${(l.y - h / 2) * 100}%;width:${l.w * 100}%;height:${h * 100}%;opacity:${l.op ?? 1}`;
-    return `<div class="fx-l t-${l.type}${sel}${off}" data-id="${l.id}" style="${st}"><canvas></canvas><em>${esc(fxName(l))}</em><b class="fx-h" title="Tarik untuk ubah ukuran"></b></div>`;
+    return `<div class="fx-l t-${l.type}${sel}${off}${rc}" data-id="${l.id}" style="${st}"><canvas></canvas><em>${esc(fxName(l))}</em><b class="fx-h" title="Tarik untuk ubah ukuran"></b></div>`;
   }).join('');
 }
 function fxRenderChips() {
-  $('fxChips').innerHTML = vg.fx.layers.length ? vg.fx.layers.map(l => `<span class="fx-chip${l.id === fxSel ? ' sel' : ''}${l.on === false ? ' off' : ''}" data-id="${l.id}"><i>${fxIcon(l)}</i><u data-a="sel">${esc(fxName(l))}</u><button data-a="eye" title="Tampil / sembunyi">${l.on === false ? '○' : '●'}</button><button data-a="del" title="Hapus">✕</button></span>`).join('') : '<span class="fx-none">Belum ada efek. Tambahkan Spectrum, Particles, atau Teks.</span>';
+  const L = fxSet();
+  $('fxChips').innerHTML = L.length ? L.map(l => `<span class="fx-chip${l.id === fxSel ? ' sel' : ''}${l.on === false ? ' off' : ''}" data-id="${l.id}"><i>${fxIcon(l)}</i><u data-a="sel">${esc(fxName(l))}</u><button data-a="eye" title="Tampil / sembunyi">${l.on === false ? '○' : '●'}</button><button data-a="del" title="Hapus">✕</button></span>`).join('') : '<span class="fx-none">Belum ada efek di sini. Tambahkan Spectrum, Particles, atau Teks.</span>';
 }
 function fxRenderInsp() {
   const l = fxLayer(fxSel), el = $('fxInsp');
@@ -1173,9 +1178,11 @@ function fxRenderInsp() {
     .map(p => `<button class="fx-sw${l.color === p.id ? ' sel' : ''}" data-k="color" data-v="${p.id}" title="${p.name}" style="${p.id === 'rainbow' ? 'background:conic-gradient(#f33,#fc3,#3f6,#3cf,#93f,#f33)' : p.id === 'auto' ? 'background:linear-gradient(135deg,#fff 50%,#555 50%)' : 'background:' + p.hex}"></button>`).join('');
   const rng = (k, label, min, max, val, unit = '') => `<div class="fx-r"><b>${label}</b><input type="range" data-k="${k}" min="${min}" max="${max}" value="${Math.round(val)}"><span>${Math.round(val)}${unit}</span></div>`;
   let h = '';
-  if (l.type !== 'text') {
-    const list = l.type === 'spectrum' ? FX.SPECTRUMS : FX.PARTICLES;
-    h += `<div class="fx-presets">${list.map(d => `<button class="${d.id === l.fx ? 'sel' : ''}" data-k="fx" data-v="${d.id}">${esc(d.name)}</button>`).join('')}</div>`;
+  if (l.type === 'spectrum') {
+    const groups = {}; FX.SPECTRUMS.forEach(d => (groups[d.cat] = groups[d.cat] || []).push(d));
+    h += `<div class="fx-presets">${Object.entries(groups).map(([cat, list]) => `<span class="fx-cat">${esc(cat)}</span>${list.map(d => `<button class="${d.id === l.fx ? 'sel' : ''}" data-k="fx" data-v="${d.id}">${esc(d.name)}</button>`).join('')}`).join('')}</div>`;
+  } else if (l.type === 'particles') {
+    h += `<div class="fx-presets">${FX.PARTICLES.map(d => `<button class="${d.id === l.fx ? 'sel' : ''}" data-k="fx" data-v="${d.id}">${esc(d.name)}</button>`).join('')}</div>`;
   } else {
     h += `<div class="fx-r"><b>Teks</b><input class="vin" data-k="text" maxlength="140" spellcheck="false" value="${esc(l.text || '')}" placeholder="Tulis teks…"></div>
     <div class="fx-r"><b>Font</b><select class="vin" data-k="font">${FX.FONTS.map(f => `<option value="${f.id}" ${f.id === l.font ? 'selected' : ''}>${f.name}</option>`).join('')}</select>
@@ -1190,25 +1197,39 @@ function fxRenderInsp() {
     h += rng('den', 'Kepadatan', 30, 300, (l.den || 1) * 100, '%') + rng('spd', 'Kecepatan', 0, 300, (l.spd ?? 1) * 100, '%');
     h += `<div class="fx-r"><b>Kualitas</b><div class="segmented compact">${[[1, 'Hemat'], [2, 'Normal'], [3, 'Halus']].map(([v, n]) => `<button data-k="q" data-v="${v}" class="${(l.q || 2) === v ? 'selected' : ''}">${n}</button>`).join('')}</div></div>`;
   }
-  if (l.type === 'spectrum') h += `<div class="fx-r"><label class="fx-snap"><input type="checkbox" data-k="glow" ${l.glow !== false ? 'checked' : ''}> Efek glow (lebih cerah, sedikit lebih berat)</label></div>`;
-  h += `<div class="fx-r"><b>Taruh di</b><div class="fx-pos"><button data-pos="0">↖ Kiri atas</button><button data-pos="1">↗ Kanan atas</button><button data-pos="2">↙ Kiri bawah</button><button data-pos="3">↘ Kanan bawah</button><button data-pos="all">▣ Semua grid</button></div></div>`;
-  const rg = fxRegionsOf(l);
-  if (rg) h += `<div class="hint">${rg.length ? 'Tampil di video: ' + rg.join(', ') : 'Di luar frame, tidak akan tampil.'}</div>`;
+  if (l.type === 'spectrum') {
+    h += `<div class="fx-r"><label class="fx-snap"><input type="checkbox" data-k="glow" ${l.glow !== false ? 'checked' : ''}> Efek glow (lebih cerah, sedikit lebih berat)</label></div>`;
+    h += rng('sens', 'Sensitif', 30, 300, (l.sens || 1) * 100, '%');
+    if (FX.spectrumDef(l.fx).bass) h += '<div class="hint">Preset ini berdenyut mengikuti nada rendah (bass) lagu.</div>';
+  } else {
+    h += `<div class="fx-r"><label class="fx-snap"><input type="checkbox" data-k="react" ${l.react ? 'checked' : ''}> Ikut lagu (berdenyut mengikuti musik; mati = jalan sendiri)</label></div>`;
+    if (l.react) h += rng('sens', 'Sensitif', 30, 300, (l.sens || 1) * 100, '%');
+  }
+  h += `<div class="fx-r"><b>Taruh di</b><div class="fx-pos"><button data-pos="tl">↖ Kiri atas</button><button data-pos="tr">↗ Kanan atas</button><button data-pos="bl">↙ Kiri bawah</button><button data-pos="br">↘ Kanan bawah</button><button data-pos="c">● Tengah</button></div></div>`;
   el.innerHTML = h;
 }
-const fxAll = () => { fxRenderBg(); fxRenderGrid(); fxRenderLayers(); fxRenderChips(); fxRenderInsp(); };
+const fxAll = () => { fxRenderTabs(); fxRenderBg(); fxRenderGrid(); fxRenderLayers(); fxRenderChips(); fxRenderInsp(); };
 const fxSave = () => saveVG();
-const fxCommit = () => { fxSave(); fxRenderChips(); };
 
 /* ---------- aksi ---------- */
 document.querySelectorAll('[data-add]').forEach(b => b.onclick = () => {
-  if (vg.fx.layers.length >= 10) return vErr('Maksimal 10 efek.');
-  const l = fxNew(b.dataset.add); vg.fx.layers.push(l); fxSel = l.id; fxSave(); fxAll();
+  if (fxSet().length >= 10) return vErr('Maksimal 10 efek per cell.');
+  const l = fxNew(b.dataset.add); fxSet().push(l); fxSel = l.id; fxSave(); fxAll();
 });
+$('fxTabs').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-tab]'); if (!b) return;
+  vg.fx.tab = Number(b.dataset.tab); fxSel = null; fxSave(); fxAll();
+});
+$('fxCopy').onclick = () => {
+  const src = vg.fx.sets[vg.fx.tab];
+  if (!src.length) return vErr('Cell ini belum punya efek untuk disalin.');
+  for (let i = 0; i < 4; i++) if (i !== vg.fx.tab) vg.fx.sets[i] = src.map(l => ({ ...l, id: uid() }));
+  fxSave(); fxRenderTabs();
+};
 $('fxChips').addEventListener('click', (e) => {
   const c = e.target.closest('.fx-chip'); if (!c) return;
   const id = c.dataset.id, a = e.target.closest('[data-a]')?.dataset.a, l = fxLayer(id); if (!l) return;
-  if (a === 'del') { vg.fx.layers = vg.fx.layers.filter(x => x.id !== id); if (fxSel === id) fxSel = null; fxMock.delete(id); fxSave(); return fxAll(); }
+  if (a === 'del') { vg.fx.sets[fxIdx()] = fxSet().filter(x => x.id !== id); if (fxSel === id) fxSel = null; fxMock.delete(id); fxSave(); return fxAll(); }
   if (a === 'eye') { l.on = l.on === false; fxSave(); fxRenderLayers(); return fxRenderChips(); }
   fxSel = id; fxRenderLayers(); fxRenderChips(); fxRenderInsp();
 });
@@ -1218,12 +1239,13 @@ $('fxInsp').addEventListener('click', (e) => {
   const l = fxLayer(fxSel); if (!l) return;
   const k = e.target.closest('[data-k]'), pos = e.target.closest('[data-pos]');
   if (pos) {
-    const v = pos.dataset.pos;
-    if (v === 'all') { l.x = 0.5; l.y = 0.5; if (l.type !== 'text') l.w = l.type === 'particles' ? 1 : 0.9; }
-    else { const i = Number(v); l.x = i % 2 ? 0.75 : 0.25; l.y = i > 1 ? 0.75 : 0.25; if (l.type === 'particles') l.w = 0.5; else if (l.type === 'spectrum') l.w = Math.min(l.w, 0.46); }
+    const P = { tl: [0.25, 0.25], tr: [0.75, 0.25], bl: [0.25, 0.75], br: [0.75, 0.75], c: [0.5, 0.5] }[pos.dataset.pos];
+    l.x = P[0]; l.y = P[1];
+    if (pos.dataset.pos === 'c') { if (l.type === 'particles') l.w = 1; }
+    else if (l.type === 'particles') l.w = 0.5; else if (l.type === 'spectrum') l.w = Math.min(l.w, 0.46);
     fxSave(); return fxAll();
   }
-  if (k && (k.dataset.k === 'color' || k.dataset.k === 'fx' || k.dataset.k === 'q') && k.tagName === 'BUTTON') {
+  if (k && k.tagName === 'BUTTON' && (k.dataset.k === 'color' || k.dataset.k === 'fx' || k.dataset.k === 'q')) {
     l[k.dataset.k] = k.dataset.k === 'q' ? Number(k.dataset.v) : k.dataset.v;
     if (k.dataset.k === 'fx') fxMock.delete(l.id);
     fxSave(); fxRenderLayers(); fxRenderChips(); fxRenderInsp();
@@ -1232,7 +1254,7 @@ $('fxInsp').addEventListener('click', (e) => {
 $('fxInsp').addEventListener('input', (e) => {
   const l = fxLayer(fxSel), t = e.target, k = t.dataset.k; if (!l || !k) return;
   if (t.type === 'range') {
-    const v = Number(t.value); t.nextElementSibling.textContent = v + (k === 'w' || k === 'op' || k === 'den' || k === 'spd' || k === 'size' ? '%' : '');
+    const v = Number(t.value); t.nextElementSibling.textContent = v + '%';
     if (k === 'size') l.size = v / 100; else l[k] = v / 100;
     if (k === 'den' || k === 'spd') fxMock.delete(l.id);
     fxSave(); fxRenderLayers();
@@ -1241,11 +1263,11 @@ $('fxInsp').addEventListener('input', (e) => {
 $('fxInsp').addEventListener('change', (e) => {
   const l = fxLayer(fxSel), t = e.target, k = t.dataset.k; if (!l || !k) return;
   if (t.type === 'checkbox') l[k] = t.checked; else if (t.tagName === 'SELECT') l[k] = t.value; else return;
-  fxSave(); fxRenderLayers(); fxRenderChips();
+  fxSave(); fxRenderLayers(); fxRenderChips(); if (k === 'react') fxRenderInsp();
 });
 window.addEventListener('keydown', (e) => {
-  if ((e.key === 'Delete') && fxSel && view === 'video' && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || '')) {
-    vg.fx.layers = vg.fx.layers.filter(x => x.id !== fxSel); fxSel = null; fxSave(); fxAll();
+  if (e.key === 'Delete' && fxSel && view === 'video' && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || '')) {
+    vg.fx.sets[fxIdx()] = fxSet().filter(x => x.id !== fxSel); fxSel = null; fxSave(); fxAll();
   }
 });
 
@@ -1258,16 +1280,13 @@ $('fxLayers').addEventListener('pointerdown', (e) => {
   const st = fxStageEl().getBoundingClientRect(), resize = !!e.target.closest('.fx-h');
   const sx = e.clientX, sy = e.clientY, ox = l.x, oy = l.y;
   if (fxSel !== l.id) { fxSel = l.id; fxRenderLayers(); fxRenderChips(); fxRenderInsp(); }
-  const cur = () => $('fxLayers').querySelector(`[data-id="${l.id}"]`);
   const move = (ev) => {
     if (resize && l.type !== 'text') {
       const cx = l.x * st.width, px = ev.clientX - st.left;
       l.w = Math.min(2, Math.max(l.type === 'particles' ? 0.2 : 0.08, 2 * Math.abs(px - cx) / st.width));
     } else {
       let nx = ox + (ev.clientX - sx) / st.width, ny = oy + (ev.clientY - sy) / st.height;
-      if ($('fxSnap').checked && !ev.altKey) {
-        for (const g of SNAP) { if (Math.abs(nx - g) < 0.022) nx = g; if (Math.abs(ny - g) < 0.022) ny = g; }
-      }
+      if ($('fxSnap').checked && !ev.altKey) for (const g of SNAP) { if (Math.abs(nx - g) < 0.022) nx = g; if (Math.abs(ny - g) < 0.022) ny = g; }
       l.x = Math.min(1.1, Math.max(-0.1, nx)); l.y = Math.min(1.1, Math.max(-0.1, ny));
     }
     fxRenderLayersKeepSel();
@@ -1276,8 +1295,7 @@ $('fxLayers').addEventListener('pointerdown', (e) => {
   window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
 });
 function fxRenderLayersKeepSel() {   // update posisi tanpa membangun ulang (supaya drag mulus)
-  const H = fxStageEl().clientHeight || 300;
-  vg.fx.layers.forEach((l) => {
+  fxSet().forEach((l) => {
     const el = $('fxLayers').querySelector(`[data-id="${l.id}"]`); if (!el) return;
     if (l.type === 'text') { el.style.left = l.x * 100 + '%'; el.style.top = l.y * 100 + '%'; return; }
     const h = FX.layerH(l);
@@ -1296,6 +1314,7 @@ function fxColor(l, t) {
   return fxPal(id).hex;
 }
 const bandH = (i, n, t) => (0.18 + 0.82 * Math.abs(Math.sin(t * 2.1 + i * 0.55) * Math.sin(t * 1.3 + i * 0.23 + 1))) * (1 - 0.45 * i / n);
+const kick = (t) => Math.pow(0.5 + 0.5 * Math.sin(t * 7), 3);
 function fxMockSpectrum(c, w, h, l, t) {
   const id = l.fx, col = fxColor(l, t), n = 36;
   c.shadowBlur = 0; c.lineWidth = Math.max(1.5, w / 160);
@@ -1307,6 +1326,18 @@ function fxMockSpectrum(c, w, h, l, t) {
     return;
   }
   c.fillStyle = c.strokeStyle = col; c.shadowColor = col; c.shadowBlur = l.glow === false ? 0 : 8;
+  const wob = (a, r) => r * (1 + 0.25 * Math.sin(a * 9 + t * 5) * Math.sin(a * 4 - t * 3));
+  if (id === 'bass-ring' || id === 'bass-orb') {
+    const k = kick(t), r = Math.min(w, h) * (id === 'bass-ring' ? 0.2 + 0.25 * k : 0.12 + 0.34 * k);
+    if (id === 'bass-ring') { c.lineWidth = Math.max(2, w / 45); c.beginPath(); c.arc(w / 2, h / 2, r, 0, 7); c.stroke(); }
+    else { const g = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, r); g.addColorStop(0, '#fff'); g.addColorStop(0.5, col); g.addColorStop(1, 'transparent'); c.fillStyle = g; c.beginPath(); c.arc(w / 2, h / 2, r, 0, 7); c.fill(); }
+    return;
+  }
+  if (/^wave-ring|ring-line$/.test(id)) {
+    const r0 = Math.min(w, h) * 0.34; c.beginPath();
+    for (let i = 0; i <= 120; i++) { const a = i / 120 * Math.PI * 2, r = wob(a, r0); i ? c.lineTo(w / 2 + Math.cos(a) * r, h / 2 + Math.sin(a) * r) : c.moveTo(w / 2 + Math.cos(a) * r, h / 2 + Math.sin(a) * r); }
+    c.closePath(); c.stroke(); return;
+  }
   if (/^wave/.test(id)) {
     c.beginPath();
     for (let x = 0; x <= w; x += 2) { const a = Math.sin(x * 0.05 + t * 4) * Math.sin(x * 0.011 + t) * h * 0.4 * (0.5 + 0.5 * Math.sin(t * 2.2)); x ? c.lineTo(x, h / 2 + a) : c.moveTo(x, h / 2 + a); }
@@ -1326,24 +1357,36 @@ function fxMockSpectrum(c, w, h, l, t) {
   if (id === 'neon-line') { c.beginPath(); for (let i = 0; i < n; i++) { const x = i / (n - 1) * w, y = h - bandH(i, n, t) * h; i ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke(); return; }
   if (id === 'dot-matrix') { for (let i = 0; i < n; i++) { const y = h - bandH(i, n, t) * h; c.beginPath(); c.arc(i / n * w + w / n / 2, y, Math.max(1.5, w / n / 4), 0, 7); c.fill(); } return; }
   if (id === 'histogram') { for (let i = 0; i < n; i++) { const bh = bandH(i, n, t) * h; c.globalAlpha = 0.6; c.fillRect(i / n * w, h - bh, w / n - 1, bh); } c.globalAlpha = 1; return; }
-  const mir = id === 'mirror-bars';
+  const mir = id === 'mirror-bars', led = id === 'led-eq';
   for (let i = 0; i < n; i++) {
     const bh = bandH(i, n, t) * (mir ? h / 2 : h), x = i / n * w + 1, bw = w / n - 2;
     if (mir) c.fillRect(x, h / 2 - bh, bw, bh * 2); else c.fillRect(x, h - bh, bw, bh);
   }
+  if (led) { c.globalCompositeOperation = 'destination-out'; c.shadowBlur = 0; for (let y = 0; y < h; y += Math.max(5, h / 14)) c.fillRect(0, y, w, 2); c.globalCompositeOperation = 'source-over'; }
 }
 function fxMockParticles(c, w, h, l, t, dt) {
-  const def = fxDef(l); let st = fxMock.get(l.id);
+  const def = fxDef(l);
+  if (def.kind) {   // aurora / kabut
+    const col = fxColor(l, t) || '#fff'; c.shadowBlur = 0;
+    for (let i = 0; i < 4; i++) {
+      const x = w * (0.2 + 0.2 * i + 0.1 * Math.sin(t * 0.4 + i)), y = h * (def.kind === 'aurora' ? 0.35 + 0.08 * Math.sin(t * 0.6 + i) : 0.3 + 0.4 * ((i * 0.37 + t * 0.03) % 1));
+      const g = c.createRadialGradient(x, y, 0, x, y, w * (def.kind === 'aurora' ? 0.3 : 0.25)); g.addColorStop(0, col); g.addColorStop(1, 'transparent');
+      c.globalAlpha = def.kind === 'aurora' ? 0.55 : 0.28; c.fillStyle = g; c.fillRect(0, 0, w, h);
+    }
+    c.globalAlpha = 1; return;
+  }
+  let st = fxMock.get(l.id);
   const N = Math.round(Math.min(90, Math.max(10, 38 * (l.den || 1) * (def.d / 0.16))));
   if (!st || st.n !== N) st = { n: N, p: Array.from({ length: N }, () => ({ x: Math.random(), y: Math.random(), s: 0.6 + Math.random() * 0.8, ph: Math.random() * 7 })) }, fxMock.set(l.id, st);
   const col = fxColor(l, t) || '#fff', R = Math.max(1.2, def.r * w / 480 * 1.25), spd = (def.v / 480) * (l.spd ?? 1) * dt * (def.dir >= 0 ? 1 : -1) * 0.9;
   c.fillStyle = c.strokeStyle = col; c.shadowColor = col; c.shadowBlur = 5;
   st.p.forEach((p) => {
-    p.y += spd * p.s * (w / h); p.x += Math.sin(t * 1.3 + p.ph) * def.sw / 480 * dt * 0.8;
-    if (p.y > 1.05) p.y = -0.05; if (p.y < -0.05) p.y = 1.05;
-    const x = p.x * w, y = p.y * h, r = R * p.s, a = 1 - def.tw + def.tw * (0.5 + 0.5 * Math.sin(t * 3 + p.ph * 9));
+    p.y += spd * p.s * (w / h); p.x += Math.sin(t * 1.3 + p.ph) * def.sw / 480 * dt * 0.8 + (def.dx || 0) / 480 * (l.spd ?? 1) * dt;
+    if (p.y > 1.05) p.y = -0.05; if (p.y < -0.05) p.y = 1.05; if (p.x > 1.05) p.x = -0.05;
+    const x = p.x * w, y = p.y * h, r = R * p.s, a = 1 - def.tw + def.tw * (0.5 + 0.5 * Math.sin(t * (def.tws || 3) + p.ph * 9));
     c.globalAlpha = Math.max(0.15, a);
-    if (def.shape === 'streak') { c.beginPath(); c.moveTo(x, y); c.lineTo(x, y + r * 4); c.stroke(); }
+    if (def.shape === 'streak') { c.beginPath(); c.moveTo(x, y); c.lineTo(x, y + r * (def.ext || 3.4) * 1.2); c.stroke(); }
+    else if (def.shape === 'meteor') { c.beginPath(); c.moveTo(x, y); c.lineTo(x - r * 4, y - r * 6); c.stroke(); }
     else if (def.shape === 'ring') { c.beginPath(); c.arc(x, y, r * 1.6, 0, 7); c.stroke(); }
     else if (def.shape === 'spark') { c.fillRect(x - r, y - 0.5, r * 2, 1.2); c.fillRect(x - 0.5, y - r, 1.2, r * 2); }
     else if (def.shape === 'heart') { c.font = `${r * 3}px sans-serif`; c.fillText('♥', x, y); }
@@ -1369,12 +1412,30 @@ requestAnimationFrame(fxTick);
 // segarkan stage saat mode / video / sel berubah
 const _rvv = renderVideoView;
 renderVideoView = function () { _rvv(); fxAll(); };
-
-// preview efek ikut berubah saat sumber / mode / video / layout berganti
-const fxRefresh = () => { if (view === 'video') { fxRenderBg(); fxRenderGrid(); fxRenderInsp(); } };
+const fxRefresh = () => { if (view === 'video') { fxRenderTabs(); fxRenderBg(); fxRenderGrid(); fxRenderLayers(); fxRenderChips(); fxRenderInsp(); } };
 { const o = renderVSplit; renderVSplit = function () { o(); fxRefresh(); }; }
 { const o = renderVPreview; renderVPreview = function () { o(); fxRefresh(); }; }
 { const o = renderVMode; renderVMode = function () { o(); fxRefresh(); }; }
+
+/* ====================================================
+   POPUP PROMO (muncul sebelum aplikasi dipakai) + link Shopee
+   ==================================================== */
+(() => {
+  const KEY = 'ponco-promo-hide-until', box = $('promo');
+  const open = () => { box.hidden = false; };
+  const close = () => {
+    if ($('promoHide').checked) { try { localStorage.setItem(KEY, String(Date.now() + 24 * 3600 * 1000)); } catch { } }
+    box.hidden = true;
+  };
+  $('promoX').onclick = close; $('promoGo').onclick = close;
+  $('promoShopee').onclick = () => window.composer.openPopup('shopee');
+  $('promoDemo').onclick = (e) => { e.preventDefault(); window.composer.openExternal('https://drive.google.com/file/d/1NSRZxJSZieBHgCWI--T_EsExJngRDxti/view?usp=drive_link'); };
+  box.addEventListener('pointerdown', (e) => { if (e.target === box) close(); });
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !box.hidden) close(); });
+  $('navPromo').onclick = () => { $('promoHide').checked = false; open(); };
+  let until = 0; try { until = Number(localStorage.getItem(KEY)) || 0; } catch { }
+  if (Date.now() > until) open();
+})();
 
 (async () => {
   await refreshKeys(true);            // sinkron saldo online saat aplikasi dibuka

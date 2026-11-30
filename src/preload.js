@@ -16,5 +16,6 @@ contextBridge.exposeInMainWorld('composer', {
   revealFile: (file) => ipcRenderer.invoke('video:reveal', file),
   onRenderProgress: (cb) => ipcRenderer.on('video:progress', (_e, d) => cb(d)),
   download: (url, name) => ipcRenderer.invoke('file:download', url, name),
-  openExternal: (url) => ipcRenderer.invoke('open:external', url)
+  openExternal: (url) => ipcRenderer.invoke('open:external', url),
+  openPopup: (key) => ipcRenderer.invoke('popup:open', key)
 });

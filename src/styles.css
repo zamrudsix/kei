@@ -599,3 +599,28 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .fx-pos{display:flex;gap:5px;flex-wrap:wrap}
 .fx-pos button{border:1px solid var(--line-2);background:#111114;color:var(--text-2);padding:5px 9px;border-radius:7px;font-size:11px;font-weight:650}
 .fx-pos button:hover{border-color:var(--gold-line);color:#fff;background:var(--gold-soft)}
+
+/* ===== v1.11: tab cell, kategori preset, ikut-lagu, popup promo ===== */
+.fx-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 8px}
+.fx-tabnote{font-size:11px;color:var(--muted)}
+.fx-tab{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line-2);background:#111114;color:var(--text-2);padding:6px 11px;border-radius:8px;font-size:11px;font-weight:700}
+.fx-tab:hover{border-color:var(--gold-line);color:#fff}
+.fx-tab.sel{background:var(--gold-grad);color:#181105;border-color:transparent}
+.fx-tab.off{opacity:.5}
+.fx-tab i{font-style:normal;font-size:10px;background:rgba(0,0,0,.35);color:#fff;border-radius:999px;padding:0 6px}
+.fx-tab.sel i{background:rgba(24,17,5,.3);color:#181105}
+.fx-bg video.q{inset:auto;object-fit:cover}
+.fx-grid i span{display:none}
+.fx-cat{flex-basis:100%;font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--gold-2);margin:4px 0 0}
+.fx-l.react{animation:fxbeat .55s ease-in-out infinite alternate}
+@keyframes fxbeat{from{filter:brightness(.55)}to{filter:brightness(1.35)}}
+.promo{position:fixed;inset:0;z-index:9999;background:rgba(4,4,6,.82);backdrop-filter:blur(6px);display:grid;place-items:center;padding:20px}
+.promo[hidden]{display:none}
+.promo-card{position:relative;width:min(960px,96vw);max-height:96vh;display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid var(--gold-line);border-radius:16px;background:#0b0b0e;box-shadow:0 20px 80px rgba(0,0,0,.7),0 0 40px rgba(246,196,69,.12)}
+.promo-card img{width:100%;min-height:0;max-height:70vh;object-fit:contain;border-radius:10px;display:block}
+.promo-x{position:absolute;right:10px;top:10px;width:30px;height:30px;border-radius:50%;border:1px solid var(--line-2);background:rgba(0,0,0,.6);color:#fff;font-size:13px;z-index:2}
+.promo-x:hover{border-color:var(--gold-line);background:var(--gold-soft)}
+.promo-demo{font-size:13px;color:var(--text-2);padding:0 4px;word-break:break-all}
+.promo-demo a{color:var(--gold-2);text-decoration:underline;cursor:pointer}
+.promo-act{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:0 4px 2px}
+.promo-act .fx-snap{margin-left:auto}
