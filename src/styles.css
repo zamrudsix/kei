@@ -634,6 +634,13 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .fx-keys u{text-decoration:none;color:var(--gold-2);font-weight:700}
 .fx-keys kbd{display:inline-block;min-width:20px;padding:0 6px;border:1px solid var(--line-2);border-bottom-width:2px;border-radius:5px;background:#15151a;color:var(--text);font:600 11px/18px ui-monospace,Consolas,monospace;text-align:center}
 .fx-stage.ctrl .fx-l{cursor:copy}
+.promo-wa{margin-top:-4px}.promo-wa b{color:var(--text)}
+.fx-prev{position:fixed;inset:0;z-index:9000;background:rgba(4,4,6,.88);display:flex;align-items:center;justify-content:center;padding:20px}
+.fx-prev[hidden]{display:none}
+.fx-prev-card{width:min(1100px,96vw);display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid var(--gold-line);border-radius:14px;background:#0b0b0e}
+.fx-prev-card video{width:100%;max-height:76vh;background:#000;border-radius:8px}
+.fx-prev-bar{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--text-2)}
+.fx-prev-bar span{flex:1}
 .vlocal{display:flex;align-items:center;justify-content:center;gap:8px;margin:0 14px 10px;padding:10px 12px;border:1px dashed var(--gold-line);border-radius:10px;background:var(--gold-soft);color:var(--gold-2);font-size:12px;font-weight:700;cursor:pointer}
 .vlocal:hover{background:rgba(246,196,69,.2)}
 .vrow .tag-local{display:inline-block;margin-left:6px;padding:0 6px;border-radius:5px;background:var(--gold-soft);color:var(--gold-2);font-size:9.5px;font-weight:700}

@@ -306,28 +306,6 @@ function makeFx(layers, tmp, segs) {
 }
 const makeSegs = (picked, songs, order) => { let t = 0; return picked.map((x, i) => { const seg = { start: t, end: t + x.dur, title: songs[order ? order[i] : i]?.title || '' }; t += x.dur; return seg; }); };
 
-// ---- Popup link (iklan Shopee / demo) ----
-const PROMO_LINKS = {
-  shopee: { url: 'https://s.shopee.co.id/5fqiUBkwEv?share_channel_code=1', title: 'Shopee' },
-  demo: { url: 'https://drive.google.com/file/d/1NSRZxJSZieBHgCWI--T_EsExJngRDxti/view?usp=drive_link', title: 'Demo' }
-};
-let promoWin = null;
-ipcMain.handle('popup:open', (e, key) => {
-  const item = PROMO_LINKS[key]; if (!item) return false;   // hanya link tetap, bukan URL dari renderer
-  if (promoWin && !promoWin.isDestroyed()) { promoWin.setTitle(item.title); promoWin.loadURL(item.url); promoWin.focus(); return true; }
-  promoWin = new BrowserWindow({
-    width: 1080, height: 780, parent: mainWindow, autoHideMenuBar: true, backgroundColor: '#0a0a0b', title: item.title,
-    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, partition: 'persist:promo' }
-  });
-  const wc = promoWin.webContents;
-  const httpOnly = (ev, u) => { if (!/^https?:\/\//i.test(u)) ev.preventDefault(); };   // blok deep-link app lain (shopee://, dll)
-  wc.on('will-navigate', httpOnly); wc.on('will-redirect', httpOnly);
-  wc.setWindowOpenHandler(({ url }) => { if (/^https?:\/\//i.test(url)) promoWin?.loadURL(url); return { action: 'deny' }; });
-  promoWin.on('closed', () => { promoWin = null; });
-  promoWin.loadURL(item.url);
-  return true;
-});
-
 const uniquePath = (dir, name) => {
   let p = path.join(dir, name), n = 2; const ext = path.extname(name), base = path.basename(name, ext);
   while (fs.existsSync(p)) p = path.join(dir, `${base}-${n++}${ext}`);
@@ -358,6 +336,47 @@ function checkOpts(o) {
   o.engine = ['nvenc', 'amf', 'qsv'].includes(o.engine) ? o.engine : 'cpu';
   return o;
 }
+
+// Preview ASLI: render beberapa detik dengan filtergraph yang SAMA persis dengan render akhir (efek, posisi, ukuran, warna, audio)
+let previewFile = null;
+ipcMain.handle('fx:preview', async (e, { mode, source, videos, layout, cell, song, profile, fx: fxLayers }) => {
+  if (renderProc) throw new Error('Render lain masih berjalan.');
+  if (!PROFILES[profile]) profile = '720';
+  if (!song) throw new Error('Tambahkan minimal 1 lagu ke playlist (dipakai untuk audio preview).');
+  const send = (d) => { try { e.sender.send('video:progress', d); } catch { /* jendela ditutup */ } };
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ponco-prev-'));
+  renderCanceled = false;
+  try {
+    const prepared = await prepareSongs([song], tmp, send);
+    const total = Math.min(6, prepared[0].dur);
+    const cores = os.cpus().length;
+    const enc = encodeArgs({ engine: 'cpu', profile, kf: 2, audio: true, load: 'cepat', cores });
+    if (previewFile) { try { fs.unlinkSync(previewFile); } catch { /* sudah hilang */ } }
+    const out = path.join(os.tmpdir(), `ponco-fxpreview-${Date.now()}.mp4`);
+    let args;
+    if (mode === 'split') {
+      if (!source || !fs.existsSync(source)) throw new Error('Pilih video sumber dulu.');
+      const c = [0, 1, 2, 3].includes(cell) ? cell : 0;
+      args = buildSplitArgs({ source, cell: c, audios: [prepared[0].file], total, profile, enc, audio: true, out, fx: makeFx(fxLayers?.sets?.[c], tmp, makeSegs(prepared, [song], null)) }).args;
+    } else {
+      if (!Array.isArray(videos) || videos.length !== 4 || !videos.some(Boolean)) throw new Error('Pilih minimal 1 video.');
+      for (const v of videos) if (v && !fs.existsSync(v)) throw new Error(`Video tidak ditemukan: ${path.basename(v)}`);
+      args = buildArgs({ videos, audios: [prepared[0].file], total, layout, profile, enc, audio: true, out, fx: makeFx(fxLayers?.sets?.[4], tmp, makeSegs(prepared, [song], null)) }).args;
+    }
+    send({ phase: 'Membuat preview asli…', pct: 0 });
+    await runFfmpeg(args, total, (f) => send({ phase: 'Membuat preview asli…', pct: Math.round(f * 100) }), false);
+    previewFile = out;
+    send({ phase: 'Selesai', pct: 100 });
+    return { canceled: false, url: pathToFileURL(out).href, seconds: total };
+  } catch (err) {
+    if (renderCanceled) return { canceled: true };
+    throw err;
+  } finally {
+    renderProc = null;
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+app.on('quit', () => { if (previewFile) { try { fs.unlinkSync(previewFile); } catch { /* sudah hilang */ } } });
 
 ipcMain.handle('video:cancel', async () => { renderCanceled = true; if (renderProc) renderProc.kill('SIGKILL'); return true; });
 ipcMain.handle('video:reveal', async (_e, file) => { if (typeof file === 'string' && fs.existsSync(file)) shell.showItemInFolder(file); });

@@ -75,13 +75,11 @@
       <button class="nav active" id="navCompose"><svg class="ic"><use href="#i-note"/></svg><span>Buat Lagu</span></button>
       <button class="nav" id="navCover"><svg class="ic"><use href="#i-disc"/></svg><span>Cover Lagu</span></button>
       <button class="nav" id="navVideo"><svg class="ic"><use href="#i-layers"/></svg><span>Video Grid</span><em class="nav-new">BARU</em></button>
-      <div class="nav-label">Promo</div>
-      <button class="nav" id="navPromo"><svg class="ic"><use href="#i-coin"/></svg><span>Promo &amp; Shopee</span></button>
       <div class="nav-label">Akun</div>
       <button class="nav" id="navSettings"><svg class="ic"><use href="#i-sliders"/></svg><span>Pengaturan</span></button>
     </nav>
 
-    <div class="side-foot">poncomodslagu · v1.12.0</div>
+    <div class="side-foot">poncomodslagu · v1.13.0</div>
   </aside>
 
   <!-- ============ STAGE ============ -->
@@ -401,6 +399,7 @@
               <button class="small-btn gold" data-add="spectrum">+ Spectrum</button>
               <button class="small-btn gold" data-add="particles">+ Particles</button>
               <button class="small-btn gold" data-add="text">+ Teks</button>
+              <button class="small-btn gold" id="fxPreview" title="Render 6 detik dengan mesin yang sama seperti render akhir, supaya terlihat 100% sama">▶ Preview hasil asli</button>
               <button class="small-btn" id="fxCopy" title="Salin semua efek cell ini ke 3 cell lainnya">Salin ke semua cell</button>
               <label class="fx-snap"><input type="checkbox" id="fxSnap" checked> Tempel ke grid</label>
             </div>
@@ -498,6 +497,12 @@
   </div>
 </div>
 
+<div class="fx-prev" id="fxPrev" hidden>
+  <div class="fx-prev-card" role="dialog" aria-modal="true" aria-label="Preview hasil asli">
+    <video id="fxPrevVideo" controls loop playsinline></video>
+    <div class="fx-prev-bar"><span id="fxPrevInfo"></span><button class="small-btn" id="fxPrevClose">Tutup</button></div>
+  </div>
+</div>
 <div id="toast" class="toast hidden" role="status"></div>
 
 <div class="promo" id="promo">
@@ -505,6 +510,7 @@
     <button class="promo-x" id="promoX" aria-label="Tutup">✕</button>
     <img src="assets/promo.jpg" alt="Ponco Server — Server Linux YouTube Live">
     <div class="promo-demo">Demo : <a href="#" id="promoDemo">https://drive.google.com/file/d/1NSRZxJSZieBHgCWI--T_EsExJngRDxti/view?usp=drive_link</a></div>
+    <div class="promo-demo promo-wa">WhatsApp : <a href="#" id="promoWa">wa.me/6282244669955</a> <b>(+62 822-4466-9955)</b></div>
     <div class="promo-act">
       <button class="small-btn" id="promoGo">Tutup</button>
     </div>

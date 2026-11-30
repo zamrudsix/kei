@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('composer', {
   uploadAudio: (payload) => ipcRenderer.invoke('audio:upload', payload),
   pickVideos: (multi = true) => ipcRenderer.invoke('video:pick', multi),
   pickAudio: () => ipcRenderer.invoke('audio:pick'),
+  previewFx: (payload) => ipcRenderer.invoke('fx:preview', payload),
   pickDir: () => ipcRenderer.invoke('video:pickDir'),
   detectGpu: () => ipcRenderer.invoke('video:detect'),
   renderSplit: (payload) => ipcRenderer.invoke('video:renderSplit', payload),
@@ -17,6 +18,5 @@ contextBridge.exposeInMainWorld('composer', {
   revealFile: (file) => ipcRenderer.invoke('video:reveal', file),
   onRenderProgress: (cb) => ipcRenderer.on('video:progress', (_e, d) => cb(d)),
   download: (url, name) => ipcRenderer.invoke('file:download', url, name),
-  openExternal: (url) => ipcRenderer.invoke('open:external', url),
-  openPopup: (key) => ipcRenderer.invoke('popup:open', key)
+  openExternal: (url) => ipcRenderer.invoke('open:external', url)
 });

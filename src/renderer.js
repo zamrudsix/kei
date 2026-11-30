@@ -1203,7 +1203,7 @@ function fxRenderInsp() {
     <div class="fx-r"><label class="fx-snap"><input type="checkbox" data-k="useTitle" ${l.useTitle ? 'checked' : ''}> Pakai judul lagu (ganti otomatis tiap lagu)</label></div>`;
   }
   h += `<div class="fx-r"><b>Warna</b><div class="fx-sws">${sw}</div></div>`;
-  h += l.type === 'text' ? rng('size', 'Ukuran', 2, 40, l.size * 100, '%') : rng('w', l.type === 'particles' ? 'Area' : 'Ukuran', 8, 200, l.w * 100, '%');
+  h += l.type === 'text' ? rng('size', 'Ukuran', 2, 40, l.size * 100, '%') : rng('w', l.type === 'particles' ? 'Area' : 'Ukuran', l.type === 'particles' ? 20 : 8, 200, l.w * 100, '%');
   h += rng('op', 'Opasitas', 10, 100, (l.op ?? 1) * 100, '%');
   if (l.type === 'particles') {
     h += rng('den', 'Kepadatan', 30, 300, (l.den || 1) * 100, '%') + rng('spd', 'Kecepatan', 0, 300, (l.spd ?? 1) * 100, '%');
@@ -1264,6 +1264,28 @@ $('fxChips').addEventListener('click', (e) => {
   if (a === 'eye') { l.on = l.on === false; fxSave(); fxRenderLayers(); return fxRenderChips(); }
   fxSel = id; fxRenderLayers(); fxRenderChips(); fxRenderInsp();
 });
+$('fxPreview').onclick = async () => {
+  if (vRendering) return;
+  const split = vg.mode === 'split', e0 = vg.songs.map(vRes).filter(Boolean)[0];
+  if (!e0) return vErr('Tambahkan minimal 1 lagu ke playlist dulu (dipakai untuk audio preview).');
+  if (split && !vg.source) return vErr('Pilih video sumber dulu.');
+  if (!split && !vg.videos.some(Boolean)) return vErr('Pilih minimal 1 video.');
+  vRendering = true; $('vCancel').classList.remove('hidden'); $('fxPreview').disabled = true; renderVPlaylist();
+  try {
+    const r = await window.composer.previewFx({
+      mode: vg.mode, source: vg.source?.path, videos: vg.videos.map(v => v?.path || null), layout: vg.layout, cell: vg.fx.tab, profile: vg.profile,
+      song: e0.path ? { path: e0.path, title: e0.title } : { url: e0.url, title: e0.title }, fx: { sets: vg.fx.sets }
+    });
+    if (r?.canceled) return toast('Preview dibatalkan');
+    const v = $('fxPrevVideo'); v.src = r.url; $('fxPrevInfo').textContent = `Hasil asli ${Math.round(r.seconds)} detik pertama · resolusi ${CBR[vg.profile]} · ${split ? 'Cell ' + (vg.fx.tab + 1) : 'video gabungan'}`;
+    $('fxPrev').hidden = false; v.play().catch(() => { });
+  } catch (e) { vErr(e.message || 'Preview gagal'); }
+  finally { vRendering = false; $('vCancel').classList.add('hidden'); $('vProg').classList.add('hidden'); $('vProgBar').style.width = '0'; $('fxPreview').disabled = false; renderVPlaylist(); }
+};
+const fxPrevClose = () => { $('fxPrev').hidden = true; const v = $('fxPrevVideo'); v.pause(); v.removeAttribute('src'); v.load(); };
+$('fxPrevClose').onclick = fxPrevClose;
+$('fxPrev').addEventListener('pointerdown', (e) => { if (e.target === $('fxPrev')) fxPrevClose(); });
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('fxPrev').hidden) fxPrevClose(); });
 $('fxSnap').checked = vg.fxSnap !== false;
 $('fxSnap').onchange = (e) => { vg.fxSnap = e.target.checked; fxSave(); };
 $('fxInsp').addEventListener('click', (e) => {
