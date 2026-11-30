@@ -55,7 +55,7 @@ jobs:
       - name: Upload MSI artifact
         uses: actions/upload-artifact@v4
         with:
-          name: poncomodslagu-Windows-MSI
+          name: poncomodslagu-${{ github.ref_name }}-Windows-MSI
           path: release/msi/*.msi
           if-no-files-found: error
           retention-days: 30
@@ -66,6 +66,6 @@ jobs:
         with:
           files: release/msi/*.msi
           generate_release_notes: true
-          name: ${{ github.ref_name }}
+          name: poncomodslagu ${{ github.ref_name }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1209,7 +1209,26 @@ function fxRenderInsp() {
   el.innerHTML = h;
 }
 const fxAll = () => { fxRenderTabs(); fxRenderBg(); fxRenderGrid(); fxRenderLayers(); fxRenderChips(); fxRenderInsp(); };
-const fxSave = () => saveVG();
+/* undo / redo (snapshot seluruh set efek) */
+const fxHist = { stack: [JSON.stringify(vg.fx.sets)], i: 0, t: 0 };
+const fxClip = { items: [], n: 0 };
+function fxSave() {
+  saveVG();
+  const snap = JSON.stringify(vg.fx.sets);
+  if (snap === fxHist.stack[fxHist.i]) return;
+  const now = Date.now();
+  fxHist.stack.length = fxHist.i + 1;
+  if (now - fxHist.t < 450 && fxHist.i > 0) fxHist.stack[fxHist.i] = snap;   // geseran slider / drag digabung jadi 1 langkah
+  else { fxHist.stack.push(snap); fxHist.i++; if (fxHist.stack.length > 60) { fxHist.stack.shift(); fxHist.i--; } }
+  fxHist.t = now;
+}
+function fxHistGo(d) {
+  const i = fxHist.i + d; if (i < 0 || i >= fxHist.stack.length) return;
+  fxHist.i = i; fxHist.t = 0;
+  vg.fx.sets = JSON.parse(fxHist.stack[i]);
+  if (!fxLayer(fxSel)) fxSel = null;
+  saveVG(); fxAll();
+}
 
 /* ---------- aksi ---------- */
 document.querySelectorAll('[data-add]').forEach(b => b.onclick = () => {
@@ -1265,21 +1284,74 @@ $('fxInsp').addEventListener('change', (e) => {
   if (t.type === 'checkbox') l[k] = t.checked; else if (t.tagName === 'SELECT') l[k] = t.value; else return;
   fxSave(); fxRenderLayers(); fxRenderChips(); if (k === 'react') fxRenderInsp();
 });
+const fxEditing = () => {   // sedang mengetik di kolom teks? biarkan Ctrl+C/V/Z dll bekerja normal
+  const a = document.activeElement; if (!a) return false;
+  if (a.isContentEditable || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT') return true;
+  return a.tagName === 'INPUT' && !/^(range|checkbox|radio|button)$/.test(a.type);
+};
+const fxClone = (l, dx = 0, dy = 0) => ({ ...JSON.parse(JSON.stringify(l)), id: uid(), x: l.x + dx, y: l.y + dy });
+function fxDelete() { if (!fxSel) return; vg.fx.sets[fxIdx()] = fxSet().filter(x => x.id !== fxSel); fxMock.delete(fxSel); fxSel = null; fxSave(); fxAll(); }
+function fxClipCopy(cut) {
+  const l = fxLayer(fxSel); if (!l) return;
+  fxClip.items = [JSON.parse(JSON.stringify(l))]; fxClip.n = 0;
+  if (cut) fxDelete();
+}
+function fxPaste() {
+  if (!fxClip.items.length) return;
+  if (fxSet().length >= 10) return vErr('Maksimal 10 efek per cell.');
+  fxClip.n++; const o = 0.03 * fxClip.n;
+  const l = fxClone(fxClip.items[0], o, o); l.x = Math.min(1.1, l.x); l.y = Math.min(1.1, l.y);
+  fxSet().push(l); fxSel = l.id; fxSave(); fxAll();
+}
+function fxDuplicate() {
+  const l = fxLayer(fxSel); if (!l) return;
+  if (fxSet().length >= 10) return vErr('Maksimal 10 efek per cell.');
+  const c = fxClone(l, 0.04, 0.04), L = fxSet(); L.splice(L.indexOf(l) + 1, 0, c); fxSel = c.id; fxSave(); fxAll();
+}
+function fxMoveLayer(d) {   // [ turun · ] naik (urutan tumpukan)
+  const L = fxSet(), i = L.findIndex(x => x.id === fxSel), j = i + d; if (i < 0 || j < 0 || j >= L.length) return;
+  [L[i], L[j]] = [L[j], L[i]]; fxSave(); fxAll();
+}
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Delete' && fxSel && view === 'video' && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || '')) {
-    vg.fx.sets[fxIdx()] = fxSet().filter(x => x.id !== fxSel); fxSel = null; fxSave(); fxAll();
+  if (view !== 'video' || vRendering || e.defaultPrevented) return;
+  const stageStyle = $('fxStage').classList; if (e.key === 'Control') stageStyle.add('ctrl');
+  if (fxEditing()) return;
+  const ctrl = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+  if (ctrl && k === 'z' && !e.shiftKey) { e.preventDefault(); return fxHistGo(-1); }
+  if (ctrl && (k === 'y' || (k === 'z' && e.shiftKey))) { e.preventDefault(); return fxHistGo(1); }
+  if (ctrl && k === 'c') { if (!fxSel) return; e.preventDefault(); return fxClipCopy(false); }
+  if (ctrl && k === 'x') { if (!fxSel) return; e.preventDefault(); return fxClipCopy(true); }
+  if (ctrl && k === 'v') { if (!fxClip.items.length) return; e.preventDefault(); return fxPaste(); }
+  if (ctrl && k === 'd') { e.preventDefault(); return fxDuplicate(); }
+  if (!fxSel) return;
+  if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); return fxDelete(); }
+  if (e.key === 'Escape') { fxSel = null; return fxAll(); }
+  if (e.key === '[') { e.preventDefault(); return fxMoveLayer(-1); }
+  if (e.key === ']') { e.preventDefault(); return fxMoveLayer(1); }
+  const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (dir) {
+    e.preventDefault(); const l = fxLayer(fxSel), st = e.shiftKey ? 0.05 : 0.005;
+    l.x = Math.min(1.1, Math.max(-0.1, l.x + dir[0] * st)); l.y = Math.min(1.1, Math.max(-0.1, l.y + dir[1] * st));
+    fxSave(); fxRenderLayersKeepSel(); fxRenderInsp();
   }
 });
+window.addEventListener('keyup', (e) => { if (e.key === 'Control') $('fxStage').classList.remove('ctrl'); });
+window.addEventListener('blur', () => $('fxStage').classList.remove('ctrl'));
 
 /* ---------- drag & resize ---------- */
 const SNAP = [0.25, 0.5, 0.75];
 $('fxLayers').addEventListener('pointerdown', (e) => {
   const el = e.target.closest('.fx-l'); if (!el || vRendering) return;
-  const l = fxLayer(el.dataset.id); if (!l) return;
+  let l = fxLayer(el.dataset.id); if (!l) return;
   e.preventDefault();
-  const st = fxStageEl().getBoundingClientRect(), resize = !!e.target.closest('.fx-h');
+  if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur?.();   // supaya Delete / Ctrl+C langsung berfungsi
+  const resize = !!e.target.closest('.fx-h');
+  if ((e.ctrlKey || e.metaKey) && !resize) {          // Ctrl + seret = duplikat, lalu salinannya yang digeser
+    if (fxSet().length >= 10) return vErr('Maksimal 10 efek per cell.');
+    const c = fxClone(l), L = fxSet(); L.splice(L.indexOf(l) + 1, 0, c); l = c; fxSel = c.id; fxAll();
+  } else if (fxSel !== l.id) { fxSel = l.id; fxRenderLayers(); fxRenderChips(); fxRenderInsp(); }
+  const st = fxStageEl().getBoundingClientRect();
   const sx = e.clientX, sy = e.clientY, ox = l.x, oy = l.y;
-  if (fxSel !== l.id) { fxSel = l.id; fxRenderLayers(); fxRenderChips(); fxRenderInsp(); }
   const move = (ev) => {
     if (resize && l.type !== 'text') {
       const cx = l.x * st.width, px = ev.clientX - st.left;
@@ -1416,26 +1488,6 @@ const fxRefresh = () => { if (view === 'video') { fxRenderTabs(); fxRenderBg(); 
 { const o = renderVSplit; renderVSplit = function () { o(); fxRefresh(); }; }
 { const o = renderVPreview; renderVPreview = function () { o(); fxRefresh(); }; }
 { const o = renderVMode; renderVMode = function () { o(); fxRefresh(); }; }
-
-/* ====================================================
-   POPUP PROMO (muncul sebelum aplikasi dipakai) + link Shopee
-   ==================================================== */
-(() => {
-  const KEY = 'ponco-promo-hide-until', box = $('promo');
-  const open = () => { box.hidden = false; };
-  const close = () => {
-    if ($('promoHide').checked) { try { localStorage.setItem(KEY, String(Date.now() + 24 * 3600 * 1000)); } catch { } }
-    box.hidden = true;
-  };
-  $('promoX').onclick = close; $('promoGo').onclick = close;
-  $('promoShopee').onclick = () => window.composer.openPopup('shopee');
-  $('promoDemo').onclick = (e) => { e.preventDefault(); window.composer.openExternal('https://drive.google.com/file/d/1NSRZxJSZieBHgCWI--T_EsExJngRDxti/view?usp=drive_link'); };
-  box.addEventListener('pointerdown', (e) => { if (e.target === box) close(); });
-  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !box.hidden) close(); });
-  $('navPromo').onclick = () => { $('promoHide').checked = false; open(); };
-  let until = 0; try { until = Number(localStorage.getItem(KEY)) || 0; } catch { }
-  if (Date.now() > until) open();
-})();
 
 (async () => {
   await refreshKeys(true);            // sinkron saldo online saat aplikasi dibuka

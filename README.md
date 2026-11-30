@@ -1,4 +1,4 @@
-# poncomodslagu v1.11.0
+# poncomodslagu v1.11.1
 
 Aplikasi desktop (Electron) untuk membuat lagu dengan Kie.ai Music API. Tema hitam-emas, layout 3 panel
 (Komposer · Library · Detail) dengan pemutar di bawah.
@@ -33,7 +33,7 @@ npm start
 
 ## Build MSI via GitHub Actions
 1. Upload seluruh isi folder ke repository GitHub (termasuk `.github`).
-2. `git tag v1.11.0 && git push origin v1.11.0` — atau jalankan manual dari tab **Actions** → **Build Windows MSI**.
+2. `git tag v1.11.1 && git push origin v1.11.1` — atau jalankan manual dari tab **Actions** → **Build Windows MSI**.
 3. Download artifact `.msi` setelah selesai.
 
 ## Catatan

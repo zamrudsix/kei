@@ -1,6 +1,7 @@
 const path = require('path');
 const fs = require('fs');
 const { MSICreator } = require('electron-wix-msi');
+const VERSION = require('../package.json').version;   // satu sumber versi: package.json
 
 async function main() {
   const root = path.resolve(__dirname, '..');
@@ -18,7 +19,7 @@ async function main() {
     exe: 'poncomodslagu.exe',
     name: 'poncomodslagu',
     manufacturer: 'poncomodslagu',
-    version: '1.9.0',
+    version: VERSION,
     arch: 'x64',
     language: 1033,
     icon: path.join(root, 'icon.ico'),
@@ -34,6 +35,10 @@ async function main() {
 
   await msiCreator.create();
   await msiCreator.compile();
+  // nama file ikut versi: poncomodslagu-v1.11.1.msi
+  for (const f of fs.readdirSync(outputDirectory)) {
+    if (f.toLowerCase().endsWith('.msi')) fs.renameSync(path.join(outputDirectory, f), path.join(outputDirectory, `poncomodslagu-v${VERSION}.msi`));
+  }
   console.log(`MSI created in: ${outputDirectory}`);
 }
 main().catch(err => { console.error(err); process.exit(1); });

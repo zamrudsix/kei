@@ -624,3 +624,13 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .promo-demo a{color:var(--gold-2);text-decoration:underline;cursor:pointer}
 .promo-act{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:0 4px 2px}
 .promo-act .fx-snap{margin-left:auto}
+
+/* v1.11.1: popup di tengah, petunjuk tombol cepat */
+.promo{display:flex;align-items:center;justify-content:center}
+.promo[hidden]{display:none}
+.promo-card{margin:auto}
+.fx-keys{font-size:11.5px;line-height:1.9;color:var(--text-2);margin-top:10px;padding:9px 12px;border:1px dashed var(--gold-line);border-radius:10px;background:var(--gold-soft)}
+.fx-keys b{color:var(--gold-2)}
+.fx-keys u{text-decoration:none;color:var(--gold-2);font-weight:700}
+.fx-keys kbd{display:inline-block;min-width:20px;padding:0 6px;border:1px solid var(--line-2);border-bottom-width:2px;border-radius:5px;background:#15151a;color:var(--text);font:600 11px/18px ui-monospace,Consolas,monospace;text-align:center}
+.fx-stage.ctrl .fx-l{cursor:copy}

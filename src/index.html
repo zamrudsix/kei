@@ -81,7 +81,7 @@
       <button class="nav" id="navSettings"><svg class="ic"><use href="#i-sliders"/></svg><span>Pengaturan</span></button>
     </nav>
 
-    <div class="side-foot">poncomodslagu · v1.11.0</div>
+    <div class="side-foot">poncomodslagu · v1.11.1</div>
   </aside>
 
   <!-- ============ STAGE ============ -->
@@ -393,7 +393,7 @@
           </div>
 
           <div class="fxbox" id="fxBox">
-            <div class="vcbr-head"><b>Efek Visual</b><span>seret di preview · klik untuk mengatur</span></div>
+            <div class="vcbr-head"><b>Efek Visual</b><span>seret di preview · klik untuk mengatur · Ctrl + seret = duplikat</span></div>
             <div class="fx-tabs" id="fxTabs"></div>
             <div class="fx-stage" id="fxStage"><div class="fx-bg" id="fxBg"></div><div class="fx-grid" id="fxGrid"></div><div class="fx-layers" id="fxLayers"></div></div>
             <div class="fx-add">
@@ -405,6 +405,7 @@
             </div>
             <div class="fx-chips" id="fxChips"></div>
             <div class="fx-insp" id="fxInsp"></div>
+            <div class="fx-keys"><b>Tombol cepat:</b> <kbd>Ctrl</kbd> + seret efek = <u>duplikat</u> lalu geser ke posisi/layer baru · <kbd>Ctrl</kbd>+<kbd>C</kbd> salin · <kbd>Ctrl</kbd>+<kbd>X</kbd> potong · <kbd>Ctrl</kbd>+<kbd>V</kbd> tempel · <kbd>Ctrl</kbd>+<kbd>D</kbd> duplikat · <kbd>Delete</kbd> hapus · <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo / redo · <kbd>←↑→↓</kbd> geser (<kbd>Shift</kbd> = lompat jauh) · <kbd>[</kbd> <kbd>]</kbd> turun / naik layer · <kbd>Esc</kbd> batal pilih</div>
             <div class="hint">Di mode "Bagi 2×2", tiap cell punya efek sendiri-sendiri: pilih tab Cell 1–4, lalu atur efeknya. Spectrum selalu mengikuti audio; particles & teks bisa diset "Ikut lagu" (berdenyut mengikuti musik) atau jalan sendiri. Efek menambah waktu render (particles paling berat).</div>
           </div>
 
@@ -498,18 +499,18 @@
 
 <div id="toast" class="toast hidden" role="status"></div>
 
-<div class="promo" id="promo" hidden>
+<div class="promo" id="promo">
   <div class="promo-card" role="dialog" aria-modal="true" aria-label="Promo Ponco Server">
     <button class="promo-x" id="promoX" aria-label="Tutup">✕</button>
     <img src="assets/promo.jpg" alt="Ponco Server — Server Linux YouTube Live">
     <div class="promo-demo">Demo : <a href="#" id="promoDemo">https://drive.google.com/file/d/1NSRZxJSZieBHgCWI--T_EsExJngRDxti/view?usp=drive_link</a></div>
     <div class="promo-act">
       <button class="small-btn gold" id="promoShopee">🛒 Buka Shopee</button>
-      <label class="fx-snap"><input type="checkbox" id="promoHide"> Jangan tampilkan lagi hari ini</label>
       <button class="small-btn" id="promoGo">Masuk ke aplikasi</button>
     </div>
   </div>
 </div>
+<script src="promo.js"></script>
 <script src="fx.js"></script>
 <script src="renderer.js"></script>
 </body>
