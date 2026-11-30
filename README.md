@@ -1,4 +1,4 @@
-# poncomodslagu v1.8.1
+# poncomodslagu v1.10.0
 
 Aplikasi desktop (Electron) untuk membuat lagu dengan Kie.ai Music API. Tema hitam-emas, layout 3 panel
 (Komposer · Library · Detail) dengan pemutar di bawah.
@@ -9,7 +9,8 @@ Aplikasi desktop (Electron) untuk membuat lagu dengan Kie.ai Music API. Tema hit
 - **Kredit transparan**: Kie.ai menagih **12 kredit per task**, dan 1 task menghasilkan **2 versi** lagu (A & B). Kedua versi kini disimpan ke Library (versi lama membuang versi B).
   - Satu lirik → 2 versi (A & B) = **12 kredit** per klik
 - **Cover Lagu Saya**: upload lagu/backsound sendiri (maks 8 menit), tulis lirik baru → AI membuat ulang dengan melodi & aransemen yang sama. Upload ke Kie.ai gratis, file aktif 24 jam.
-- **Video Grid** (sidebar kiri): pilih lagu dari Library → playlist (bisa diurutkan / diacak). **Bagi 1 video jadi 2×2**: upload 1 video 16:9 biasa, otomatis dibagi grid 2×2; pilih berapa bagian yang dirender (1–4, urut kiri atas → kanan atas → kiri bawah → kanan bawah), tiap bagian jadi 1 video 16:9 yang di-loop sepanjang total lagu. Ada juga mode **Susun 4 video jadi 1 grid**. Render memakai ffmpeg (`ffmpeg-static`, ikut di MSI).
+- **Video Grid** (sidebar kiri): pilih lagu dari Library → playlist (bisa diurutkan / diacak). **Bagi 1 video jadi 2×2**: upload 1 video 16:9 biasa, otomatis dibagi grid 2×2; pilih berapa bagian yang dirender (1–4, urut kiri atas → kanan atas → kiri bawah → kanan bawah), tiap bagian jadi 1 video 16:9 yang di-loop sepanjang total lagu. Ada juga mode **Susun 4 video jadi 1 grid**. Render memakai ffmpeg (`ffmpeg-static`, ikut di MSI): **Target CBR** 720·2500·30 / 1080·6500·30, interval keyframe 1–4 detik, nama & folder simpan, audio AAC 160k (bisa dimatikan), **GPU** otomatis (NVIDIA NVENC / AMD AMF / Intel QSV, fallback CPU) dan mode **Adem** (prioritas rendah, thread dibatasi, jeda antar video) supaya PC tidak panas.
+- **Efek Visual** (v1.10.0, di halaman Video Grid): tambahkan **Spectrum** (20 preset: Neon Bars, Mirror Bars, Circle Ring, 3D Floor, 3D Tunnel, Wave, Piano/Waterfall CQT, Magma/Rainbow/Nebula Spectrogram, Lissajous, Histogram, VU Meter, dll), **Particles** (12 preset: Salju, Kunang-kunang, Debu Emas, Hujan, Bokeh, Bintang, Bara Api, Sakura, Gelembung, Hati, dll) dan **Teks overlay** (8 font Windows, gaya polos/neon/outline/kotak, animasi fade/berdenyut, atau judul lagu otomatis). Semua efek bisa **diseret di preview** ke kiri atas / kanan atas / kiri bawah / kanan bawah atau dibentangkan ke seluruh grid 2×2 (ada snap ke grid, tombol "Taruh di", handle ukuran, warna, opasitas). Di mode Bagi 2×2, efek ikut tampil di cell yang tersentuh. Spectrum mengikuti audio; particles & teks bergerak sendiri. Efek dihitung CPU lewat filter ffmpeg, jadi render lebih lama (particles paling berat; ada kualitas Hemat/Normal/Halus).
 - **Studio Lab**: Variasi, Kekuatan Style, Keanehan/Eksperimen, Kemiripan dengan lagu asli, Durasi target, Persona/Voice ID (suara khas)
 - Preset **Genre Nusantara** (Koplo, Campursari, Keroncong, Gamelan Fusion, dll), tombol **Acak Ramuan**, dan tag lirik sekali klik ([Verse], [Chorus], …)
 - Draft form tersimpan otomatis
@@ -31,7 +32,7 @@ npm start
 
 ## Build MSI via GitHub Actions
 1. Upload seluruh isi folder ke repository GitHub (termasuk `.github`).
-2. `git tag v1.8.1 && git push origin v1.8.1` — atau jalankan manual dari tab **Actions** → **Build Windows MSI**.
+2. `git tag v1.10.0 && git push origin v1.10.0` — atau jalankan manual dari tab **Actions** → **Build Windows MSI**.
 3. Download artifact `.msi` setelah selesai.
 
 ## Catatan

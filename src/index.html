@@ -79,7 +79,7 @@
       <button class="nav" id="navSettings"><svg class="ic"><use href="#i-sliders"/></svg><span>Pengaturan</span></button>
     </nav>
 
-    <div class="side-foot">poncomodslagu · v1.8.1</div>
+    <div class="side-foot">poncomodslagu · v1.10.0</div>
   </aside>
 
   <!-- ============ STAGE ============ -->
@@ -390,9 +390,31 @@
             <div class="hint">Video dipotong otomatis agar pas (crop tengah) dan diulang (loop) selama lagu masih berjalan. Suara bawaan video dibuang.</div>
           </div>
 
-          <div class="vopts" style="margin-top:14px;grid-template-columns:1fr">
-            <div><label class="vlabel">Resolusi hasil</label>
-              <div class="segmented" id="vSize"><button data-v="1920x1080" class="selected">1080p</button><button data-v="1280x720">720p</button></div></div>
+          <div class="fxbox" id="fxBox">
+            <div class="vcbr-head"><b>Efek Visual</b><span>seret di preview · klik untuk mengatur</span></div>
+            <div class="fx-stage" id="fxStage"><div class="fx-bg" id="fxBg"></div><div class="fx-grid" id="fxGrid"></div><div class="fx-layers" id="fxLayers"></div></div>
+            <div class="fx-add">
+              <button class="small-btn gold" data-add="spectrum">+ Spectrum</button>
+              <button class="small-btn gold" data-add="particles">+ Particles</button>
+              <button class="small-btn gold" data-add="text">+ Teks</button>
+              <label class="fx-snap"><input type="checkbox" id="fxSnap" checked> Tempel ke grid</label>
+            </div>
+            <div class="fx-chips" id="fxChips"></div>
+            <div class="fx-insp" id="fxInsp"></div>
+            <div class="hint">Efek ditempel ke video hasil. Di mode "Bagi 2×2", efek muncul di cell mana pun yang tersentuh kotaknya (taruh di satu cell, atau bentangkan ke semua). Spectrum mengikuti audio; particles & teks jalan sendiri. Efek menambah waktu render (particles paling berat).</div>
+          </div>
+
+          <div class="vcbr">
+            <div class="vcbr-head"><b>Target CBR</b><span id="vCbrMeta">720 · 2500 · 30fps</span></div>
+            <div class="vcbr-pick" id="vProfile"><button data-v="720" class="selected">720 · 2500 · 30</button><button data-v="1080">1080 · 6500 · 30</button></div>
+            <div class="vr"><b>KF</b><div class="vkf" id="vKf"><button data-v="1">1s</button><button data-v="2" class="selected">2s★</button><button data-v="3">3s</button><button data-v="4">4s</button></div></div>
+            <div class="vr"><b>Nama</b><input id="vName" class="vin" spellcheck="false" maxlength="80" placeholder="video-grid"><span class="vext">.mp4</span></div>
+            <div class="vr"><b>Folder<i>*</i></b><span id="vDir" class="vdir">Belum dipilih</span><button id="vBrowse" class="vbrowse">Browse</button></div>
+            <div class="vr"><label class="vtoggle"><input type="checkbox" id="vAudio" checked><i></i></label><span class="vtxt">Audio AAC 160k</span></div>
+            <div class="vr"><b>Mesin</b><div class="vkf wide" id="vEngine"><button data-v="gpu" class="selected">GPU</button><button data-v="cpu">CPU</button></div></div>
+            <div class="vhint" id="vEngineHint">Mendeteksi GPU…</div>
+            <div class="vr"><b>Beban</b><div class="vkf wide" id="vLoad"><button data-v="adem" class="selected">Adem ★</button><button data-v="cepat">Cepat</button></div></div>
+            <div class="vhint">Adem: prioritas proses diturunkan, thread dibatasi, dan ada jeda 4 detik antar video, jadi PC tetap responsif dan tidak panas. Cepat: tanpa batasan.</div>
           </div>
         </div>
         <footer class="composer-foot vfoot">
@@ -471,6 +493,7 @@
 </div>
 
 <div id="toast" class="toast hidden" role="status"></div>
+<script src="fx.js"></script>
 <script src="renderer.js"></script>
 </body>
 </html>

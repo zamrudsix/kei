@@ -927,7 +927,9 @@ setTab(1); setType(type); applyLayout(); updateDots(); renderLibrary(); renderDe
    VIDEO GRID
    ==================================================== */
 const VG_KEY = 'klp.vgrid.v1';
-const vg = Object.assign({ mode: 'split', source: null, cells: [true, true, true, true], shuffle: false, songs: [], videos: [null, null, null, null], layout: 'grid', size: '1920x1080' }, ls.get(VG_KEY, {}));
+const vg = Object.assign({ mode: 'split', source: null, cells: [true, true, true, true], shuffle: false, songs: [], videos: [null, null, null, null], layout: 'grid', profile: '720', kf: 2, name: '', dir: '', audio: true, engine: 'gpu', load: 'adem' }, ls.get(VG_KEY, {}));
+const CBR = { '720': '720 · 2500 · 30fps', '1080': '1080 · 6500 · 30fps' };
+let vGpu = null;   // {engine, label, cores} hasil deteksi
 if (!Array.isArray(vg.cells) || vg.cells.length !== 4) vg.cells = [true, true, true, true];
 const CELLS = ['Kiri atas', 'Kanan atas', 'Kiri bawah', 'Kanan bawah'];
 if (!Array.isArray(vg.videos) || vg.videos.length !== 4) vg.videos = [null, null, null, null];
@@ -942,7 +944,7 @@ function showView(v) {
   $('panes').classList.toggle('hidden', v !== 'compose');
   $('videoView').classList.toggle('hidden', v !== 'video');
   applyLayout();
-  if (v === 'video') renderVideoView();
+  if (v === 'video') { renderVideoView(); detectGpuOnce(); }
 }
 $('navVideo').onclick = () => showView('video');
 
@@ -967,9 +969,9 @@ function renderVPlaylist() {
       <div class="vrow-a"><button data-vact="up" ${i === 0 ? 'disabled' : ''}>↑</button><button data-vact="down" ${i === vg.songs.length - 1 ? 'disabled' : ''}>↓</button><button data-vact="rm" title="Hapus">✕</button></div></div>`;
   }).join('') : `<div class="empty"><div class="empty-ic">${icon('layers', 'lg')}</div><b>Playlist kosong</b><p>Tekan + pada lagu di kiri. Video akan berdurasi sama dengan total lagu.</p></div>`;
   const split = vg.mode === 'split', n = vg.cells.filter(Boolean).length;
-  const ok = vg.songs.length && (split ? vg.source && n : vg.videos.some(Boolean));
+  const ok = vg.songs.length && (split ? vg.source && n : vg.videos.some(Boolean)) && vg.dir;
   $('vRender').disabled = vRendering || !ok;
-  $('vRenderLabel').textContent = vRendering ? 'SEDANG MERENDER…' : split ? `RENDER ${n} VIDEO${total ? ' · @' + fmtTime(total) : ''}` : `RENDER VIDEO${total ? ' · ' + fmtTime(total) : ''}`;
+  $('vRenderLabel').textContent = vRendering ? 'SEDANG MERENDER…' : !vg.dir ? 'PILIH FOLDER DULU' : split ? `RENDER ${n} VIDEO${total ? ' · @' + fmtTime(total) : ''}` : `RENDER VIDEO${total ? ' · ' + fmtTime(total) : ''}`;
   renderVSplitHint(total);
   return total;
 }
@@ -979,7 +981,6 @@ function renderVPreview() {
   $('vSlots').innerHTML = vg.videos.map((v, i) => `<div class="vslot"><b>${i + 1}</b><span class="${v ? '' : 'empty-s'}" title="${esc(v?.path || '')}">${v ? esc(v.name) : 'Kosong (hitam)'}</span>
     <button class="small-btn" data-slot="${i}" data-sact="pick">${v ? 'Ganti' : 'Pilih'}</button>${v ? `<button class="small-btn danger" data-slot="${i}" data-sact="rm">✕</button>` : ''}</div>`).join('');
   document.querySelectorAll('#vLayout button').forEach(b => b.classList.toggle('selected', b.dataset.v === vg.layout));
-  document.querySelectorAll('#vSize button').forEach(b => b.classList.toggle('selected', b.dataset.v === vg.size));
 }
 function renderVSplitHint(total) {
   const n = vg.cells.filter(Boolean).length;
@@ -1001,7 +1002,31 @@ function renderVMode() {
   $('vSplit').classList.toggle('hidden', vg.mode !== 'split');
   $('vCompose').classList.toggle('hidden', vg.mode !== 'compose');
 }
-function renderVideoView() { renderVSongs(); renderVMode(); renderVSplit(); renderVPlaylist(); renderVPreview(); }
+const useGpu = () => vg.engine === 'gpu' && !!vGpu?.engine;
+function renderVOpts() {
+  document.querySelectorAll('#vProfile button').forEach(b => b.classList.toggle('selected', b.dataset.v === vg.profile));
+  $('vCbrMeta').textContent = CBR[vg.profile];
+  document.querySelectorAll('#vKf button').forEach(b => b.classList.toggle('selected', Number(b.dataset.v) === vg.kf));
+  document.querySelectorAll('#vLoad button').forEach(b => b.classList.toggle('selected', b.dataset.v === vg.load));
+  if ($('vName').value !== vg.name) $('vName').value = vg.name;
+  $('vDir').textContent = vg.dir || 'Belum dipilih'; $('vDir').classList.toggle('set', !!vg.dir); $('vDir').title = vg.dir;
+  $('vAudio').checked = !!vg.audio;
+  const gpuBtn = document.querySelector('#vEngine [data-v="gpu"]');
+  gpuBtn.disabled = vGpu ? !vGpu.engine : true;
+  document.querySelectorAll('#vEngine button').forEach(b => b.classList.toggle('selected', (b.dataset.v === 'gpu') === useGpu()));
+  $('vEngineHint').textContent = !vGpu ? 'Mendeteksi GPU…'
+    : vGpu.engine ? (useGpu() ? `GPU terdeteksi: ${vGpu.label}. Encoding memakai chip khusus di GPU, jadi CPU hampir tidak terpakai. Jika GPU gagal, otomatis pindah ke CPU.` : `GPU tersedia (${vGpu.label}), saat ini pakai CPU.`)
+    : 'GPU tidak terdeteksi (butuh NVIDIA / AMD / Intel dengan driver terbaru). Render memakai CPU.';
+}
+var renderVideoView = function () { renderVSongs(); renderVMode(); renderVSplit(); renderVOpts(); renderVPlaylist(); renderVPreview(); };
+async function detectGpuOnce() { if (vGpu) return; try { vGpu = await window.composer.detectGpu(); } catch { vGpu = { engine: null, label: null, cores: 4 }; } renderVOpts(); }
+document.querySelectorAll('#vProfile button').forEach(b => b.onclick = () => { vg.profile = b.dataset.v; saveVG(); renderVOpts(); });
+document.querySelectorAll('#vKf button').forEach(b => b.onclick = () => { vg.kf = Number(b.dataset.v); saveVG(); renderVOpts(); });
+document.querySelectorAll('#vLoad button').forEach(b => b.onclick = () => { vg.load = b.dataset.v; saveVG(); renderVOpts(); });
+document.querySelectorAll('#vEngine button').forEach(b => b.onclick = () => { if (b.disabled) return; vg.engine = b.dataset.v; saveVG(); renderVOpts(); });
+$('vName').addEventListener('input', e => { vg.name = e.target.value.replace(/[<>:"/\\|?*]/g, ''); saveVG(); });
+$('vAudio').addEventListener('change', e => { vg.audio = e.target.checked; saveVG(); });
+$('vBrowse').onclick = async () => { try { const d = await window.composer.pickDir(); if (d) { vg.dir = d; saveVG(); renderVOpts(); renderVPlaylist(); } } catch (e) { vErr(e.message); } };
 async function pickSource() {
   try { const f = (await window.composer.pickVideos(false))[0]; if (f) { vg.source = f; saveVG(); renderVSplit(); renderVPlaylist(); } } catch (e) { vErr(e.message); }
 }
@@ -1033,7 +1058,6 @@ $('vSlots').addEventListener('click', e => {
   if (b.dataset.sact === 'pick') pickInto(i); else { vg.videos[i] = null; saveVG(); renderVPreview(); renderVPlaylist(); }
 });
 document.querySelectorAll('#vLayout button').forEach(b => b.onclick = () => { vg.layout = b.dataset.v; saveVG(); renderVPreview(); });
-document.querySelectorAll('#vSize button').forEach(b => b.onclick = () => { vg.size = b.dataset.v; saveVG(); renderVPreview(); });
 $('vSearch').addEventListener('input', e => { vQuery = e.target.value; renderVSongs(); });
 const addSong = (id) => { vg.songs.push({ id, u: uid() }); };
 $('vSongList').addEventListener('click', e => {
@@ -1067,19 +1091,290 @@ $('vRender').onclick = async () => {
   if (!songs.length) return vErr('Tambahkan minimal 1 lagu ke playlist.');
   if (split && !vg.source) return vErr('Pilih video sumber dulu.');
   if (!split && !vg.videos.some(Boolean)) return vErr('Pilih minimal 1 video.');
+  if (!vg.dir) return vErr('Pilih folder simpan dulu (tombol Browse).');
   vRendering = true; $('vCancel').classList.remove('hidden'); renderVPlaylist();
   try {
+    const opts = { profile: vg.profile, kf: vg.kf, audio: vg.audio, load: vg.load, name: vg.name, dir: vg.dir, engine: useGpu() ? vGpu.engine : 'cpu' };
     const r = split
       ? await window.composer.renderSplit({
-          source: vg.source.path, songs, size: vg.size,
-          jobs: vg.cells.map((on, cell) => on ? { cell, order: vg.shuffle ? shuffled(songs.length) : [...songs.keys()] } : null).filter(Boolean)
+          source: vg.source.path, songs, opts,
+          fx: vg.fx.layers, jobs: vg.cells.map((on, cell) => on ? { cell, order: vg.shuffle ? shuffled(songs.length) : [...songs.keys()] } : null).filter(Boolean)
         })
-      : await window.composer.renderVideo({ songs, videos: vg.videos.map(v => v?.path || null), layout: vg.layout, size: vg.size });
+      : await window.composer.renderVideo({ songs, videos: vg.videos.map(v => v?.path || null), layout: vg.layout, opts, fx: vg.fx.layers });
     if (r?.canceled) toast('Render dibatalkan');
-    else { toast(`${r.files.length} video tersimpan`); window.composer.revealFile(r.files[0]); }
+    else { toast(r.gpuFailed ? `${r.files.length} video tersimpan (GPU gagal, dirender dengan CPU)` : `${r.files.length} video tersimpan`, r.gpuFailed ? 6000 : 2400); window.composer.revealFile(r.files[0]); }
   } catch (e) { vErr(e.message || 'Render gagal'); }
   finally { vRendering = false; $('vCancel').classList.add('hidden'); $('vProg').classList.add('hidden'); $('vProgBar').style.width = '0'; renderVPlaylist(); }
 };
+
+
+/* ====================================================
+   EFEK VISUAL (spectrum · particles · teks) — drag di preview
+   ==================================================== */
+if (!vg.fx || !Array.isArray(vg.fx.layers)) vg.fx = { layers: [] };
+let fxSel = null;
+const fxMock = new Map();   // keadaan animasi mock per layer
+const FONT_CSS = { impact: 'Impact', arialbd: 'Arial', segoe: '"Segoe UI"', georgia: 'Georgia', trebuc: '"Trebuchet MS"', comic: '"Comic Sans MS"', times: '"Times New Roman"', consola: 'Consolas' };
+const fxPal = (id) => FX.PALETTES.find(p => p.id === id) || FX.PALETTES[0];
+const fxLayer = (id) => vg.fx.layers.find(l => l.id === id);
+const fxDef = (l) => l.type === 'spectrum' ? FX.spectrumDef(l.fx) : l.type === 'particles' ? FX.particleDef(l.fx) : null;
+const fxName = (l) => l.type === 'text' ? `Teks: ${(l.text || (l.useTitle ? 'Judul lagu' : '…')).slice(0, 14)}` : fxDef(l).name;
+const fxIcon = (l) => ({ spectrum: '▮▮', particles: '✦', text: 'T' }[l.type]);
+const fxStageEl = () => $('fxStage');
+
+function fxNew(type) {
+  const base = { id: uid(), type, on: true, color: 'auto', op: 1 };
+  const n = vg.fx.layers.length;
+  if (type === 'spectrum') return { ...base, fx: 'neon-bars', x: 0.5, y: 0.82, w: 0.5, glow: true };
+  if (type === 'particles') return { ...base, fx: 'snow', x: 0.5, y: 0.5, w: 1, q: 2, den: 1, spd: 1 };
+  return { ...base, type: 'text', text: 'PONCO', font: 'impact', size: 0.1, color: 'gold', style: 'neon', anim: 'static', useTitle: false, x: 0.5, y: 0.2 + (n % 3) * 0.1, w: 0.3 };
+}
+function fxRegionsOf(l) {
+  if (vg.mode !== 'split') return null;
+  const names = [];
+  FX.REGIONS.forEach((r, i) => { if (FX.activeLayers([l], r).length) names.push(CELLS[i]); });
+  return names;
+}
+
+/* ---------- stage ---------- */
+function fxRenderBg() {
+  const bg = $('fxBg'), split = vg.mode === 'split';
+  if (split) bg.innerHTML = vg.source ? `<video src="${esc(vg.source.url)}" muted loop autoplay playsinline></video>` : '<div class="fx-empty">Pilih video sumber untuk preview</div>';
+  else { bg.className = 'fx-bg layout-' + vg.layout; bg.innerHTML = vg.videos.map(v => `<div>${v ? `<video src="${esc(v.url)}" muted loop autoplay playsinline></video>` : ''}</div>`).join(''); return; }
+  bg.className = 'fx-bg';
+}
+function fxRenderGrid() {
+  const g = $('fxGrid');
+  if (vg.mode === 'split') g.innerHTML = CELLS.map((c, i) => `<i class="${vg.cells[i] ? '' : 'off'}"><span>${i + 1} · ${c}</span></i>`).join('');
+  else g.innerHTML = '';
+  g.className = 'fx-grid' + (vg.mode === 'split' ? '' : ' none');
+}
+function fxRenderLayers() {
+  const box = $('fxLayers'), H = fxStageEl().clientHeight || 300;
+  box.innerHTML = vg.fx.layers.map((l) => {
+    const sel = l.id === fxSel ? ' sel' : '', off = l.on === false ? ' off' : '';
+    if (l.type === 'text') {
+      const st = `left:${l.x * 100}%;top:${l.y * 100}%;font-size:${Math.max(8, l.size * H)}px;font-family:${FONT_CSS[l.font] || 'Arial'};color:${fxPal(l.color === 'auto' ? 'white' : l.color).hex};opacity:${l.op ?? 1}`;
+      const txt = l.useTitle ? '♪ Judul lagu otomatis' : (l.text || 'Teks');
+      return `<div class="fx-l t-text st-${l.style}${sel}${off}" data-id="${l.id}" style="${st}">${esc(txt)}</div>`;
+    }
+    const h = FX.layerH(l);
+    const st = `left:${(l.x - l.w / 2) * 100}%;top:${(l.y - h / 2) * 100}%;width:${l.w * 100}%;height:${h * 100}%;opacity:${l.op ?? 1}`;
+    return `<div class="fx-l t-${l.type}${sel}${off}" data-id="${l.id}" style="${st}"><canvas></canvas><em>${esc(fxName(l))}</em><b class="fx-h" title="Tarik untuk ubah ukuran"></b></div>`;
+  }).join('');
+}
+function fxRenderChips() {
+  $('fxChips').innerHTML = vg.fx.layers.length ? vg.fx.layers.map(l => `<span class="fx-chip${l.id === fxSel ? ' sel' : ''}${l.on === false ? ' off' : ''}" data-id="${l.id}"><i>${fxIcon(l)}</i><u data-a="sel">${esc(fxName(l))}</u><button data-a="eye" title="Tampil / sembunyi">${l.on === false ? '○' : '●'}</button><button data-a="del" title="Hapus">✕</button></span>`).join('') : '<span class="fx-none">Belum ada efek. Tambahkan Spectrum, Particles, atau Teks.</span>';
+}
+function fxRenderInsp() {
+  const l = fxLayer(fxSel), el = $('fxInsp');
+  if (!l) { el.innerHTML = ''; return; }
+  const sw = FX.PALETTES.filter(p => l.type === 'text' ? p.id !== 'auto' && p.id !== 'rainbow' : true)
+    .map(p => `<button class="fx-sw${l.color === p.id ? ' sel' : ''}" data-k="color" data-v="${p.id}" title="${p.name}" style="${p.id === 'rainbow' ? 'background:conic-gradient(#f33,#fc3,#3f6,#3cf,#93f,#f33)' : p.id === 'auto' ? 'background:linear-gradient(135deg,#fff 50%,#555 50%)' : 'background:' + p.hex}"></button>`).join('');
+  const rng = (k, label, min, max, val, unit = '') => `<div class="fx-r"><b>${label}</b><input type="range" data-k="${k}" min="${min}" max="${max}" value="${Math.round(val)}"><span>${Math.round(val)}${unit}</span></div>`;
+  let h = '';
+  if (l.type !== 'text') {
+    const list = l.type === 'spectrum' ? FX.SPECTRUMS : FX.PARTICLES;
+    h += `<div class="fx-presets">${list.map(d => `<button class="${d.id === l.fx ? 'sel' : ''}" data-k="fx" data-v="${d.id}">${esc(d.name)}</button>`).join('')}</div>`;
+  } else {
+    h += `<div class="fx-r"><b>Teks</b><input class="vin" data-k="text" maxlength="140" spellcheck="false" value="${esc(l.text || '')}" placeholder="Tulis teks…"></div>
+    <div class="fx-r"><b>Font</b><select class="vin" data-k="font">${FX.FONTS.map(f => `<option value="${f.id}" ${f.id === l.font ? 'selected' : ''}>${f.name}</option>`).join('')}</select>
+      <select class="vin" data-k="style">${FX.TEXT_STYLES.map(f => `<option value="${f.id}" ${f.id === l.style ? 'selected' : ''}>${f.name}</option>`).join('')}</select>
+      <select class="vin" data-k="anim">${FX.TEXT_ANIMS.map(f => `<option value="${f.id}" ${f.id === l.anim ? 'selected' : ''}>${f.name}</option>`).join('')}</select></div>
+    <div class="fx-r"><label class="fx-snap"><input type="checkbox" data-k="useTitle" ${l.useTitle ? 'checked' : ''}> Pakai judul lagu (ganti otomatis tiap lagu)</label></div>`;
+  }
+  h += `<div class="fx-r"><b>Warna</b><div class="fx-sws">${sw}</div></div>`;
+  h += l.type === 'text' ? rng('size', 'Ukuran', 2, 40, l.size * 100, '%') : rng('w', l.type === 'particles' ? 'Area' : 'Ukuran', 8, 200, l.w * 100, '%');
+  h += rng('op', 'Opasitas', 10, 100, (l.op ?? 1) * 100, '%');
+  if (l.type === 'particles') {
+    h += rng('den', 'Kepadatan', 30, 300, (l.den || 1) * 100, '%') + rng('spd', 'Kecepatan', 0, 300, (l.spd ?? 1) * 100, '%');
+    h += `<div class="fx-r"><b>Kualitas</b><div class="segmented compact">${[[1, 'Hemat'], [2, 'Normal'], [3, 'Halus']].map(([v, n]) => `<button data-k="q" data-v="${v}" class="${(l.q || 2) === v ? 'selected' : ''}">${n}</button>`).join('')}</div></div>`;
+  }
+  if (l.type === 'spectrum') h += `<div class="fx-r"><label class="fx-snap"><input type="checkbox" data-k="glow" ${l.glow !== false ? 'checked' : ''}> Efek glow (lebih cerah, sedikit lebih berat)</label></div>`;
+  h += `<div class="fx-r"><b>Taruh di</b><div class="fx-pos"><button data-pos="0">↖ Kiri atas</button><button data-pos="1">↗ Kanan atas</button><button data-pos="2">↙ Kiri bawah</button><button data-pos="3">↘ Kanan bawah</button><button data-pos="all">▣ Semua grid</button></div></div>`;
+  const rg = fxRegionsOf(l);
+  if (rg) h += `<div class="hint">${rg.length ? 'Tampil di video: ' + rg.join(', ') : 'Di luar frame, tidak akan tampil.'}</div>`;
+  el.innerHTML = h;
+}
+const fxAll = () => { fxRenderBg(); fxRenderGrid(); fxRenderLayers(); fxRenderChips(); fxRenderInsp(); };
+const fxSave = () => saveVG();
+const fxCommit = () => { fxSave(); fxRenderChips(); };
+
+/* ---------- aksi ---------- */
+document.querySelectorAll('[data-add]').forEach(b => b.onclick = () => {
+  if (vg.fx.layers.length >= 10) return vErr('Maksimal 10 efek.');
+  const l = fxNew(b.dataset.add); vg.fx.layers.push(l); fxSel = l.id; fxSave(); fxAll();
+});
+$('fxChips').addEventListener('click', (e) => {
+  const c = e.target.closest('.fx-chip'); if (!c) return;
+  const id = c.dataset.id, a = e.target.closest('[data-a]')?.dataset.a, l = fxLayer(id); if (!l) return;
+  if (a === 'del') { vg.fx.layers = vg.fx.layers.filter(x => x.id !== id); if (fxSel === id) fxSel = null; fxMock.delete(id); fxSave(); return fxAll(); }
+  if (a === 'eye') { l.on = l.on === false; fxSave(); fxRenderLayers(); return fxRenderChips(); }
+  fxSel = id; fxRenderLayers(); fxRenderChips(); fxRenderInsp();
+});
+$('fxSnap').checked = vg.fxSnap !== false;
+$('fxSnap').onchange = (e) => { vg.fxSnap = e.target.checked; fxSave(); };
+$('fxInsp').addEventListener('click', (e) => {
+  const l = fxLayer(fxSel); if (!l) return;
+  const k = e.target.closest('[data-k]'), pos = e.target.closest('[data-pos]');
+  if (pos) {
+    const v = pos.dataset.pos;
+    if (v === 'all') { l.x = 0.5; l.y = 0.5; if (l.type !== 'text') l.w = l.type === 'particles' ? 1 : 0.9; }
+    else { const i = Number(v); l.x = i % 2 ? 0.75 : 0.25; l.y = i > 1 ? 0.75 : 0.25; if (l.type === 'particles') l.w = 0.5; else if (l.type === 'spectrum') l.w = Math.min(l.w, 0.46); }
+    fxSave(); return fxAll();
+  }
+  if (k && (k.dataset.k === 'color' || k.dataset.k === 'fx' || k.dataset.k === 'q') && k.tagName === 'BUTTON') {
+    l[k.dataset.k] = k.dataset.k === 'q' ? Number(k.dataset.v) : k.dataset.v;
+    if (k.dataset.k === 'fx') fxMock.delete(l.id);
+    fxSave(); fxRenderLayers(); fxRenderChips(); fxRenderInsp();
+  }
+});
+$('fxInsp').addEventListener('input', (e) => {
+  const l = fxLayer(fxSel), t = e.target, k = t.dataset.k; if (!l || !k) return;
+  if (t.type === 'range') {
+    const v = Number(t.value); t.nextElementSibling.textContent = v + (k === 'w' || k === 'op' || k === 'den' || k === 'spd' || k === 'size' ? '%' : '');
+    if (k === 'size') l.size = v / 100; else l[k] = v / 100;
+    if (k === 'den' || k === 'spd') fxMock.delete(l.id);
+    fxSave(); fxRenderLayers();
+  } else if (t.tagName === 'INPUT' && t.type === 'text') { l.text = t.value; fxSave(); fxRenderLayers(); fxRenderChips(); }
+});
+$('fxInsp').addEventListener('change', (e) => {
+  const l = fxLayer(fxSel), t = e.target, k = t.dataset.k; if (!l || !k) return;
+  if (t.type === 'checkbox') l[k] = t.checked; else if (t.tagName === 'SELECT') l[k] = t.value; else return;
+  fxSave(); fxRenderLayers(); fxRenderChips();
+});
+window.addEventListener('keydown', (e) => {
+  if ((e.key === 'Delete') && fxSel && view === 'video' && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || '')) {
+    vg.fx.layers = vg.fx.layers.filter(x => x.id !== fxSel); fxSel = null; fxSave(); fxAll();
+  }
+});
+
+/* ---------- drag & resize ---------- */
+const SNAP = [0.25, 0.5, 0.75];
+$('fxLayers').addEventListener('pointerdown', (e) => {
+  const el = e.target.closest('.fx-l'); if (!el || vRendering) return;
+  const l = fxLayer(el.dataset.id); if (!l) return;
+  e.preventDefault();
+  const st = fxStageEl().getBoundingClientRect(), resize = !!e.target.closest('.fx-h');
+  const sx = e.clientX, sy = e.clientY, ox = l.x, oy = l.y;
+  if (fxSel !== l.id) { fxSel = l.id; fxRenderLayers(); fxRenderChips(); fxRenderInsp(); }
+  const cur = () => $('fxLayers').querySelector(`[data-id="${l.id}"]`);
+  const move = (ev) => {
+    if (resize && l.type !== 'text') {
+      const cx = l.x * st.width, px = ev.clientX - st.left;
+      l.w = Math.min(2, Math.max(l.type === 'particles' ? 0.2 : 0.08, 2 * Math.abs(px - cx) / st.width));
+    } else {
+      let nx = ox + (ev.clientX - sx) / st.width, ny = oy + (ev.clientY - sy) / st.height;
+      if ($('fxSnap').checked && !ev.altKey) {
+        for (const g of SNAP) { if (Math.abs(nx - g) < 0.022) nx = g; if (Math.abs(ny - g) < 0.022) ny = g; }
+      }
+      l.x = Math.min(1.1, Math.max(-0.1, nx)); l.y = Math.min(1.1, Math.max(-0.1, ny));
+    }
+    fxRenderLayersKeepSel();
+  };
+  const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); fxSave(); fxRenderInsp(); };
+  window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+});
+function fxRenderLayersKeepSel() {   // update posisi tanpa membangun ulang (supaya drag mulus)
+  const H = fxStageEl().clientHeight || 300;
+  vg.fx.layers.forEach((l) => {
+    const el = $('fxLayers').querySelector(`[data-id="${l.id}"]`); if (!el) return;
+    if (l.type === 'text') { el.style.left = l.x * 100 + '%'; el.style.top = l.y * 100 + '%'; return; }
+    const h = FX.layerH(l);
+    el.style.left = (l.x - l.w / 2) * 100 + '%'; el.style.top = (l.y - h / 2) * 100 + '%'; el.style.width = l.w * 100 + '%'; el.style.height = h * 100 + '%';
+  });
+}
+$('fxStage').addEventListener('pointerdown', (e) => { if (e.target.closest('.fx-l')) return; if (fxSel) { fxSel = null; fxRenderLayers(); fxRenderChips(); fxRenderInsp(); } });
+new ResizeObserver(() => { if (view === 'video') fxRenderLayers(); }).observe($('fxStage'));
+
+/* ---------- preview animasi (perkiraan visual, hasil asli dirender ffmpeg) ---------- */
+function fxColor(l, t) {
+  const def = fxDef(l); let id = l.color || 'auto';
+  if (id === 'auto') id = def?.natural ? null : (def?.color || 'white');
+  if (!id) return null;
+  if (id === 'rainbow') return `hsl(${(t * 70) % 360},90%,60%)`;
+  return fxPal(id).hex;
+}
+const bandH = (i, n, t) => (0.18 + 0.82 * Math.abs(Math.sin(t * 2.1 + i * 0.55) * Math.sin(t * 1.3 + i * 0.23 + 1))) * (1 - 0.45 * i / n);
+function fxMockSpectrum(c, w, h, l, t) {
+  const id = l.fx, col = fxColor(l, t), n = 36;
+  c.shadowBlur = 0; c.lineWidth = Math.max(1.5, w / 160);
+  if (!col) {   // spektrogram / CQT: kolom warna bergulir
+    for (let x = 0; x < w; x += 3) for (let y = 0; y < h; y += 4) {
+      const v = Math.abs(Math.sin((x * 0.03 - t * 3) + y * 0.05) * Math.cos(y * 0.07 + t));
+      c.fillStyle = `hsl(${260 - v * 240 + (id === 'rainbow-spec' ? 90 : 0)},90%,${12 + v * 50}%)`; c.fillRect(x, y, 3, 4);
+    }
+    return;
+  }
+  c.fillStyle = c.strokeStyle = col; c.shadowColor = col; c.shadowBlur = l.glow === false ? 0 : 8;
+  if (/^wave/.test(id)) {
+    c.beginPath();
+    for (let x = 0; x <= w; x += 2) { const a = Math.sin(x * 0.05 + t * 4) * Math.sin(x * 0.011 + t) * h * 0.4 * (0.5 + 0.5 * Math.sin(t * 2.2)); x ? c.lineTo(x, h / 2 + a) : c.moveTo(x, h / 2 + a); }
+    c.stroke(); return;
+  }
+  if (id === 'circle-ring') {
+    const r0 = Math.min(w, h) * 0.28; c.translate(w / 2, h / 2);
+    for (let i = 0; i < 72; i++) { const a = i / 72 * Math.PI * 2, L = r0 * (0.15 + bandH(i % 36, 36, t) * 0.7); c.beginPath(); c.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); c.lineTo(Math.cos(a) * (r0 + L), Math.sin(a) * (r0 + L)); c.stroke(); }
+    return;
+  }
+  if (id === 'lissajous' || id === 'polar-scope') {
+    c.beginPath();
+    for (let i = 0; i < 300; i++) { const a = i / 300 * Math.PI * 2; const x = w / 2 + Math.sin(a * 3 + t * 2) * w * 0.4, y = h / 2 + Math.sin(a * 2 + t) * h * 0.4; i ? c.lineTo(x, y) : c.moveTo(x, y); }
+    c.stroke(); return;
+  }
+  if (id === 'vu-meter') { for (let k = 0; k < 2; k++) c.fillRect(0, k * h / 2 + 2, w * (0.2 + 0.75 * Math.abs(Math.sin(t * 2 + k))), h / 2 - 4); return; }
+  if (id === 'neon-line') { c.beginPath(); for (let i = 0; i < n; i++) { const x = i / (n - 1) * w, y = h - bandH(i, n, t) * h; i ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke(); return; }
+  if (id === 'dot-matrix') { for (let i = 0; i < n; i++) { const y = h - bandH(i, n, t) * h; c.beginPath(); c.arc(i / n * w + w / n / 2, y, Math.max(1.5, w / n / 4), 0, 7); c.fill(); } return; }
+  if (id === 'histogram') { for (let i = 0; i < n; i++) { const bh = bandH(i, n, t) * h; c.globalAlpha = 0.6; c.fillRect(i / n * w, h - bh, w / n - 1, bh); } c.globalAlpha = 1; return; }
+  const mir = id === 'mirror-bars';
+  for (let i = 0; i < n; i++) {
+    const bh = bandH(i, n, t) * (mir ? h / 2 : h), x = i / n * w + 1, bw = w / n - 2;
+    if (mir) c.fillRect(x, h / 2 - bh, bw, bh * 2); else c.fillRect(x, h - bh, bw, bh);
+  }
+}
+function fxMockParticles(c, w, h, l, t, dt) {
+  const def = fxDef(l); let st = fxMock.get(l.id);
+  const N = Math.round(Math.min(90, Math.max(10, 38 * (l.den || 1) * (def.d / 0.16))));
+  if (!st || st.n !== N) st = { n: N, p: Array.from({ length: N }, () => ({ x: Math.random(), y: Math.random(), s: 0.6 + Math.random() * 0.8, ph: Math.random() * 7 })) }, fxMock.set(l.id, st);
+  const col = fxColor(l, t) || '#fff', R = Math.max(1.2, def.r * w / 480 * 1.25), spd = (def.v / 480) * (l.spd ?? 1) * dt * (def.dir >= 0 ? 1 : -1) * 0.9;
+  c.fillStyle = c.strokeStyle = col; c.shadowColor = col; c.shadowBlur = 5;
+  st.p.forEach((p) => {
+    p.y += spd * p.s * (w / h); p.x += Math.sin(t * 1.3 + p.ph) * def.sw / 480 * dt * 0.8;
+    if (p.y > 1.05) p.y = -0.05; if (p.y < -0.05) p.y = 1.05;
+    const x = p.x * w, y = p.y * h, r = R * p.s, a = 1 - def.tw + def.tw * (0.5 + 0.5 * Math.sin(t * 3 + p.ph * 9));
+    c.globalAlpha = Math.max(0.15, a);
+    if (def.shape === 'streak') { c.beginPath(); c.moveTo(x, y); c.lineTo(x, y + r * 4); c.stroke(); }
+    else if (def.shape === 'ring') { c.beginPath(); c.arc(x, y, r * 1.6, 0, 7); c.stroke(); }
+    else if (def.shape === 'spark') { c.fillRect(x - r, y - 0.5, r * 2, 1.2); c.fillRect(x - 0.5, y - r, 1.2, r * 2); }
+    else if (def.shape === 'heart') { c.font = `${r * 3}px sans-serif`; c.fillText('♥', x, y); }
+    else if (def.shape === 'petal') { c.beginPath(); c.ellipse(x, y, r * 0.7, r * 1.5, p.ph, 0, 7); c.fill(); }
+    else { c.beginPath(); c.arc(x, y, def.shape === 'bokeh' ? r * 1.8 : r, 0, 7); c.globalAlpha *= def.shape === 'bokeh' ? 0.5 : 1; c.fill(); }
+  });
+  c.globalAlpha = 1;
+}
+let fxLast = 0;
+function fxTick(ms) {
+  requestAnimationFrame(fxTick);
+  if (view !== 'video' || document.hidden) return;
+  const t = ms / 1000, dt = Math.min(0.1, t - fxLast); fxLast = t;
+  $('fxLayers').querySelectorAll('.fx-l canvas').forEach((cv) => {
+    const l = fxLayer(cv.parentElement.dataset.id); if (!l || l.on === false) return;
+    const w = Math.max(16, Math.round(cv.parentElement.clientWidth)), h = Math.max(16, Math.round(cv.parentElement.clientHeight));
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    const c = cv.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, w, h);
+    c.save(); if (l.type === 'spectrum') fxMockSpectrum(c, w, h, l, t); else fxMockParticles(c, w, h, l, t, dt); c.restore();
+  });
+}
+requestAnimationFrame(fxTick);
+// segarkan stage saat mode / video / sel berubah
+const _rvv = renderVideoView;
+renderVideoView = function () { _rvv(); fxAll(); };
+
+// preview efek ikut berubah saat sumber / mode / video / layout berganti
+const fxRefresh = () => { if (view === 'video') { fxRenderBg(); fxRenderGrid(); fxRenderInsp(); } };
+{ const o = renderVSplit; renderVSplit = function () { o(); fxRefresh(); }; }
+{ const o = renderVPreview; renderVPreview = function () { o(); fxRefresh(); }; }
+{ const o = renderVMode; renderVMode = function () { o(); fxRefresh(); }; }
 
 (async () => {
   await refreshKeys(true);            // sinkron saldo online saat aplikasi dibuka

@@ -1,66 +1,119 @@
-// Penyusun perintah ffmpeg untuk Video Grid (16:9 dibagi 4). Dipakai main.js dan bisa dites terpisah.
+// Penyusun perintah ffmpeg untuk Video Grid. Dipakai main.js dan bisa dites terpisah.
+const FX = require('./fx.js');
 const LAYOUTS = {
   grid: { label: '2×2', cols: 2, rows: 2 },
   cols: { label: '4 kolom', cols: 4, rows: 1 },
   rows: { label: '4 baris', cols: 1, rows: 4 }
 };
-const SIZES = { '1280x720': [1280, 720], '1920x1080': [1920, 1080] };
+// Target CBR: tinggi · bitrate (kbps) · fps
+const PROFILES = {
+  '720': { w: 1280, h: 720, kbps: 2500, fps: 30 },
+  '1080': { w: 1920, h: 1080, kbps: 6500, fps: 30 }
+};
+const CELL_NAMES = ['Kiri atas', 'Kanan atas', 'Kiri bawah', 'Kanan bawah'];
+const GPU_ENCODERS = { nvenc: 'h264_nvenc', amf: 'h264_amf', qsv: 'h264_qsv' };
+const GPU_LABEL = { nvenc: 'NVIDIA NVENC', amf: 'AMD AMF', qsv: 'Intel Quick Sync' };
+const prof = (k) => PROFILES[k] || PROFILES['720'];
 
-function cellSize(layout, size) {
-  const L = LAYOUTS[layout] || LAYOUTS.grid, [w, h] = SIZES[size] || SIZES['1920x1080'];
-  return { w: w / L.cols, h: h / L.rows, W: w, H: h, L };
+/**
+ * Argumen encoding (codec video + keyframe + audio + container), CBR.
+ * @param {string} o.engine  'cpu' | 'nvenc' | 'amf' | 'qsv'
+ * @param {string} o.profile '720' | '1080'
+ * @param {number} o.kf      interval keyframe (detik)
+ * @param {boolean} o.audio  AAC 160k / tanpa audio
+ * @param {string} o.load    'adem' (hemat resource) | 'cepat'
+ * @param {number} o.cores   jumlah core CPU
+ */
+function encodeArgs({ engine = 'cpu', profile = '720', kf = 2, audio = true, load = 'adem', cores = 4 }) {
+  const { kbps, fps } = prof(profile), k = `${kbps}k`, buf = `${kbps * 2}k`, gop = String(Math.round(fps * kf)), adem = load === 'adem';
+  const a = [];
+  if (engine === 'nvenc') a.push('-c:v', 'h264_nvenc', '-preset', adem ? 'p2' : 'p4', '-rc', 'cbr', '-b:v', k, '-maxrate', k, '-bufsize', buf, '-g', gop, '-forced-idr', '1');
+  else if (engine === 'amf') a.push('-c:v', 'h264_amf', '-usage', 'transcoding', '-quality', adem ? 'speed' : 'balanced', '-rc', 'cbr', '-b:v', k, '-maxrate', k, '-bufsize', buf, '-g', gop);
+  else if (engine === 'qsv') a.push('-c:v', 'h264_qsv', '-preset', adem ? 'veryfast' : 'medium', '-b:v', k, '-maxrate', k, '-bufsize', buf, '-g', gop);
+  else {
+    const threads = adem ? Math.max(1, Math.floor(cores / 2)) : 0;   // 0 = semua core
+    a.push('-c:v', 'libx264', '-preset', 'veryfast', '-b:v', k, '-minrate', k, '-maxrate', k, '-bufsize', buf, '-x264-params', 'nal-hrd=cbr:force-cfr=1', '-g', gop, '-sc_threshold', '0', '-threads', String(threads));
+  }
+  a.push('-force_key_frames', `expr:gte(t,n_forced*${kf})`, '-pix_fmt', 'yuv420p', '-r', String(fps));
+  if (adem) a.push('-filter_threads', '2', '-filter_complex_threads', '2');
+  if (audio) a.push('-c:a', 'aac', '-b:a', '160k'); else a.push('-an');
+  a.push('-movflags', '+faststart');
+  return a;
 }
-function xstackLayout(layout, size) {
-  const { w, h, L } = cellSize(layout, size), parts = [];
-  for (let i = 0; i < 4; i++) parts.push(`${(i % L.cols) * w}_${Math.floor(i / L.cols) * h}`);
+
+function audioGraph(audios, firstIdx) {
+  const f = audios.map((_, i) => `[${firstIdx + i}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[a${i}]`);
+  f.push(`${audios.map((_, i) => `[a${i}]`).join('')}concat=n=${audios.length}:v=0:a=1[aout]`);
+  return f;
+}
+
+/**
+ * Sisipkan efek (spectrum / particles / teks) di atas video dasar.
+ * fx = {layers, segs, fontFile, textFile}; region = bagian frame penuh yang dirender.
+ * Mengembalikan label video akhir, label audio yang di-map, dan filter tambahan.
+ */
+function applyFx({ fx, region, W, H, fps, total, audio, baseLabel, hasAudioGraph }) {
+  const act = fx ? FX.activeLayers(fx.layers, region) : [];
+  if (!act.length) return { active: false, filters: [], vlabel: baseLabel, amap: audio ? '[aout]' : null, needAudio: audio };
+  const spec = act.filter(l => l.type === 'spectrum').length, filters = [];
+  const taps = Array.from({ length: spec }, (_, i) => `fa${i}`);
+  let amap = audio ? '[aout]' : null;
+  if (spec) {
+    const outs = audio ? ['aout2', ...taps] : taps;
+    filters.push(outs.length === 1 ? `[aout]anull[${outs[0]}]` : `[aout]asplit=${outs.length}${outs.map(x => `[${x}]`).join('')}`);
+    if (audio) amap = '[aout2]';
+  }
+  const g = FX.buildFxGraph({ layers: act, region, W, H, fps, vin: baseLabel, ains: taps, segs: fx.segs || [], total, fontFile: fx.fontFile, textFile: fx.textFile });
+  filters.push(...g.filters);
+  return { active: true, filters, vlabel: g.vout, amap, needAudio: audio || spec > 0 };
+}
+
+const head = ['-y', '-hide_banner', '-loglevel', 'error', '-progress', 'pipe:1', '-nostats'];
+
+function xstackLayout(layout, w, h, cols) {
+  const parts = [];
+  for (let i = 0; i < 4; i++) parts.push(`${(i % cols) * w}_${Math.floor(i / cols) * h}`);
   return parts.join('|');
 }
 
-/**
- * @param {object} o
- * @param {(string|null)[]} o.videos  4 path video (null = slot hitam)
- * @param {string[]} o.audios         path file lagu berurutan
- * @param {number} o.total            total durasi detik
- * @param {string} o.layout           grid | cols | rows
- * @param {string} o.size             '1280x720' | '1920x1080'
- * @param {string} o.out              path mp4 keluaran
- */
-function buildArgs({ videos, audios, total, layout, size, out }) {
-  const { w, h, W, H } = cellSize(layout, size);
-  const args = ['-y', '-hide_banner', '-loglevel', 'error', '-progress', 'pipe:1', '-nostats'];
+/** Mode "Susun": 4 video berbeda → 1 video grid. */
+function buildArgs({ videos, audios, total, layout, profile, enc, audio = true, out, fx = null }) {
+  const { w: W, h: H, fps } = prof(profile), L = LAYOUTS[layout] || LAYOUTS.grid, w = W / L.cols, h = H / L.rows;
+  const fxo = applyFx({ fx, region: FX.FULL, W, H, fps, total, audio, baseLabel: 'vbase' });
+  const args = [...head];
   for (let i = 0; i < 4; i++) {
     if (videos[i]) args.push('-stream_loop', '-1', '-i', videos[i]);
-    else args.push('-f', 'lavfi', '-i', `color=c=black:s=${w}x${h}:r=30`);
+    else args.push('-f', 'lavfi', '-i', `color=c=black:s=${w}x${h}:r=${fps}`);
   }
-  audios.forEach(a => args.push('-i', a));
+  if (fxo.needAudio) audios.forEach(a => args.push('-i', a));
   const f = [];
-  for (let i = 0; i < 4; i++) f.push(`[${i}:v]scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},setsar=1,fps=30,format=yuv420p[v${i}]`);
-  f.push(`[v0][v1][v2][v3]xstack=inputs=4:layout=${xstackLayout(layout, size)}[vout]`);
-  audios.forEach((_, i) => f.push(`[${4 + i}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[a${i}]`));
-  f.push(`${audios.map((_, i) => `[a${i}]`).join('')}concat=n=${audios.length}:v=0:a=1[aout]`);
-  args.push('-filter_complex', f.join(';'), '-map', '[vout]', '-map', '[aout]',
-    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22', '-pix_fmt', 'yuv420p', '-r', '30',
-    '-c:a', 'aac', '-b:a', '192k', '-t', total.toFixed(3), '-movflags', '+faststart', out);
-  return { args, W, H };
-}
-
-const CELL_NAMES = ['Kiri atas', 'Kanan atas', 'Kiri bawah', 'Kanan bawah'];
-/**
- * Satu video sumber 16:9 berisi grid 2×2 → ambil 1 kotak (cell 0..3: KA, KN, KB, KNB),
- * perbesar ke 16:9 penuh, loop sampai total durasi lagu.
- */
-function buildSplitArgs({ source, cell, audios, total, size, out }) {
-  const [W, H] = SIZES[size] || SIZES['1920x1080'], col = cell % 2, row = Math.floor(cell / 2);
-  const args = ['-y', '-hide_banner', '-loglevel', 'error', '-progress', 'pipe:1', '-nostats', '-stream_loop', '-1', '-i', source];
-  audios.forEach(a => args.push('-i', a));
-  const f = [`[0:v]crop=w=trunc(iw/4)*2:h=trunc(ih/4)*2:x=${col}*trunc(iw/4)*2:y=${row}*trunc(ih/4)*2,scale=${W}:${H}:force_original_aspect_ratio=increase:flags=lanczos,crop=${W}:${H},setsar=1,fps=30,format=yuv420p[vout]`];
-  audios.forEach((_, i) => f.push(`[${1 + i}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[a${i}]`));
-  f.push(`${audios.map((_, i) => `[a${i}]`).join('')}concat=n=${audios.length}:v=0:a=1[aout]`);
-  args.push('-filter_complex', f.join(';'), '-map', '[vout]', '-map', '[aout]',
-    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-pix_fmt', 'yuv420p', '-r', '30',
-    '-c:a', 'aac', '-b:a', '192k', '-t', total.toFixed(3), '-movflags', '+faststart', out);
+  for (let i = 0; i < 4; i++) f.push(`[${i}:v]scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},setsar=1,fps=${fps},format=yuv420p[v${i}]`);
+  f.push(`[v0][v1][v2][v3]xstack=inputs=4:layout=${xstackLayout(layout, w, h, L.cols)}[${fxo.active ? 'vbase' : 'vout'}]`);
+  if (fxo.needAudio) f.push(...audioGraph(audios, 4));
+  f.push(...fxo.filters);
+  args.push('-filter_complex', f.join(';'), '-map', `[${fxo.active ? fxo.vlabel : 'vout'}]`);
+  if (audio) args.push('-map', fxo.amap);
+  args.push(...enc, '-t', total.toFixed(3), out);
   return { args };
 }
+
+/** Mode "Bagi": 1 video 16:9 dibagi 2×2 → ambil 1 bagian (cell 0..3), perbesar ke 16:9, loop sepanjang lagu. */
+function buildSplitArgs({ source, cell, audios, total, profile, enc, audio = true, out, fx = null }) {
+  const { w: W, h: H, fps } = prof(profile), col = cell % 2, row = Math.floor(cell / 2);
+  const fxo = applyFx({ fx, region: FX.REGIONS[cell], W, H, fps, total, audio, baseLabel: 'vbase' });
+  const args = [...head, '-stream_loop', '-1', '-i', source];
+  if (fxo.needAudio) audios.forEach(a => args.push('-i', a));
+  const f = [`[0:v]crop=w=trunc(iw/4)*2:h=trunc(ih/4)*2:x=${col}*trunc(iw/4)*2:y=${row}*trunc(ih/4)*2,scale=${W}:${H}:force_original_aspect_ratio=increase:flags=lanczos,crop=${W}:${H},setsar=1,fps=${fps},format=yuv420p[${fxo.active ? 'vbase' : 'vout'}]`];
+  if (fxo.needAudio) f.push(...audioGraph(audios, 1));
+  f.push(...fxo.filters);
+  args.push('-filter_complex', f.join(';'), '-map', `[${fxo.active ? fxo.vlabel : 'vout'}]`);
+  if (audio) args.push('-map', fxo.amap);
+  args.push(...enc, '-t', total.toFixed(3), out);
+  return { args };
+}
+
+// uji-encode 0,1 detik: hanya lolos kalau GPU/driver benar-benar ada
+const probeArgs = (engine) => ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=black:s=256x144:r=30:d=0.2', '-an', '-c:v', GPU_ENCODERS[engine], '-b:v', '500k', '-f', 'null', '-'];
 
 // "Duration: 00:03:12.45" dari keluaran `ffmpeg -i file`
 function parseDuration(text) {
@@ -74,4 +127,4 @@ function parseProgress(chunk) {
   return last;
 }
 
-module.exports = { LAYOUTS, SIZES, CELL_NAMES, buildArgs, buildSplitArgs, parseDuration, parseProgress };
+module.exports = { LAYOUTS, PROFILES, CELL_NAMES, GPU_ENCODERS, GPU_LABEL, encodeArgs, buildArgs, buildSplitArgs, probeArgs, parseDuration, parseProgress };

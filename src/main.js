@@ -5,7 +5,8 @@ const crypto = require('crypto');
 const os = require('os');
 const { pathToFileURL } = require('url');
 const { spawn } = require('child_process');
-const { buildArgs, buildSplitArgs, CELL_NAMES, parseDuration, parseProgress } = require('./videogrid');
+const { buildArgs, buildSplitArgs, encodeArgs, probeArgs, PROFILES, CELL_NAMES, GPU_LABEL, parseDuration, parseProgress } = require('./videogrid');
+const FX = require('./fx');
 
 // pertahankan folder data lama agar API key & Library dari kampunglaguponco tidak hilang
 app.setPath('userData', path.join(app.getPath('appData'), 'kampunglaguponco'));
@@ -188,7 +189,8 @@ function ffmpegBin() {
   } catch { /* pakai ffmpeg dari PATH */ }
   return 'ffmpeg';
 }
-let renderProc = null, renderCanceled = false;
+let renderProc = null, renderCanceled = false, gpuCache = null;
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 ipcMain.handle('video:pick', async (_e, multi = true) => {
   const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
@@ -197,6 +199,28 @@ ipcMain.handle('video:pick', async (_e, multi = true) => {
   });
   if (canceled) return [];
   return filePaths.map(p => ({ path: p, name: path.basename(p), url: pathToFileURL(p).href }));
+});
+ipcMain.handle('video:pickDir', async () => {
+  const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, { title: 'Pilih folder simpan video', properties: ['openDirectory', 'createDirectory'] });
+  return canceled ? null : filePaths[0];
+});
+
+// deteksi GPU: uji-encode kecil, hanya GPU yang benar-benar bisa dipakai yang lolos (hasil di-cache)
+function tryEncoder(engine) {
+  return new Promise((resolve) => {
+    const p = spawn(ffmpegBin(), probeArgs(engine), { windowsHide: true, stdio: 'ignore' });
+    const t = setTimeout(() => { p.kill(); resolve(false); }, 8000);
+    p.on('error', () => { clearTimeout(t); resolve(false); });
+    p.on('close', (code) => { clearTimeout(t); resolve(code === 0); });
+  });
+}
+ipcMain.handle('video:detect', async () => {
+  if (!gpuCache) {
+    let engine = null;
+    for (const e of ['nvenc', 'amf', 'qsv']) if (await tryEncoder(e)) { engine = e; break; }
+    gpuCache = { engine, label: engine ? GPU_LABEL[engine] : null, cores: os.cpus().length };
+  }
+  return gpuCache;
 });
 
 function probeDuration(file) {
@@ -228,52 +252,103 @@ async function prepareSongs(songs, tmp, send) {
   }
   return out;
 }
-function runFfmpeg(args, total, onPct) {
+// jalankan ffmpeg; mode "adem" menurunkan prioritas proses supaya PC tetap responsif & tidak panas
+function runFfmpeg(args, total, onPct, adem) {
   return new Promise((resolve, reject) => {
     let errText = '';
     renderProc = spawn(ffmpegBin(), args, { windowsHide: true });
+    try { os.setPriority(renderProc.pid, adem ? os.constants.priority.PRIORITY_BELOW_NORMAL : os.constants.priority.PRIORITY_NORMAL); } catch { /* tidak didukung */ }
     renderProc.stdout.on('data', d => { const t = parseProgress(d); if (t != null) onPct(Math.min(0.99, t / total)); });
     renderProc.stderr.on('data', d => { errText = (errText + d).slice(-1500); });
     renderProc.on('error', err => reject(new Error(err.code === 'ENOENT' ? 'ffmpeg tidak ditemukan. Jalankan "npm install" (paket ffmpeg-static) atau pasang ffmpeg.' : err.message)));
     renderProc.on('close', code => { renderProc = null; code === 0 ? resolve() : reject(new Error(renderCanceled ? 'Dibatalkan' : (errText.trim() || `ffmpeg berhenti dengan kode ${code}`))); });
   });
 }
+
+// ---- Efek (spectrum / particles / teks) ----
+const fontDir = () => process.platform === 'win32' ? path.join(process.env.WINDIR || 'C:\\Windows', 'Fonts') : process.platform === 'darwin' ? '/Library/Fonts' : '/usr/share/fonts/truetype/dejavu';
+function resolveFont(id) {
+  const want = FX.FONTS.find(f => f.id === id), dir = fontDir();
+  const cands = [want?.file, 'arialbd.ttf', 'segoeuib.ttf', 'tahomabd.ttf', 'arial.ttf', 'DejaVuSans-Bold.ttf'].filter(Boolean);
+  for (const c of cands) { const p = path.join(dir, c); if (fs.existsSync(p)) return p; }
+  throw new Error('Font untuk teks overlay tidak ditemukan di ' + dir);
+}
+// konteks efek untuk satu pekerjaan render; segs = [{start,end,title}] untuk {judul lagu}
+function makeFx(layers, tmp, segs) {
+  const clean = FX.sanitizeLayers(layers).filter(l => l.on !== false);
+  if (!clean.length) return null;
+  let n = 0;
+  return {
+    layers: clean, segs,
+    fontFile: (id) => resolveFont(id),
+    textFile: (txt) => { const f = path.join(tmp, `t${n++}.txt`); fs.writeFileSync(f, txt, 'utf8'); return f; }
+  };
+}
+const makeSegs = (picked, songs, order) => { let t = 0; return picked.map((x, i) => { const seg = { start: t, end: t + x.dur, title: songs[order ? order[i] : i]?.title || '' }; t += x.dur; return seg; }); };
+
 const uniquePath = (dir, name) => {
   let p = path.join(dir, name), n = 2; const ext = path.extname(name), base = path.basename(name, ext);
   while (fs.existsSync(p)) p = path.join(dir, `${base}-${n++}${ext}`);
   return p;
 };
+const safeName = (s) => String(s || '').replace(/\.mp4$/i, '').replace(/[<>:"/\\|?*\x00-\x1f]/g, '').trim().slice(0, 80) || 'video-grid';
+
+// Satu pekerjaan render dengan GPU; kalau GPU gagal (driver/sesi penuh) otomatis ulang dengan CPU
+async function renderJob({ makeArgs, total, label, base, span, send, opts, state }) {
+  const adem = opts.load !== 'cepat', cores = os.cpus().length;
+  const attempt = async (engine) => {
+    const enc = encodeArgs({ engine, profile: opts.profile, kf: opts.kf, audio: opts.audio, load: opts.load, cores });
+    await runFfmpeg(makeArgs(enc), total, (f) => send({ phase: label, pct: Math.round((base + f * span) * 100) }), adem);
+  };
+  const engine = opts.engine !== 'cpu' && !state.gpuFailed ? opts.engine : 'cpu';
+  try { await attempt(engine); }
+  catch (err) {
+    if (renderCanceled || engine === 'cpu') throw err;
+    state.gpuFailed = true;
+    send({ phase: 'GPU gagal, pindah ke CPU…', pct: Math.round(base * 100) });
+    await attempt('cpu');
+  }
+}
+function checkOpts(o) {
+  if (!o || !o.dir || !fs.existsSync(o.dir)) throw new Error('Pilih folder simpan dulu (tombol Browse).');
+  if (!PROFILES[o.profile]) throw new Error('Target render tidak valid.');
+  o.kf = [1, 2, 3, 4].includes(Number(o.kf)) ? Number(o.kf) : 2;
+  o.engine = ['nvenc', 'amf', 'qsv'].includes(o.engine) ? o.engine : 'cpu';
+  return o;
+}
 
 ipcMain.handle('video:cancel', async () => { renderCanceled = true; if (renderProc) renderProc.kill('SIGKILL'); return true; });
 ipcMain.handle('video:reveal', async (_e, file) => { if (typeof file === 'string' && fs.existsSync(file)) shell.showItemInFolder(file); });
 
-// Mode "Potong": 1 video sumber berisi grid 2×2 → N klip (tiap klip = 1 kotak, di-loop sepanjang lagu)
-ipcMain.handle('video:renderSplit', async (e, { source, jobs, songs, size }) => {
+// Mode "Bagi": 1 video 16:9 dibagi 2×2 → N video (tiap video = 1 bagian, di-loop sepanjang lagu)
+ipcMain.handle('video:renderSplit', async (e, { source, jobs, songs, opts, fx: fxLayers }) => {
   if (renderProc) throw new Error('Render lain masih berjalan.');
+  opts = checkOpts(opts);
   if (!source || !fs.existsSync(source)) throw new Error('Video sumber tidak ditemukan.');
   if (!Array.isArray(songs) || !songs.length) throw new Error('Tambahkan minimal 1 lagu.');
-  if (!Array.isArray(jobs) || !jobs.length) throw new Error('Pilih minimal 1 klip.');
-  const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, { title: 'Pilih folder untuk menyimpan video', properties: ['openDirectory', 'createDirectory'] });
-  if (canceled || !filePaths[0]) return { canceled: true };
-  const dir = filePaths[0], send = (d) => { try { e.sender.send('video:progress', d); } catch { /* jendela ditutup */ } };
+  if (!Array.isArray(jobs) || !jobs.length) throw new Error('Pilih minimal 1 bagian grid.');
+  const send = (d) => { try { e.sender.send('video:progress', d); } catch { /* jendela ditutup */ } };
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ponco-render-'));
   renderCanceled = false;
-  const files = [];
+  const files = [], state = { gpuFailed: false }, name = safeName(opts.name);
   try {
     const prepared = await prepareSongs(songs, tmp, send);
     for (let k = 0; k < jobs.length; k++) {
       const { cell, order } = jobs[k];
       const picked = order.map(i => prepared[i]).filter(Boolean);
       const total = picked.reduce((s, x) => s + x.dur, 0);
-      const out = uniquePath(dir, `video-grid-${cell + 1}-${CELL_NAMES[cell].toLowerCase().replace(/\s+/g, '-')}.mp4`);
-      const { args } = buildSplitArgs({ source, cell, audios: picked.map(x => x.file), total, size, out });
+      const out = uniquePath(opts.dir, `${name}-${cell + 1}-${CELL_NAMES[cell].toLowerCase().replace(/\s+/g, '-')}.mp4`);
       const label = `Video ${k + 1}/${jobs.length} (${CELL_NAMES[cell]})`;
-      send({ phase: label, pct: Math.round(k / jobs.length * 100) });
-      await runFfmpeg(args, total, (f) => send({ phase: label, pct: Math.round((k + f) / jobs.length * 100) }));
+      if (k > 0 && opts.load !== 'cepat') {   // jeda singkat antar video supaya GPU/CPU sempat turun suhunya
+        send({ phase: 'Jeda singkat agar PC tetap adem…', pct: Math.round(k / jobs.length * 100) });
+        await sleep(4000);
+        if (renderCanceled) throw new Error('Dibatalkan');
+      }
+      await renderJob({ makeArgs: (enc) => buildSplitArgs({ source, cell, audios: picked.map(x => x.file), total, profile: opts.profile, enc, audio: opts.audio, out, fx: makeFx(fxLayers, tmp, makeSegs(picked, songs, order)) }).args, total, label, base: k / jobs.length, span: 1 / jobs.length, send, opts, state });
       files.push(out);
     }
     send({ phase: 'Selesai', pct: 100 });
-    return { canceled: false, files, dir };
+    return { canceled: false, files, dir: opts.dir, gpuFailed: state.gpuFailed };
   } catch (err) {
     if (renderCanceled) { files.forEach(f => { try { fs.unlinkSync(f); } catch { /* sudah hilang */ } }); return { canceled: true }; }
     throw err;
@@ -284,26 +359,24 @@ ipcMain.handle('video:renderSplit', async (e, { source, jobs, songs, size }) => 
 });
 
 // Mode "Susun": 4 video berbeda → 1 video grid
-ipcMain.handle('video:render', async (e, { songs, videos, layout, size }) => {
+ipcMain.handle('video:render', async (e, { songs, videos, layout, opts, fx: fxLayers }) => {
   if (renderProc) throw new Error('Render lain masih berjalan.');
+  opts = checkOpts(opts);
   if (!Array.isArray(songs) || !songs.length) throw new Error('Tambahkan minimal 1 lagu.');
   if (!Array.isArray(videos) || videos.length !== 4 || !videos.some(Boolean)) throw new Error('Pilih minimal 1 video.');
   for (const v of videos) if (v && !fs.existsSync(v)) throw new Error(`Video tidak ditemukan: ${path.basename(v)}`);
-  const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, { title: 'Simpan video', defaultPath: 'video-grid.mp4', filters: [{ name: 'MP4', extensions: ['mp4'] }] });
-  if (canceled || !filePath) return { canceled: true };
   const send = (d) => { try { e.sender.send('video:progress', d); } catch { /* jendela ditutup */ } };
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ponco-render-'));
   renderCanceled = false;
+  const out = uniquePath(opts.dir, `${safeName(opts.name)}.mp4`), state = { gpuFailed: false };
   try {
     const prepared = await prepareSongs(songs, tmp, send);
     const total = prepared.reduce((s, x) => s + x.dur, 0);
-    const { args } = buildArgs({ videos, audios: prepared.map(x => x.file), total, layout, size, out: filePath });
-    send({ phase: 'Merender video…', pct: 0 });
-    await runFfmpeg(args, total, (f) => send({ phase: 'Merender video…', pct: Math.round(f * 100) }));
+    await renderJob({ makeArgs: (enc) => buildArgs({ videos, audios: prepared.map(x => x.file), total, layout, profile: opts.profile, enc, audio: opts.audio, out, fx: makeFx(fxLayers, tmp, makeSegs(prepared, songs, null)) }).args, total, label: 'Merender video…', base: 0, span: 1, send, opts, state });
     send({ phase: 'Selesai', pct: 100 });
-    return { canceled: false, files: [filePath], dir: path.dirname(filePath) };
+    return { canceled: false, files: [out], dir: opts.dir, gpuFailed: state.gpuFailed };
   } catch (err) {
-    if (renderCanceled) { try { fs.unlinkSync(filePath); } catch { /* belum ada */ } return { canceled: true }; }
+    if (renderCanceled) { try { fs.unlinkSync(out); } catch { /* belum ada */ } return { canceled: true }; }
     throw err;
   } finally {
     renderProc = null;
