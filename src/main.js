@@ -6,6 +6,7 @@ const os = require('os');
 const { pathToFileURL } = require('url');
 const { spawn } = require('child_process');
 const { buildArgs, buildSplitArgs, encodeArgs, probeArgs, PROFILES, CELL_NAMES, GPU_LABEL, parseDuration, parseProgress } = require('./videogrid');
+const { runFfmpeg: runFfmpegSafe } = require('./ffrun');
 const FX = require('./fx');
 
 // pertahankan folder data lama agar API key & Library dari kampunglaguponco tidak hilang
@@ -272,22 +273,14 @@ async function prepareSongs(songs, tmp, send) {
   }
   return out;
 }
-// jalankan ffmpeg; mode "adem" menurunkan prioritas proses supaya PC tetap responsif & tidak panas
+// jalankan ffmpeg (dengan pengaman anti-menggantung, lihat ffrun.js); mode "adem" menurunkan prioritas proses
 function runFfmpeg(args, total, onPct, adem) {
-  return new Promise((resolve, reject) => {
-    let errText = '';
-    renderProc = spawn(ffmpegBin(), args, { windowsHide: true });
-    try { os.setPriority(renderProc.pid, adem ? os.constants.priority.PRIORITY_BELOW_NORMAL : os.constants.priority.PRIORITY_NORMAL); } catch { /* tidak didukung */ }
-    const t0 = Date.now();
-    renderProc.stdout.on('data', d => {
-      const t = parseProgress(d); if (t == null) return;
-      const el = (Date.now() - t0) / 1000, speed = el > 2 && t > 0 ? t / el : 0;   // x kecepatan real-time
-      onPct(Math.min(0.99, t / total), speed ? { speed, eta: Math.max(0, (total - t) / speed) } : null);
-    });
-    renderProc.stderr.on('data', d => { errText = (errText + d).slice(-1500); });
-    renderProc.on('error', err => reject(new Error(err.code === 'ENOENT' ? 'ffmpeg tidak ditemukan. Jalankan "npm install" (paket ffmpeg-static) atau pasang ffmpeg.' : err.message)));
-    renderProc.on('close', code => { renderProc = null; code === 0 ? resolve() : reject(new Error(renderCanceled ? 'Dibatalkan' : (errText.trim() || `ffmpeg berhenti dengan kode ${code}`))); });
-  });
+  return runFfmpegSafe({
+    bin: ffmpegBin(), args, total, onPct,
+    priority: adem ? os.constants.priority.PRIORITY_BELOW_NORMAL : os.constants.priority.PRIORITY_NORMAL,
+    onSpawn: (p) => { renderProc = p; },
+    isCanceled: () => renderCanceled
+  }).finally(() => { renderProc = null; });
 }
 
 // ---- Efek (spectrum / particles / teks) ----
@@ -334,7 +327,7 @@ async function renderJob({ makeArgs, total, label, base, span, send, opts, state
   catch (err) {
     if (renderCanceled || engine === 'cpu') throw err;
     state.gpuFailed = true;
-    send({ phase: 'GPU gagal, pindah ke CPU…', pct: Math.round(base * 100) });
+    send({ phase: err.hang ? 'GPU macet di akhir, diulang dengan CPU…' : 'GPU gagal, pindah ke CPU…', pct: Math.round(base * 100) });
     await attempt('cpu');
   }
 }

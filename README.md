@@ -1,4 +1,4 @@
-# poncomodslagu v1.13.2
+# poncomodslagu v1.13.3
 
 Aplikasi desktop (Electron) untuk membuat lagu dengan Kie.ai Music API. Tema hitam-emas, layout 3 panel
 (Komposer · Library · Detail) dengan pemutar di bawah.
@@ -7,11 +7,12 @@ Aplikasi desktop (Electron) untuk membuat lagu dengan Kie.ai Music API. Tema hit
 
 - **Preview hasil asli** (Video Grid → Efek Visual): tombol render 6 detik memakai filtergraph yang sama persis dengan render akhir, jadi posisi, ukuran, warna, dan audio sama 100%. Preview animasi di kotak hanya perkiraan.
 
-## Perubahan v1.13.1–1.13.2
+## Perubahan v1.13.1–1.13.3
 - **Pilih bagian yang dirender**: tombol **1 · 2 · 3 · 4 · Semua** (bisa pilih lebih dari satu, mis. hanya 2 dan 3). Nama file hasil memuat nomor bagian.
 - **Urutan lagu diacak tiap video** (default). Setiap kali tombol Render ditekan, playlist diacak ulang, dan tiap bagian mendapat urutan berbeda (selama jumlah lagu cukup untuk membuat urutan berbeda). Pilih "Sesuai playlist" untuk mematikan.
 - **Efek Hati**: bentuk hati sebelumnya rusak (mirip telinga) dan hanya muncul 1–2 buah; kini bentuknya benar dan jumlahnya wajar. Bokeh juga ditambah.
 - **Spectrum ring** (Circle Ring, Ring Line, Wave Ring, Dot/Inner/Double/Flower Ring, Tilt Ring): ring tidak lagi terpotong kotak layer; batang tampil ke dalam dan ke luar.
+- **Anti-macet 99% (v1.13.3)**: kalau ffmpeg sudah sampai ujung durasi tapi tidak menutup file (sering terjadi pada encoder GPU), aplikasi menunggu 25 detik, lalu mengirim perintah berhenti rapi; bila tetap menggantung, render otomatis diulang dengan CPU. Render tanpa kemajuan 4 menit juga dihentikan dengan pesan error, tidak menggantung selamanya.
 - **Progress render** kini menampilkan kecepatan (x real-time) dan perkiraan sisa waktu; di 99% tertulis "menyelesaikan file…". Efek particles dihitung CPU sehingga berat: pakai mode Cepat & kualitas Hemat untuk mempercepat.
 - Preview animasi di kotak kini memakai jumlah & ukuran partikel yang sama dengan render. Tetap perkiraan: bentuk spectrum asli mengikuti audio, jadi gunakan **Preview hasil asli** untuk hasil pasti.
 
@@ -45,7 +46,7 @@ npm start
 
 ## Build MSI via GitHub Actions
 1. Upload seluruh isi folder ke repository GitHub (termasuk `.github`).
-2. `git tag v1.13.2 && git push origin v1.13.2` — atau jalankan manual dari tab **Actions** → **Build Windows MSI**.
+2. `git tag v1.13.3 && git push origin v1.13.3` — atau jalankan manual dari tab **Actions** → **Build Windows MSI**.
 3. Download artifact `.msi` setelah selesai.
 
 ## Catatan
