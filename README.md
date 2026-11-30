@@ -1,4 +1,4 @@
-# poncomodslagu v1.13.4
+# poncomodslagu v1.13.5
 
 Aplikasi desktop (Electron) untuk membuat lagu dengan Kie.ai Music API. Tema hitam-emas, layout 3 panel
 (Komposer · Library · Detail) dengan pemutar di bawah.
@@ -7,7 +7,7 @@ Aplikasi desktop (Electron) untuk membuat lagu dengan Kie.ai Music API. Tema hit
 
 - **Preview hasil asli** (Video Grid → Efek Visual): tombol render 6 detik memakai filtergraph yang sama persis dengan render akhir, jadi posisi, ukuran, warna, dan audio sama 100%. Preview animasi di kotak hanya perkiraan.
 
-## v1.13.4
+## v1.13.4–1.13.5
 - **Semua format audio bisa dimasukkan** lewat "Masukkan lagu sendiri dari komputer / device": tidak lagi dibatasi ekstensi. File dicek isinya lewat ffmpeg (mp3, wav, m4a, flac, ogg, opus, wma, amr, aiff, mka, 3gp, bahkan audio dari video). Dialog punya filter "Semua file". File yang bukan audio dilewati dengan pesan.
 
 ## Perubahan v1.13.1–1.13.3
@@ -49,7 +49,7 @@ npm start
 
 ## Build MSI via GitHub Actions
 1. Upload seluruh isi folder ke repository GitHub (termasuk `.github`).
-2. `git tag v1.13.4 && git push origin v1.13.4` — atau jalankan manual dari tab **Actions** → **Build Windows MSI**.
+2. `git tag v1.13.5 && git push origin v1.13.5` — atau jalankan manual dari tab **Actions** → **Build Windows MSI**.
 3. Download artifact `.msi` setelah selesai.
 
 ## Catatan
