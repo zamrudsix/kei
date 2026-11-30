@@ -278,7 +278,12 @@ function runFfmpeg(args, total, onPct, adem) {
     let errText = '';
     renderProc = spawn(ffmpegBin(), args, { windowsHide: true });
     try { os.setPriority(renderProc.pid, adem ? os.constants.priority.PRIORITY_BELOW_NORMAL : os.constants.priority.PRIORITY_NORMAL); } catch { /* tidak didukung */ }
-    renderProc.stdout.on('data', d => { const t = parseProgress(d); if (t != null) onPct(Math.min(0.99, t / total)); });
+    const t0 = Date.now();
+    renderProc.stdout.on('data', d => {
+      const t = parseProgress(d); if (t == null) return;
+      const el = (Date.now() - t0) / 1000, speed = el > 2 && t > 0 ? t / el : 0;   // x kecepatan real-time
+      onPct(Math.min(0.99, t / total), speed ? { speed, eta: Math.max(0, (total - t) / speed) } : null);
+    });
     renderProc.stderr.on('data', d => { errText = (errText + d).slice(-1500); });
     renderProc.on('error', err => reject(new Error(err.code === 'ENOENT' ? 'ffmpeg tidak ditemukan. Jalankan "npm install" (paket ffmpeg-static) atau pasang ffmpeg.' : err.message)));
     renderProc.on('close', code => { renderProc = null; code === 0 ? resolve() : reject(new Error(renderCanceled ? 'Dibatalkan' : (errText.trim() || `ffmpeg berhenti dengan kode ${code}`))); });
@@ -318,7 +323,11 @@ async function renderJob({ makeArgs, total, label, base, span, send, opts, state
   const adem = opts.load !== 'cepat', cores = os.cpus().length;
   const attempt = async (engine) => {
     const enc = encodeArgs({ engine, profile: opts.profile, kf: opts.kf, audio: opts.audio, load: opts.load, cores });
-    await runFfmpeg(makeArgs(enc), total, (f) => send({ phase: label, pct: Math.round((base + f * span) * 100) }), adem);
+    await runFfmpeg(makeArgs(enc), total, (f, info) => {
+      const mm = (x) => `${Math.floor(x / 60)}:${String(Math.round(x % 60)).padStart(2, '0')}`;
+      const extra = f >= 0.99 ? ' · menyelesaikan file…' : info ? ` · ${info.speed.toFixed(2)}x · sisa ±${mm(info.eta)}` : '';
+      send({ phase: label + extra, pct: Math.round((base + f * span) * 100) });
+    }, adem);
   };
   const engine = opts.engine !== 'cpu' && !state.gpuFailed ? opts.engine : 'cpu';
   try { await attempt(engine); }
