@@ -1210,21 +1210,21 @@ function fxRenderInsp() {
 }
 const fxAll = () => { fxRenderTabs(); fxRenderBg(); fxRenderGrid(); fxRenderLayers(); fxRenderChips(); fxRenderInsp(); };
 /* undo / redo (snapshot seluruh set efek) */
-const fxHist = { stack: [JSON.stringify(vg.fx.sets)], i: 0, t: 0 };
+const fxHist = { stack: [JSON.stringify(vg.fx.sets)], i: 0, t: 0, key: '' };
 const fxClip = { items: [], n: 0 };
-function fxSave() {
+function fxSave(key) {   // key = jenis aksi kontinu (drag/slider/ketik) -> digabung jadi 1 langkah undo; tanpa key = selalu langkah baru
   saveVG();
   const snap = JSON.stringify(vg.fx.sets);
   if (snap === fxHist.stack[fxHist.i]) return;
   const now = Date.now();
   fxHist.stack.length = fxHist.i + 1;
-  if (now - fxHist.t < 450 && fxHist.i > 0) fxHist.stack[fxHist.i] = snap;   // geseran slider / drag digabung jadi 1 langkah
+  if (key && key === fxHist.key && now - fxHist.t < 700 && fxHist.i > 0) fxHist.stack[fxHist.i] = snap;   // geseran slider / drag digabung jadi 1 langkah
   else { fxHist.stack.push(snap); fxHist.i++; if (fxHist.stack.length > 60) { fxHist.stack.shift(); fxHist.i--; } }
-  fxHist.t = now;
+  fxHist.t = now; fxHist.key = key || '';
 }
 function fxHistGo(d) {
   const i = fxHist.i + d; if (i < 0 || i >= fxHist.stack.length) return;
-  fxHist.i = i; fxHist.t = 0;
+  fxHist.i = i; fxHist.t = 0; fxHist.key = '';
   vg.fx.sets = JSON.parse(fxHist.stack[i]);
   if (!fxLayer(fxSel)) fxSel = null;
   saveVG(); fxAll();
@@ -1276,8 +1276,8 @@ $('fxInsp').addEventListener('input', (e) => {
     const v = Number(t.value); t.nextElementSibling.textContent = v + '%';
     if (k === 'size') l.size = v / 100; else l[k] = v / 100;
     if (k === 'den' || k === 'spd') fxMock.delete(l.id);
-    fxSave(); fxRenderLayers();
-  } else if (t.tagName === 'INPUT' && t.type === 'text') { l.text = t.value; fxSave(); fxRenderLayers(); fxRenderChips(); }
+    fxSave('r:' + l.id + k); fxRenderLayers();
+  } else if (t.tagName === 'INPUT' && t.type === 'text') { l.text = t.value; fxSave('t:' + l.id); fxRenderLayers(); fxRenderChips(); }
 });
 $('fxInsp').addEventListener('change', (e) => {
   const l = fxLayer(fxSel), t = e.target, k = t.dataset.k; if (!l || !k) return;
@@ -1332,7 +1332,7 @@ window.addEventListener('keydown', (e) => {
   if (dir) {
     e.preventDefault(); const l = fxLayer(fxSel), st = e.shiftKey ? 0.05 : 0.005;
     l.x = Math.min(1.1, Math.max(-0.1, l.x + dir[0] * st)); l.y = Math.min(1.1, Math.max(-0.1, l.y + dir[1] * st));
-    fxSave(); fxRenderLayersKeepSel(); fxRenderInsp();
+    fxSave('a:' + l.id); fxRenderLayersKeepSel(); fxRenderInsp();
   }
 });
 window.addEventListener('keyup', (e) => { if (e.key === 'Control') $('fxStage').classList.remove('ctrl'); });
@@ -1363,7 +1363,7 @@ $('fxLayers').addEventListener('pointerdown', (e) => {
     }
     fxRenderLayersKeepSel();
   };
-  const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); fxSave(); fxRenderInsp(); };
+  const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); fxSave('d:' + l.id); fxRenderInsp(); };
   window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
 });
 function fxRenderLayersKeepSel() {   // update posisi tanpa membangun ulang (supaya drag mulus)
