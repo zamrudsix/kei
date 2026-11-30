@@ -21,21 +21,23 @@ const prof = (k) => PROFILES[k] || PROFILES['720'];
  * @param {string} o.profile '720' | '1080'
  * @param {number} o.kf      interval keyframe (detik)
  * @param {boolean} o.audio  AAC 160k / tanpa audio
- * @param {string} o.load    'adem' (hemat resource) | 'cepat'
+ * @param {string} o.load    'adem' (hemat resource) | 'cepat' | 'brutal' (secepat mungkin: semua core, preset tercepat, filter diringankan)
  * @param {number} o.cores   jumlah core CPU
  */
 function encodeArgs({ engine = 'cpu', profile = '720', kf = 2, audio = true, load = 'adem', cores = 4 }) {
-  const { kbps, fps } = prof(profile), k = `${kbps}k`, buf = `${kbps * 2}k`, gop = String(Math.round(fps * kf)), adem = load === 'adem';
+  const { kbps, fps } = prof(profile), k = `${kbps}k`, buf = `${kbps * 2}k`, gop = String(Math.round(fps * kf)), adem = load === 'adem', brutal = load === 'brutal';
   const a = [];
-  if (engine === 'nvenc') a.push('-c:v', 'h264_nvenc', '-preset', adem ? 'p2' : 'p4', '-rc', 'cbr', '-b:v', k, '-maxrate', k, '-bufsize', buf, '-g', gop, '-forced-idr', '1');
-  else if (engine === 'amf') a.push('-c:v', 'h264_amf', '-usage', 'transcoding', '-quality', adem ? 'speed' : 'balanced', '-rc', 'cbr', '-b:v', k, '-maxrate', k, '-bufsize', buf, '-g', gop);
-  else if (engine === 'qsv') a.push('-c:v', 'h264_qsv', '-preset', adem ? 'veryfast' : 'medium', '-b:v', k, '-maxrate', k, '-bufsize', buf, '-g', gop);
+  if (engine === 'nvenc') a.push('-c:v', 'h264_nvenc', '-preset', brutal ? 'p1' : adem ? 'p2' : 'p4', '-rc', 'cbr', '-b:v', k, '-maxrate', k, '-bufsize', buf, '-g', gop, '-forced-idr', '1', ...(brutal ? ['-bf', '0'] : []));
+  else if (engine === 'amf') a.push('-c:v', 'h264_amf', '-usage', 'transcoding', '-quality', adem || brutal ? 'speed' : 'balanced', '-rc', 'cbr', '-b:v', k, '-maxrate', k, '-bufsize', buf, '-g', gop, ...(brutal ? ['-bf', '0'] : []));
+  else if (engine === 'qsv') a.push('-c:v', 'h264_qsv', '-preset', brutal || adem ? 'veryfast' : 'medium', '-b:v', k, '-maxrate', k, '-bufsize', buf, '-g', gop, ...(brutal ? ['-look_ahead', '0', '-bf', '0'] : []));
   else {
-    const threads = adem ? Math.max(1, Math.floor(cores / 2)) : 0;   // 0 = semua core
-    a.push('-c:v', 'libx264', '-preset', 'veryfast', '-b:v', k, '-minrate', k, '-maxrate', k, '-bufsize', buf, '-x264-params', 'nal-hrd=cbr:force-cfr=1', '-g', gop, '-sc_threshold', '0', '-threads', String(threads));
+    // adem = setengah core · cepat = semua core · brutal = semua core (atau jatahnya kalau render paralel) + preset ultrafast
+    const threads = adem ? Math.max(1, Math.floor(cores / 2)) : brutal ? Math.max(1, cores) : 0;
+    a.push('-c:v', 'libx264', '-preset', brutal ? 'ultrafast' : 'veryfast', '-b:v', k, '-minrate', k, '-maxrate', k, '-bufsize', buf, '-x264-params', 'nal-hrd=cbr:force-cfr=1', '-g', gop, '-sc_threshold', '0', '-threads', String(threads));
   }
   a.push('-force_key_frames', `expr:gte(t,n_forced*${kf})`, '-pix_fmt', 'yuv420p', '-r', String(fps));
   if (adem) a.push('-filter_threads', '2', '-filter_complex_threads', '2');
+  else if (brutal) a.push('-filter_threads', String(Math.max(2, cores)), '-filter_complex_threads', String(Math.max(2, cores)));
   if (audio) a.push('-c:a', 'aac', '-b:a', '160k'); else a.push('-an');
   a.push('-movflags', '+faststart');
   return a;
@@ -52,7 +54,7 @@ function audioGraph(audios, firstIdx) {
  * fx = {layers, segs, fontFile, textFile}; region = bagian frame penuh yang dirender.
  * Mengembalikan label video akhir, label audio yang di-map, dan filter tambahan.
  */
-function applyFx({ fx, region, W, H, fps, total, audio, baseLabel, hasAudioGraph }) {
+function applyFx({ fx, region, W, H, fps, total, audio, baseLabel, hasAudioGraph, fast = false }) {
   const act = fx ? FX.activeLayers(fx.layers, region) : [];
   if (!act.length) return { active: false, filters: [], vlabel: baseLabel, amap: audio ? '[aout]' : null, needAudio: audio };
   const spec = FX.tapCount(act), filters = [];
@@ -64,7 +66,8 @@ function applyFx({ fx, region, W, H, fps, total, audio, baseLabel, hasAudioGraph
     if (audio) amap = '[aout2]';
   }
   const g = FX.buildFxGraph({ layers: act, region, W, H, fps, vin: baseLabel, ains: taps, segs: fx.segs || [], total, fontFile: fx.fontFile, textFile: fx.textFile });
-  filters.push(...g.filters);
+  // mode brutal: FFT spectrum lebih ringan (jendela 2048, overlap 0.6) -> separuh beban hitung, tampilan nyaris sama
+  filters.push(...(fast ? g.filters.map(x => x.replace(/win_size=4096/g, 'win_size=2048').replace(/overlap=0\.8/g, 'overlap=0.6')) : g.filters));
   return { active: true, filters, vlabel: g.vout, amap, needAudio: audio || spec > 0 };
 }
 
@@ -77,9 +80,9 @@ function xstackLayout(layout, w, h, cols) {
 }
 
 /** Mode "Susun": 4 video berbeda → 1 video grid. */
-function buildArgs({ videos, audios, total, layout, profile, enc, audio = true, out, fx = null }) {
+function buildArgs({ videos, audios, total, layout, profile, enc, audio = true, out, fx = null, fast = false }) {
   const { w: W, h: H, fps } = prof(profile), L = LAYOUTS[layout] || LAYOUTS.grid, w = W / L.cols, h = H / L.rows;
-  const fxo = applyFx({ fx, region: FX.FULL, W, H, fps, total, audio, baseLabel: 'vbase' });
+  const fxo = applyFx({ fx, region: FX.FULL, W, H, fps, total, audio, baseLabel: 'vbase', fast });
   const args = [...head];
   for (let i = 0; i < 4; i++) {
     if (videos[i]) args.push('-stream_loop', '-1', '-i', videos[i]);
@@ -87,7 +90,7 @@ function buildArgs({ videos, audios, total, layout, profile, enc, audio = true, 
   }
   if (fxo.needAudio) audios.forEach(a => args.push('-i', a));
   const f = [];
-  for (let i = 0; i < 4; i++) f.push(`[${i}:v]scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},setsar=1,fps=${fps},format=yuv420p[v${i}]`);
+  for (let i = 0; i < 4; i++) f.push(`[${i}:v]scale=${w}:${h}:force_original_aspect_ratio=increase${fast ? ':flags=bilinear' : ''},crop=${w}:${h},setsar=1,fps=${fps},format=yuv420p[v${i}]`);
   f.push(`[v0][v1][v2][v3]xstack=inputs=4:layout=${xstackLayout(layout, w, h, L.cols)}[${fxo.active ? 'vbase' : 'vout'}]`);
   if (fxo.needAudio) f.push(...audioGraph(audios, 4));
   f.push(...fxo.filters);
@@ -98,12 +101,12 @@ function buildArgs({ videos, audios, total, layout, profile, enc, audio = true, 
 }
 
 /** Mode "Bagi": 1 video 16:9 dibagi 2×2 → ambil 1 bagian (cell 0..3), perbesar ke 16:9, loop sepanjang lagu. */
-function buildSplitArgs({ source, cell, audios, total, profile, enc, audio = true, out, fx = null }) {
+function buildSplitArgs({ source, cell, audios, total, profile, enc, audio = true, out, fx = null, fast = false }) {
   const { w: W, h: H, fps } = prof(profile), col = cell % 2, row = Math.floor(cell / 2);
-  const fxo = applyFx({ fx, region: FX.FULL, W, H, fps, total, audio, baseLabel: 'vbase' });
+  const fxo = applyFx({ fx, region: FX.FULL, W, H, fps, total, audio, baseLabel: 'vbase', fast });
   const args = [...head, '-stream_loop', '-1', '-i', source];
   if (fxo.needAudio) audios.forEach(a => args.push('-i', a));
-  const f = [`[0:v]crop=w=trunc(iw/4)*2:h=trunc(ih/4)*2:x=${col}*trunc(iw/4)*2:y=${row}*trunc(ih/4)*2,scale=${W}:${H}:force_original_aspect_ratio=increase:flags=lanczos,crop=${W}:${H},setsar=1,fps=${fps},format=yuv420p[${fxo.active ? 'vbase' : 'vout'}]`];
+  const f = [`[0:v]crop=w=trunc(iw/4)*2:h=trunc(ih/4)*2:x=${col}*trunc(iw/4)*2:y=${row}*trunc(ih/4)*2,scale=${W}:${H}:force_original_aspect_ratio=increase:flags=${fast ? 'bilinear' : 'lanczos'},crop=${W}:${H},setsar=1,fps=${fps},format=yuv420p[${fxo.active ? 'vbase' : 'vout'}]`];
   if (fxo.needAudio) f.push(...audioGraph(audios, 1));
   f.push(...fxo.filters);
   args.push('-filter_complex', f.join(';'), '-map', `[${fxo.active ? fxo.vlabel : 'vout'}]`);

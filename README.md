@@ -1,7 +1,14 @@
-# poncomodslagu v1.13.5
+# poncomodslagu v1.14.0
 
 Aplikasi desktop (Electron) untuk membuat lagu dengan Kie.ai Music API. Tema hitam-emas, layout 3 panel
 (Komposer · Library · Detail) dengan pemutar di bawah.
+
+## v1.14.0 — Render Brutal
+Video Grid → **Beban** sekarang punya 3 pilihan: Adem ★ · Cepat · **Brutal 🔥**.
+- **Brutal** = semua core CPU, prioritas proses tinggi, preset encoder tercepat (x264 ultrafast / NVENC p1 / AMF speed / QSV tanpa lookahead), tanpa B-frame, scaling bilinear, FFT spectrum diringankan (win 2048), tanpa jeda antar video.
+- **Beberapa video dirender bersamaan** (hanya Brutal): GPU maks 3 sekaligus, CPU setengah jumlah core (maks 4). Progress digabung jadi satu bar.
+- Kalau satu video gagal, semua proses dihentikan dan file setengah jadi dibuang; yang sudah selesai tetap.
+- Trade-off: PC lebih panas/berat, file sedikit lebih besar. Adem & Cepat tidak berubah.
 
 - **Lagu sendiri di Video Grid**: tombol "Masukkan lagu sendiri dari komputer / device" (semua format audio yang dikenali ffmpeg: mp3, wav, m4a, flac, ogg, opus, aac, wma, amr, aiff, dll.; pilih "Semua file" di dialog untuk format lain) langsung masuk playlist, bisa dicampur dengan lagu hasil Kie.ai.
 

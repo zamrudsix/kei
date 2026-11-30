@@ -79,7 +79,7 @@
       <button class="nav" id="navSettings"><svg class="ic"><use href="#i-sliders"/></svg><span>Pengaturan</span></button>
     </nav>
 
-    <div class="side-foot">poncomodslagu · v1.13.5</div>
+    <div class="side-foot">poncomodslagu · v1.14.0</div>
   </aside>
 
   <!-- ============ STAGE ============ -->
@@ -418,8 +418,8 @@
             <div class="vr"><label class="vtoggle"><input type="checkbox" id="vAudio" checked><i></i></label><span class="vtxt">Audio AAC 160k</span></div>
             <div class="vr"><b>Mesin</b><div class="vkf wide" id="vEngine"><button data-v="gpu" class="selected">GPU</button><button data-v="cpu">CPU</button></div></div>
             <div class="vhint" id="vEngineHint">Mendeteksi GPU…</div>
-            <div class="vr"><b>Beban</b><div class="vkf wide" id="vLoad"><button data-v="adem" class="selected">Adem ★</button><button data-v="cepat">Cepat</button></div></div>
-            <div class="vhint">Adem: prioritas proses diturunkan, thread dibatasi, dan ada jeda 4 detik antar video, jadi PC tetap responsif dan tidak panas. Cepat: tanpa batasan.</div>
+            <div class="vr"><b>Beban</b><div class="vkf wide" id="vLoad"><button data-v="adem" class="selected">Adem ★</button><button data-v="cepat">Cepat</button><button data-v="brutal" title="Secepat mungkin: semua core, preset tercepat, beberapa video dirender bersamaan">Brutal 🔥</button></div></div>
+            <div class="vhint" id="vLoadHint">Adem: prioritas proses diturunkan, thread dibatasi, dan ada jeda 4 detik antar video, jadi PC tetap responsif dan tidak panas. Cepat: tanpa batasan. <b>Brutal</b>: semua core + preset encoder tercepat + prioritas tinggi + spectrum diringankan + beberapa video dirender BERSAMAAN, tanpa jeda. Paling cepat, tapi PC bisa panas dan berat dipakai kerja lain; ukuran file sedikit lebih besar.</div>
           </div>
         </div>
         <footer class="composer-foot vfoot">

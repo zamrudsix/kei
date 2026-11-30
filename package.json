@@ -1,6 +1,6 @@
 {
   "name": "poncomodslagu",
-  "version": "1.13.5",
+  "version": "1.14.0",
   "description": "poncomodslagu - desktop AI music studio powered by Kie.ai",
   "main": "src/main.js",
   "author": "poncomodslagu",

@@ -190,7 +190,8 @@ function ffmpegBin() {
   } catch { /* pakai ffmpeg dari PATH */ }
   return 'ffmpeg';
 }
-let renderProc = null, renderCanceled = false, gpuCache = null;
+const renderProcs = new Set();   // beberapa ffmpeg bisa jalan bersamaan (mode Brutal)
+let renderCanceled = false, gpuCache = null;
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 ipcMain.handle('video:pick', async (_e, multi = true) => {
@@ -305,15 +306,19 @@ async function prepareSongs(songs, tmp, send) {
   }
   return out;
 }
-// jalankan ffmpeg (dengan pengaman anti-menggantung, lihat ffrun.js); mode "adem" menurunkan prioritas proses
-function runFfmpeg(args, total, onPct, adem) {
+// jalankan ffmpeg (dengan pengaman anti-menggantung, lihat ffrun.js)
+// load: "adem" menurunkan prioritas proses · "cepat" normal · "brutal" prioritas tinggi
+function runFfmpeg(args, total, onPct, load) {
+  const P = os.constants.priority;
+  let proc = null;
   return runFfmpegSafe({
     bin: ffmpegBin(), args, total, onPct,
-    priority: adem ? os.constants.priority.PRIORITY_BELOW_NORMAL : os.constants.priority.PRIORITY_NORMAL,
-    onSpawn: (p) => { renderProc = p; },
+    priority: load === 'adem' ? P.PRIORITY_BELOW_NORMAL : load === 'brutal' ? P.PRIORITY_HIGH : P.PRIORITY_NORMAL,
+    onSpawn: (p) => { proc = p; renderProcs.add(p); },
     isCanceled: () => renderCanceled
-  }).finally(() => { renderProc = null; });
+  }).finally(() => { if (proc) renderProcs.delete(proc); });
 }
+const killAll = () => { for (const p of renderProcs) { try { p.kill('SIGKILL'); } catch { /* sudah mati */ } } };
 
 // ---- Efek (spectrum / particles / teks) ----
 const fontDir = () => process.platform === 'win32' ? path.join(process.env.WINDIR || 'C:\\Windows', 'Fonts') : process.platform === 'darwin' ? '/Library/Fonts' : '/usr/share/fonts/truetype/dejavu';
@@ -344,37 +349,43 @@ const uniquePath = (dir, name) => {
 const safeName = (s) => String(s || '').replace(/\.mp4$/i, '').replace(/[<>:"/\\|?*\x00-\x1f]/g, '').trim().slice(0, 80) || 'video-grid';
 
 // Satu pekerjaan render dengan GPU; kalau GPU gagal (driver/sesi penuh) otomatis ulang dengan CPU
-async function renderJob({ makeArgs, total, label, base, span, send, opts, state }) {
-  const adem = opts.load !== 'cepat', cores = os.cpus().length;
+// onProgress(f, info) dipanggil pemanggil -> bisa digabung kalau beberapa job jalan paralel; cores = jatah core CPU job ini
+async function renderJob({ makeArgs, total, onProgress, opts, state, cores = os.cpus().length, onFallback }) {
+  const brutal = opts.load === 'brutal';
   const attempt = async (engine) => {
     const enc = encodeArgs({ engine, profile: opts.profile, kf: opts.kf, audio: opts.audio, load: opts.load, cores });
-    await runFfmpeg(makeArgs(enc), total, (f, info) => {
-      const mm = (x) => `${Math.floor(x / 60)}:${String(Math.round(x % 60)).padStart(2, '0')}`;
-      const extra = f >= 0.99 ? ' · menyelesaikan file…' : info ? ` · ${info.speed.toFixed(2)}x · sisa ±${mm(info.eta)}` : '';
-      send({ phase: label + extra, pct: Math.round((base + f * span) * 100) });
-    }, adem);
+    await runFfmpeg(makeArgs(enc, brutal), total, onProgress, opts.load);
   };
   const engine = opts.engine !== 'cpu' && !state.gpuFailed ? opts.engine : 'cpu';
   try { await attempt(engine); }
   catch (err) {
     if (renderCanceled || engine === 'cpu') throw err;
     state.gpuFailed = true;
-    send({ phase: err.hang ? 'GPU macet di akhir, diulang dengan CPU…' : 'GPU gagal, pindah ke CPU…', pct: Math.round(base * 100) });
+    if (onFallback) onFallback(err);
     await attempt('cpu');
   }
+}
+const fmtMin = (x) => `${Math.floor(x / 60)}:${String(Math.round(x % 60)).padStart(2, '0')}`;
+const speedText = (f, info) => f >= 0.99 ? ' · menyelesaikan file…' : info ? ` · ${info.speed.toFixed(2)}x · sisa ±${fmtMin(info.eta)}` : '';
+// jumlah video yang dirender bersamaan: hanya mode Brutal. GPU: maks 3 sesi encoder (batas NVENC consumer). CPU: setengah core, maks 4.
+function brutalConcurrency(opts, n) {
+  if (opts.load !== 'brutal' || n < 2) return 1;
+  const cores = os.cpus().length;
+  return Math.max(1, Math.min(n, opts.engine !== 'cpu' ? 3 : Math.min(4, Math.floor(cores / 2))));
 }
 function checkOpts(o) {
   if (!o || !o.dir || !fs.existsSync(o.dir)) throw new Error('Pilih folder simpan dulu (tombol Browse).');
   if (!PROFILES[o.profile]) throw new Error('Target render tidak valid.');
   o.kf = [1, 2, 3, 4].includes(Number(o.kf)) ? Number(o.kf) : 2;
   o.engine = ['nvenc', 'amf', 'qsv'].includes(o.engine) ? o.engine : 'cpu';
+  o.load = ['adem', 'cepat', 'brutal'].includes(o.load) ? o.load : 'adem';
   return o;
 }
 
 // Preview ASLI: render beberapa detik dengan filtergraph yang SAMA persis dengan render akhir (efek, posisi, ukuran, warna, audio)
 let previewFile = null;
 ipcMain.handle('fx:preview', async (e, { mode, source, videos, layout, cell, song, profile, fx: fxLayers }) => {
-  if (renderProc) throw new Error('Render lain masih berjalan.');
+  if (renderProcs.size) throw new Error('Render lain masih berjalan.');
   if (!PROFILES[profile]) profile = '720';
   if (!song) throw new Error('Tambahkan minimal 1 lagu ke playlist (dipakai untuk audio preview).');
   const send = (d) => { try { e.sender.send('video:progress', d); } catch { /* jendela ditutup */ } };
@@ -398,7 +409,7 @@ ipcMain.handle('fx:preview', async (e, { mode, source, videos, layout, cell, son
       args = buildArgs({ videos, audios: [prepared[0].file], total, layout, profile, enc, audio: true, out, fx: makeFx(fxLayers?.sets?.[4], tmp, makeSegs(prepared, [song], null)) }).args;
     }
     send({ phase: 'Membuat preview asli…', pct: 0 });
-    await runFfmpeg(args, total, (f) => send({ phase: 'Membuat preview asli…', pct: Math.round(f * 100) }), false);
+    await runFfmpeg(args, total, (f) => send({ phase: 'Membuat preview asli…', pct: Math.round(f * 100) }), 'cepat');
     previewFile = out;
     send({ phase: 'Selesai', pct: 100 });
     return { canceled: false, url: pathToFileURL(out).href, seconds: total };
@@ -406,18 +417,18 @@ ipcMain.handle('fx:preview', async (e, { mode, source, videos, layout, cell, son
     if (renderCanceled) return { canceled: true };
     throw err;
   } finally {
-    renderProc = null;
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
 app.on('quit', () => { if (previewFile) { try { fs.unlinkSync(previewFile); } catch { /* sudah hilang */ } } });
 
-ipcMain.handle('video:cancel', async () => { renderCanceled = true; if (renderProc) renderProc.kill('SIGKILL'); return true; });
+ipcMain.handle('video:cancel', async () => { renderCanceled = true; killAll(); return true; });
 ipcMain.handle('video:reveal', async (_e, file) => { if (typeof file === 'string' && fs.existsSync(file)) shell.showItemInFolder(file); });
 
 // Mode "Bagi": 1 video 16:9 dibagi 2×2 → N video (tiap video = 1 bagian, di-loop sepanjang lagu)
+// Mode Brutal: beberapa video dirender BERSAMAAN (paralel), tanpa jeda.
 ipcMain.handle('video:renderSplit', async (e, { source, jobs, songs, opts, fx: fxLayers }) => {
-  if (renderProc) throw new Error('Render lain masih berjalan.');
+  if (renderProcs.size) throw new Error('Render lain masih berjalan.');
   opts = checkOpts(opts);
   if (!source || !fs.existsSync(source)) throw new Error('Video sumber tidak ditemukan.');
   if (!Array.isArray(songs) || !songs.length) throw new Error('Tambahkan minimal 1 lagu.');
@@ -426,36 +437,62 @@ ipcMain.handle('video:renderSplit', async (e, { source, jobs, songs, opts, fx: f
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ponco-render-'));
   renderCanceled = false;
   const files = [], state = { gpuFailed: false }, name = safeName(opts.name);
+  let realErr = null;
   try {
     const prepared = await prepareSongs(songs, tmp, send);
-    for (let k = 0; k < jobs.length; k++) {
+    const conc = brutalConcurrency(opts, jobs.length), perJob = Math.max(2, Math.floor(os.cpus().length / conc));
+    const frac = jobs.map(() => 0), outs = jobs.map(() => null);
+    const report = (label, info) => {
+      const f = frac.reduce((a, b) => a + b, 0) / jobs.length;
+      send({ phase: label + speedText(f, info), pct: Math.round(f * 100) });
+    };
+    const runOne = async (k) => {
       const { cell, order } = jobs[k];
       const picked = order.map(i => prepared[i]).filter(Boolean);
       const total = picked.reduce((s, x) => s + x.dur, 0);
       const out = uniquePath(opts.dir, `${name}-${cell + 1}-${CELL_NAMES[cell].toLowerCase().replace(/\s+/g, '-')}.mp4`);
-      const label = `Video ${k + 1}/${jobs.length} (${CELL_NAMES[cell]})`;
-      if (k > 0 && opts.load !== 'cepat') {   // jeda singkat antar video supaya GPU/CPU sempat turun suhunya
+      outs[k] = out;
+      const label = conc > 1 ? `Brutal: ${conc} video bersamaan (${jobs.length} total)` : `Video ${k + 1}/${jobs.length} (${CELL_NAMES[cell]})`;
+      if (conc === 1 && k > 0 && opts.load === 'adem') {   // jeda singkat antar video supaya GPU/CPU sempat turun suhunya
         send({ phase: 'Jeda singkat agar PC tetap adem…', pct: Math.round(k / jobs.length * 100) });
         await sleep(4000);
         if (renderCanceled) throw new Error('Dibatalkan');
       }
-      await renderJob({ makeArgs: (enc) => buildSplitArgs({ source, cell, audios: picked.map(x => x.file), total, profile: opts.profile, enc, audio: opts.audio, out, fx: makeFx(fxLayers?.sets?.[cell], tmp, makeSegs(picked, songs, order)) }).args, total, label, base: k / jobs.length, span: 1 / jobs.length, send, opts, state });
-      files.push(out);
-    }
+      await renderJob({
+        makeArgs: (enc, fast) => buildSplitArgs({ source, cell, audios: picked.map(x => x.file), total, profile: opts.profile, enc, audio: opts.audio, out, fast, fx: makeFx(fxLayers?.sets?.[cell], tmp, makeSegs(picked, songs, order)) }).args,
+        total, opts, state, cores: perJob,
+        onProgress: (f, info) => { frac[k] = f; report(label, conc === 1 ? info : null); },
+        onFallback: (err) => send({ phase: err.hang ? 'GPU macet di akhir, diulang dengan CPU…' : 'GPU gagal, pindah ke CPU…', pct: Math.round(frac[k] * 100) })
+      });
+      frac[k] = 1; files.push(out);
+    };
+    // antrean: conc pekerja mengambil job berikutnya; error pertama menghentikan semuanya
+    let next = 0;
+    const worker = async () => {
+      while (next < jobs.length && !realErr && !renderCanceled) {
+        const k = next++;
+        try { await runOne(k); }
+        catch (err) { if (!renderCanceled && !realErr) { realErr = err; renderCanceled = true; killAll(); } throw err; }
+      }
+    };
+    const results = await Promise.allSettled(Array.from({ length: conc }, worker));
+    if (realErr) throw realErr;
+    if (renderCanceled) throw new Error('Dibatalkan');
+    const bad = results.find(r => r.status === 'rejected'); if (bad) throw bad.reason;
     send({ phase: 'Selesai', pct: 100 });
-    return { canceled: false, files, dir: opts.dir, gpuFailed: state.gpuFailed };
+    return { canceled: false, files: jobs.map((_, k) => outs[k]).filter(Boolean), dir: opts.dir, gpuFailed: state.gpuFailed };
   } catch (err) {
+    if (realErr) { outs.forEach(f => { try { if (f && !files.includes(f)) fs.unlinkSync(f); } catch { /* belum ada */ } }); throw realErr; }   // buang yang setengah jadi, yang sudah selesai tetap
     if (renderCanceled) { files.forEach(f => { try { fs.unlinkSync(f); } catch { /* sudah hilang */ } }); return { canceled: true }; }
     throw err;
   } finally {
-    renderProc = null;
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
 
 // Mode "Susun": 4 video berbeda → 1 video grid
 ipcMain.handle('video:render', async (e, { songs, videos, layout, opts, fx: fxLayers }) => {
-  if (renderProc) throw new Error('Render lain masih berjalan.');
+  if (renderProcs.size) throw new Error('Render lain masih berjalan.');
   opts = checkOpts(opts);
   if (!Array.isArray(songs) || !songs.length) throw new Error('Tambahkan minimal 1 lagu.');
   if (!Array.isArray(videos) || videos.length !== 4 || !videos.some(Boolean)) throw new Error('Pilih minimal 1 video.');
@@ -467,14 +504,18 @@ ipcMain.handle('video:render', async (e, { songs, videos, layout, opts, fx: fxLa
   try {
     const prepared = await prepareSongs(songs, tmp, send);
     const total = prepared.reduce((s, x) => s + x.dur, 0);
-    await renderJob({ makeArgs: (enc) => buildArgs({ videos, audios: prepared.map(x => x.file), total, layout, profile: opts.profile, enc, audio: opts.audio, out, fx: makeFx(fxLayers?.sets?.[4], tmp, makeSegs(prepared, songs, null)) }).args, total, label: 'Merender video…', base: 0, span: 1, send, opts, state });
+    await renderJob({
+      makeArgs: (enc, fast) => buildArgs({ videos, audios: prepared.map(x => x.file), total, layout, profile: opts.profile, enc, audio: opts.audio, out, fast, fx: makeFx(fxLayers?.sets?.[4], tmp, makeSegs(prepared, songs, null)) }).args,
+      total, opts, state,
+      onProgress: (f, info) => send({ phase: 'Merender video…' + speedText(f, info), pct: Math.round(f * 100) }),
+      onFallback: (err) => send({ phase: err.hang ? 'GPU macet di akhir, diulang dengan CPU…' : 'GPU gagal, pindah ke CPU…', pct: 0 })
+    });
     send({ phase: 'Selesai', pct: 100 });
     return { canceled: false, files: [out], dir: opts.dir, gpuFailed: state.gpuFailed };
   } catch (err) {
     if (renderCanceled) { try { fs.unlinkSync(out); } catch { /* belum ada */ } return { canceled: true }; }
     throw err;
   } finally {
-    renderProc = null;
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
