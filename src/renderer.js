@@ -1100,9 +1100,10 @@ $('vPlaylist').addEventListener('click', e => {
 $('vAddLocal').onclick = async () => {
   if (vRendering) return;
   try {
-    const files = await window.composer.pickAudio();
+    const { files, skipped } = await window.composer.pickAudio();
     files.forEach(f => vg.songs.push({ u: uid(), local: { path: f.path, title: f.title, duration: f.duration } }));
     if (files.length) { saveVG(); renderVPlaylist(); toast(`${files.length} lagu dari komputer masuk playlist`); }
+    if (skipped.length) vErr(`${skipped.length} file dilewati (bukan audio / tidak terbaca): ${skipped.slice(0, 3).join(', ')}${skipped.length > 3 ? '…' : ''}`);
   } catch (e) { vErr(e.message); }
 };
 $('vClear').onclick = () => { if (vg.songs.length && confirm('Kosongkan playlist?')) { vg.songs = []; saveVG(); renderVPlaylist(); } };

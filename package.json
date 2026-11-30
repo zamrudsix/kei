@@ -1,13 +1,13 @@
 {
   "name": "poncomodslagu",
-  "version": "1.13.3",
+  "version": "1.13.4",
   "description": "poncomodslagu - desktop AI music studio powered by Kie.ai",
   "main": "src/main.js",
   "author": "poncomodslagu",
   "license": "UNLICENSED",
   "scripts": {
     "start": "electron .",
-    "package:win": "electron-packager . \"poncomodslagu\" --icon=icon.ico --platform=win32 --arch=x64 --out=release --overwrite --prune=true --ignore=release --ignore=.github --ignore=README.md --ignore=.gitignore",
+    "package:win": "electron-packager . \"poncomodslagu\" --icon=icon.ico --platform=win32 --arch=x64 --out=release --overwrite --prune=true --ignore=release --ignore=\"^/\\.github\" --ignore=\"^/scripts\" --ignore=\"^/README\\.md\" --ignore=\"^/\\.gitignore\"",
     "make:msi": "npm run package:win && node scripts/make-msi.cjs"
   },
   "devDependencies": {

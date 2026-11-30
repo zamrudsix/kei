@@ -201,19 +201,21 @@ ipcMain.handle('video:pick', async (_e, multi = true) => {
   if (canceled) return [];
   return filePaths.map(p => ({ path: p, name: path.basename(p), url: pathToFileURL(p).href }));
 });
-const AUDIO_EXT = ['mp3', 'wav', 'm4a', 'flac', 'ogg', 'aac', 'wma', 'opus', 'mp4'];
+// Daftar ekstensi hanya untuk filter dialog; file diterima/ditolak berdasarkan isi (ffmpeg), bukan ekstensi.
+const AUDIO_EXT = ['mp3', 'wav', 'wave', 'm4a', 'm4b', 'flac', 'ogg', 'oga', 'opus', 'aac', 'wma', 'aiff', 'aif', 'aifc', 'amr', 'awb', 'ac3', 'eac3', 'mp2', 'mpa', 'mpga', 'mka', 'ape', 'wv', 'caf', 'au', 'snd', 'dts', 'tta', 'weba', 'webm', '3gp', '3ga', 'mp4', 'mov', 'mkv', 'avi', 'flv', 'wmv', 'ts', 'm4r', 'mid', 'midi', 'spx', 'ra', 'dsf', 'dff'];
 ipcMain.handle('audio:pick', async () => {
   const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
     title: 'Pilih lagu dari komputer / device', properties: ['openFile', 'multiSelections'],
-    filters: [{ name: 'Audio', extensions: AUDIO_EXT }]
+    filters: [{ name: 'Semua audio', extensions: AUDIO_EXT }, { name: 'Semua file (*.*)', extensions: ['*'] }]
   });
-  if (canceled) return [];
-  const out = [];
+  if (canceled) return { files: [], skipped: [] };
+  const files = [], skipped = [];
   for (const p of filePaths) {
-    const dur = await probeDuration(p);
-    out.push({ path: p, name: path.basename(p), title: path.basename(p, path.extname(p)), duration: dur > 0 ? dur : 0 });
+    const info = await probeAudio(p);
+    if (!info.ok) { skipped.push(path.basename(p)); continue; }
+    files.push({ path: p, name: path.basename(p), title: path.basename(p, path.extname(p)), duration: info.dur });
   }
-  return out;
+  return { files, skipped };
 });
 ipcMain.handle('video:pickDir', async () => {
   const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, { title: 'Pilih folder simpan video', properties: ['openDirectory', 'createDirectory'] });
@@ -247,6 +249,35 @@ function probeDuration(file) {
     p.on('close', () => resolve(parseDuration(err)));
   });
 }
+// cek isi file dengan ffmpeg: punya stream audio? durasi? (format apa pun yang dikenali ffmpeg diterima)
+function probeAudio(file) {
+  return new Promise((resolve) => {
+    let err = '';
+    const p = spawn(ffmpegBin(), ['-hide_banner', '-i', file], { windowsHide: true });
+    p.stderr.on('data', d => { err += d; });
+    p.on('error', () => resolve({ ok: false, dur: 0 }));
+    p.on('close', async () => {
+      if (!/Stream #\d+:\d+.*?: Audio:/.test(err)) return resolve({ ok: false, dur: 0 });
+      let dur = parseDuration(err);
+      if (!(dur > 0)) dur = await decodeDuration(file);   // format tanpa header durasi (aac mentah, amr, dll.)
+      resolve({ ok: dur > 0, dur });
+    });
+  });
+}
+function decodeDuration(file) {
+  return new Promise((resolve) => {
+    let err = '';
+    const p = spawn(ffmpegBin(), ['-hide_banner', '-nostdin', '-i', file, '-vn', '-f', 'null', '-'], { windowsHide: true });
+    const t = setTimeout(() => { try { p.kill(); } catch {} resolve(0); }, 60000);
+    p.stderr.on('data', d => { err += d; });
+    p.on('error', () => { clearTimeout(t); resolve(0); });
+    p.on('close', () => {
+      clearTimeout(t);
+      const m = [...err.matchAll(/time=(\d+):(\d+):(\d+(?:\.\d+)?)/g)].pop();
+      resolve(m ? (+m[1]) * 3600 + (+m[2]) * 60 + parseFloat(m[3]) : 0);
+    });
+  });
+}
 async function fetchToFile(url, dest) {
   if (!/^https:\/\//i.test(String(url))) throw new Error('URL lagu tidak valid.');
   const r = await fetch(url);
@@ -260,15 +291,16 @@ async function prepareSongs(songs, tmp, send) {
     let file;
     if (songs[i].path) {   // lagu dari komputer: dipakai langsung, tanpa unduh
       file = String(songs[i].path);
-      if (!AUDIO_EXT.includes(path.extname(file).slice(1).toLowerCase()) || !fs.existsSync(file)) throw new Error(`File lagu tidak ditemukan: ${path.basename(file)}`);
+      if (!fs.existsSync(file)) throw new Error(`File lagu tidak ditemukan: ${path.basename(file)}`);
     } else {
       send({ phase: `Mengunduh lagu ${i + 1}/${songs.length}…`, pct: 0 });
       file = path.join(tmp, `a${i}.audio`);
       await fetchToFile(songs[i].url, file);
     }
     if (renderCanceled) throw new Error('Dibatalkan');
-    const dur = await probeDuration(file);
-    if (!(dur > 0)) throw new Error('Durasi lagu tidak terbaca. Pastikan ffmpeg tersedia.');
+    let dur = await probeDuration(file);
+    if (!(dur > 0)) dur = await decodeDuration(file);
+    if (!(dur > 0)) throw new Error(`Durasi lagu tidak terbaca: ${songs[i].title || path.basename(file)}. File mungkin rusak atau bukan audio.`);
     out.push({ file, dur });
   }
   return out;
