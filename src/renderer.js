@@ -931,6 +931,7 @@ const vg = Object.assign({ mode: 'split', source: null, cells: [true, true, true
 const CBR = { '720': '720 · 2500 · 30fps', '1080': '1080 · 6500 · 30fps' };
 let vGpu = null;   // {engine, label, cores} hasil deteksi
 if (!Array.isArray(vg.cells) || vg.cells.length !== 4) vg.cells = [true, true, true, true];
+if (vg.shuffleV !== 2) { vg.shuffle = true; vg.shuffleV = 2; }   // v1.13.1: acak urutan lagu jadi default
 const CELLS = ['Kiri atas', 'Kanan atas', 'Kiri bawah', 'Kanan bawah'];
 if (!Array.isArray(vg.videos) || vg.videos.length !== 4) vg.videos = [null, null, null, null];
 if (!Array.isArray(vg.songs)) vg.songs = [];
@@ -986,7 +987,7 @@ function renderVPreview() {
 function renderVSplitHint(total) {
   const n = vg.cells.filter(Boolean).length;
   $('vSplitHint').textContent = !vg.source ? 'Upload 1 video 16:9 biasa. Begitu masuk, otomatis dibagi grid 2×2 (4 bagian: kiri atas, kanan atas, kiri bawah, kanan bawah). Tiap bagian yang aktif dirender jadi 1 video 16:9 sendiri.'
-    : `${n} video akan dirender${total ? `, masing-masing berdurasi ${fmtTime(total)} (total lagu)` : ''}. Tiap video diambil dari 1 bagian grid, diperbesar ke 16:9 penuh, dan di-loop sampai lagu habis. ${vg.shuffle ? 'Urutan lagu diacak berbeda untuk tiap video.' : 'Urutan lagu sesuai playlist.'}`;
+    : `${n} video akan dirender${total ? `, masing-masing berdurasi ${fmtTime(total)} (total lagu)` : ''}. Tiap video diambil dari 1 bagian grid, diperbesar ke 16:9 penuh, dan di-loop sampai lagu habis. ${vg.shuffle ? 'Urutan lagu diacak berbeda untuk tiap video dan diacak ulang setiap kali render.' : 'Urutan lagu sesuai playlist.'}`;
 }
 function renderVSplit() {
   const box = $('vSrcBox');
@@ -994,8 +995,7 @@ function renderVSplit() {
   else box.innerHTML = `<div class="vsrc"><video src="${esc(vg.source.url)}" muted loop autoplay playsinline></video>
       <div class="vgridov">${CELLS.map((c, i) => `<button class="vq ${vg.cells[i] ? 'on' : 'off'}" data-cell="${i}" title="Klik untuk ${vg.cells[i] ? 'matikan' : 'aktifkan'}"><span>${i + 1} · ${c}${vg.cells[i] ? '' : ' (skip)'}</span></button>`).join('')}</div></div>
     <div class="vsrcbar"><span title="${esc(vg.source.path)}">${esc(vg.source.name)}</span><button class="small-btn" id="vPickSrc">Ganti</button><button class="small-btn danger" id="vRmSrc">✕</button></div>`;
-  const n = vg.cells.filter(Boolean).length, firstN = vg.cells.every((on, i) => on === (i < n));
-  document.querySelectorAll('#vCount button').forEach(b => b.classList.toggle('selected', firstN && Number(b.dataset.v) === n));
+  document.querySelectorAll('#vCount button').forEach(b => b.classList.toggle('selected', b.dataset.v === 'all' ? vg.cells.every(Boolean) : !!vg.cells[Number(b.dataset.v) - 1]));
   document.querySelectorAll('#vShuffle button').forEach(b => b.classList.toggle('selected', (b.dataset.v === '1') === !!vg.shuffle));
 }
 function renderVMode() {
@@ -1040,9 +1040,27 @@ $('vSrcBox').addEventListener('click', e => {
   if (vg.cells[i] && vg.cells.filter(Boolean).length === 1) return vErr('Minimal 1 bagian harus aktif.');
   vg.cells[i] = !vg.cells[i]; saveVG(); renderVSplit(); renderVPlaylist();
 });
-document.querySelectorAll('#vCount button').forEach(b => b.onclick = () => { const n = Number(b.dataset.v); vg.cells = [0, 1, 2, 3].map(i => i < n); saveVG(); renderVSplit(); renderVPlaylist(); });
+document.querySelectorAll('#vCount button').forEach(b => b.onclick = () => {
+  if (vRendering) return;
+  if (b.dataset.v === 'all') vg.cells = [true, true, true, true];
+  else {
+    const i = Number(b.dataset.v) - 1;
+    if (vg.cells[i] && vg.cells.filter(Boolean).length === 1) return vErr('Minimal 1 bagian harus aktif.');
+    vg.cells[i] = !vg.cells[i];
+  }
+  saveVG(); renderVSplit(); renderVPlaylist();
+});
 document.querySelectorAll('#vShuffle button').forEach(b => b.onclick = () => { vg.shuffle = b.dataset.v === '1'; saveVG(); renderVSplit(); renderVPlaylist(); });
 document.querySelectorAll('#vMode button').forEach(b => b.onclick = () => { if (vRendering) return; vg.mode = b.dataset.v; saveVG(); renderVMode(); renderVPlaylist(); });
+// urutan acak untuk k video: sebisa mungkin tiap video urutannya berbeda (selama jumlah kemungkinan cukup)
+function distinctOrders(n, k) {
+  const out = [], seen = new Set();
+  for (let tries = 0; out.length < k; tries++) {
+    const o = shuffled(n), key = o.join(',');
+    if (!seen.has(key) || tries > 60) { seen.add(key); out.push(o); }
+  }
+  return out;
+}
 function shuffled(n) { const a = [...Array(n).keys()]; for (let i = n - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
 async function pickInto(slot) {
@@ -1107,7 +1125,7 @@ $('vRender').onclick = async () => {
     const r = split
       ? await window.composer.renderSplit({
           source: vg.source.path, songs, opts,
-          fx: { sets: vg.fx.sets }, jobs: vg.cells.map((on, cell) => on ? { cell, order: vg.shuffle ? shuffled(songs.length) : [...songs.keys()] } : null).filter(Boolean)
+          fx: { sets: vg.fx.sets }, jobs: (() => { const act = vg.cells.map((on, cell) => on ? cell : -1).filter(c => c >= 0), ord = vg.shuffle ? distinctOrders(songs.length, act.length) : act.map(() => [...songs.keys()]); return act.map((cell, k) => ({ cell, order: ord[k] })); })()
         })
       : await window.composer.renderVideo({ songs, videos: vg.videos.map(v => v?.path || null), layout: vg.layout, opts, fx: { sets: vg.fx.sets } });
     if (r?.canceled) toast('Render dibatalkan');
@@ -1441,7 +1459,7 @@ function fxMockSpectrum(c, w, h, l, t) {
     return;
   }
   if (/^wave-ring|ring-line$/.test(id)) {
-    const r0 = Math.min(w, h) * 0.34; c.beginPath();
+    const r0 = Math.min(w, h) * 0.31; c.beginPath();
     for (let i = 0; i <= 120; i++) { const a = i / 120 * Math.PI * 2, r = wob(a, r0); i ? c.lineTo(w / 2 + Math.cos(a) * r, h / 2 + Math.sin(a) * r) : c.moveTo(w / 2 + Math.cos(a) * r, h / 2 + Math.sin(a) * r); }
     c.closePath(); c.stroke(); return;
   }
@@ -1451,8 +1469,8 @@ function fxMockSpectrum(c, w, h, l, t) {
     c.stroke(); return;
   }
   if (id === 'circle-ring') {
-    const r0 = Math.min(w, h) * 0.28; c.translate(w / 2, h / 2);
-    for (let i = 0; i < 72; i++) { const a = i / 72 * Math.PI * 2, L = r0 * (0.15 + bandH(i % 36, 36, t) * 0.7); c.beginPath(); c.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); c.lineTo(Math.cos(a) * (r0 + L), Math.sin(a) * (r0 + L)); c.stroke(); }
+    const r0 = Math.min(w, h) * 0.31; c.translate(w / 2, h / 2);
+    for (let i = 0; i < 72; i++) { const a = i / 72 * Math.PI * 2, L = r0 * (0.05 + bandH(i % 36, 36, t) * 0.38); c.beginPath(); c.moveTo(Math.cos(a) * (r0 - L), Math.sin(a) * (r0 - L)); c.lineTo(Math.cos(a) * (r0 + L), Math.sin(a) * (r0 + L)); c.stroke(); }
     return;
   }
   if (id === 'lissajous' || id === 'polar-scope') {
@@ -1515,9 +1533,12 @@ function fxMockParticles(c, w, h, l, t, dt) {
     c.globalAlpha = 1; return;
   }
   let st = fxMock.get(l.id);
-  const N = Math.round(Math.min(90, Math.max(10, 38 * (l.den || 1) * (def.d / 0.16))));
+  // jumlah partikel = jumlah sel (ukuran sel S dalam frame 480x270) x kepadatan, sama dengan filtergraph render
+  const stW = fxStageEl().clientWidth || w;
+  const cells = (l.w * 480 / def.S) * (l.w * 270 / def.S);
+  const N = Math.round(Math.min(400, Math.max(1, cells * Math.min(0.9, def.d * (l.den || 1)))));
   if (!st || st.n !== N) st = { n: N, p: Array.from({ length: N }, () => ({ x: Math.random(), y: Math.random(), s: 0.6 + Math.random() * 0.8, ph: Math.random() * 7 })) }, fxMock.set(l.id, st);
-  const col = fxColor(l, t) || '#fff', R = Math.max(1.2, def.r * w / 480 * 1.25), spd = (def.v / 480) * (l.spd ?? 1) * dt * (def.dir >= 0 ? 1 : -1) * 0.9;
+  const col = fxColor(l, t) || '#fff', R = Math.max(1.2, def.r * stW / 480), spd = (def.v / 480) * (l.spd ?? 1) * dt * (def.dir >= 0 ? 1 : -1) * 0.9;
   c.fillStyle = c.strokeStyle = col; c.shadowColor = col; c.shadowBlur = 5;
   st.p.forEach((p) => {
     p.y += spd * p.s * (w / h); p.x += Math.sin(t * 1.3 + p.ph) * def.sw / 480 * dt * 0.8 + (def.dx || 0) / 480 * (l.spd ?? 1) * dt;
@@ -1528,7 +1549,7 @@ function fxMockParticles(c, w, h, l, t, dt) {
     else if (def.shape === 'meteor') { c.beginPath(); c.moveTo(x, y); c.lineTo(x - r * 4, y - r * 6); c.stroke(); }
     else if (def.shape === 'ring') { c.beginPath(); c.arc(x, y, r * 1.6, 0, 7); c.stroke(); }
     else if (def.shape === 'spark') { c.fillRect(x - r, y - 0.5, r * 2, 1.2); c.fillRect(x - 0.5, y - r, 1.2, r * 2); }
-    else if (def.shape === 'heart') { c.font = `${r * 3}px sans-serif`; c.fillText('♥', x, y); }
+    else if (def.shape === 'heart') { c.font = `${r * 2.6}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('♥', x, y); }
     else if (def.shape === 'petal') { c.beginPath(); c.ellipse(x, y, r * 0.7, r * 1.5, p.ph, 0, 7); c.fill(); }
     else { c.beginPath(); c.arc(x, y, def.shape === 'bokeh' ? r * 1.8 : r, 0, 7); c.globalAlpha *= def.shape === 'bokeh' ? 0.5 : 1; c.fill(); }
   });

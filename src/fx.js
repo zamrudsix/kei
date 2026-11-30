@@ -5,6 +5,7 @@
   if (typeof module === 'object' && module.exports) module.exports = api; else root.FX = api;
 })(typeof self !== 'undefined' ? self : this, function () {
   const FRAME_AR = 16 / 9;
+  const RING_FOV = 265;   // sudut pandang proyeksi ring: makin besar makin kecil ring-nya, seluruh batang tetap di dalam kotak layer
 
   const PALETTES = [
     { id: 'auto', name: 'Bawaan', hex: '#FFFFFF' },
@@ -49,7 +50,7 @@
   // lingkaran berdenyut: dihitung di resolusi kecil (ringan) lalu diperbesar & dihaluskan
   const pulseCircle = (o, band, expr) => { const lw = even(Math.max(96, o.w / 4)), lh = even(Math.max(96, o.h / 4)); return `${ENERGY(o.in, lw, lh, o.fps, band)}[${o.p}e];color=c=black:s=${lw}x${lh}:r=${o.fps},format=gbrp[${o.p}k];[${o.p}k][${o.p}e]blend=all_expr='${expr}',scale=${o.w}:${o.h}:flags=bicubic,gblur=sigma=1.2`; };
   const mirror = (o, chain) => `${chain},split=2[${o.p}m1][${o.p}m2];[${o.p}m2]vflip[${o.p}m3];[${o.p}m1][${o.p}m3]vstack`;
-  const ring = (o, mode) => `[${o.in}]showfreqs=s=${even(o.w * 2.2)}x${even(o.h * 0.6)}:rate=${o.fps}:mode=${mode}:fscale=log:ascale=sqrt:win_size=4096:overlap=0.8:averaging=3:colors=white,format=gbrp,split=2[${o.p}m1][${o.p}m2];[${o.p}m2]vflip[${o.p}m3];[${o.p}m1][${o.p}m3]vstack,v360=input=equirect:output=sg:pitch=-90:w=${o.w}:h=${o.h}`;
+  const ring = (o, mode) => `[${o.in}]showfreqs=s=${even(o.w * 2.2)}x${even(o.h * 0.6)}:rate=${o.fps}:mode=${mode}:fscale=log:ascale=sqrt:win_size=4096:overlap=0.8:averaging=3:colors=white,format=gbrp,split=2[${o.p}m1][${o.p}m2];[${o.p}m2]vflip[${o.p}m3];[${o.p}m1][${o.p}m3]vstack,v360=input=equirect:output=sg:pitch=-90:d_fov=${RING_FOV}:w=${o.w}:h=${o.h}`;
   // spektrogram: dihitung di lebar kecil lalu diperbesar -> cepat penuh & bergaya piksel
   const SPG = (o, args) => `[${o.in}]showspectrum=s=${even(o.w / 4)}x${even(o.h / 2)}:${args}:fscale=log:legend=0:fps=${o.fps},format=gbrp,scale=${o.w}:${o.h}:flags=neighbor`;
   const persp = (o, x0, x1, y1, y3) => `perspective=x0=${x0}:y0=0:x1=${x1}:y1=${y1}:x2=0:y2=${o.h}:x3=${o.w}:y3=${y3}:sense=destination:interpolation=linear`;
@@ -58,7 +59,7 @@
   // ---------- helper untuk 20 spectrum baru (v1.12) ----------
   const hmirror = (o, chain, tag = 'h') => `${chain},split=2[${o.p}${tag}1][${o.p}${tag}2];[${o.p}${tag}2]hflip[${o.p}${tag}3];[${o.p}${tag}3][${o.p}${tag}1]hstack`;
   // ring generik: chain = bar/garis horizontal lebar 2.2w x 0.6h; inward = batang menunjuk ke dalam
-  const ringFrom = (o, chain, inward) => `${chain},split=2[${o.p}r1][${o.p}r2];[${o.p}r2]vflip[${o.p}r3];${inward ? `[${o.p}r3][${o.p}r1]` : `[${o.p}r1][${o.p}r3]`}vstack,v360=input=equirect:output=sg:pitch=-90:w=${o.w}:h=${o.h}`;
+  const ringFrom = (o, chain, inward) => `${chain},split=2[${o.p}r1][${o.p}r2];[${o.p}r2]vflip[${o.p}r3];${inward ? `[${o.p}r3][${o.p}r1]` : `[${o.p}r1][${o.p}r3]`}vstack,v360=input=equirect:output=sg:pitch=-90:d_fov=${RING_FOV}:w=${o.w}:h=${o.h}`;
   const ringFQ = (o, mode, extra = '') => `[${o.in}]showfreqs=s=${even(o.w * 2.2)}x${even(o.h * 0.6)}:rate=${o.fps}:mode=${mode}:fscale=log:ascale=sqrt:win_size=4096:overlap=0.8:averaging=3:colors=white${extra},format=gbrp`;
   const SPGO = (o, w, h, args) => `[${o.in}]showspectrum=s=${even(w)}x${even(h)}:${args}:fscale=log:legend=0:fps=${o.fps},format=gbrp`;
   // warna per posisi: r/g/b dihitung dari kecerahan bar (kanal r)
@@ -74,7 +75,7 @@
     { id: 'led-eq', name: 'LED Equalizer', cat: 'Bars', ar: 16 / 9, color: 'green', glow: 4, src: (o) => `${BARS(o, 28, 4)},drawgrid=w=iw+8:h=${Math.max(6, Math.round(o.h / 14))}:t=3:c=black` },
     { id: 'ring-line', name: 'Ring Line', cat: '3D & Ring', ar: 1, color: 'pink', glow: 6, src: (o) => ring(o, 'line') + thick(1) },
     { id: 'wave-ring', name: 'Wave Ring', cat: '3D & Ring', ar: 1, color: 'cyan', glow: 6,
-      src: (o) => `[${o.in}]volume=0.3,showwaves=s=${even(o.w * 2)}x${o.h}:rate=${o.fps}:mode=p2p:colors=white:n=${Math.max(1, Math.round(44100 / o.fps / (o.w / 2)))},format=gbrp${thick(1)},v360=input=equirect:output=sg:pitch=-90:w=${o.w}:h=${o.h}` },
+      src: (o) => `[${o.in}]volume=0.3,showwaves=s=${even(o.w * 2)}x${o.h}:rate=${o.fps}:mode=p2p:colors=white:n=${Math.max(1, Math.round(44100 / o.fps / (o.w / 2)))},format=gbrp${thick(1)},v360=input=equirect:output=sg:pitch=-90:d_fov=${RING_FOV}:w=${o.w}:h=${o.h}` },
     { id: 'bass-ring', name: 'Bass Pulse Ring', cat: 'Pulse', ar: 1, color: 'orange', glow: 7, bass: true,
       src: (o) => pulseCircle(o, 'bass', `255*clip(1-abs(hypot(X-W/2,Y-H/2)-(0.14+0.3*${PULSE})*H)/2.2,0,1)`) },
     { id: 'bass-orb', name: 'Bass Orb', cat: 'Pulse', ar: 1, color: 'violet', glow: 8, bass: true,
@@ -157,12 +158,12 @@
     { id: 'firefly', name: 'Kunang-kunang', color: 'green', shape: 'dot', S: 36, d: 0.14, v: 9, r: 4.2, sw: 14, dir: -1, tw: 0.85, blur: 1.4 },
     { id: 'gold-dust', name: 'Debu Emas', color: 'gold', shape: 'spark', S: 26, d: 0.2, v: 16, r: 5, sw: 5, dir: -1, tw: 0.7, blur: 0.8 },
     { id: 'rain', name: 'Hujan', color: 'cyan', shape: 'streak', ext: 3.4, S: 40, d: 0.18, v: 260, r: 3.4, sw: 0, dir: 1, tw: 0.1, blur: 0.5 },
-    { id: 'bokeh', name: 'Bokeh Cahaya', color: 'pink', shape: 'bokeh', S: 64, d: 0.14, v: 8, r: 14, sw: 8, dir: -1, tw: 0.4, blur: 1.6 },
+    { id: 'bokeh', name: 'Bokeh Cahaya', color: 'pink', shape: 'bokeh', S: 56, d: 0.4, v: 8, r: 13, sw: 8, dir: -1, tw: 0.4, blur: 1.6 },
     { id: 'stars', name: 'Bintang Berkelip', color: 'white', shape: 'spark', S: 30, d: 0.16, v: 0, r: 5.5, sw: 0, dir: 1, tw: 0.95, blur: 0.6 },
     { id: 'ember', name: 'Bara Api', color: 'orange', shape: 'dot', S: 26, d: 0.2, v: 62, r: 2.6, sw: 10, dir: -1, tw: 0.6, blur: 0.9 },
     { id: 'petals', name: 'Kelopak Sakura', color: 'pink', shape: 'petal', S: 34, d: 0.13, v: 24, r: 7.5, sw: 13, dir: 1, tw: 0.1, blur: 0.6 },
     { id: 'bubbles', name: 'Gelembung', color: 'cyan', shape: 'ring', S: 46, d: 0.13, v: 22, r: 8, sw: 9, dir: -1, tw: 0.2, blur: 0.7 },
-    { id: 'hearts', name: 'Hati Melayang', color: 'pink', shape: 'heart', S: 104, d: 0.14, v: 26, r: 21, sw: 9, dir: -1, tw: 0.2, blur: 0.5 },
+    { id: 'hearts', name: 'Hati Melayang', color: 'pink', shape: 'heart', S: 70, d: 0.55, v: 26, r: 15, sw: 9, dir: -1, tw: 0.2, blur: 0.9 },
     { id: 'dust', name: 'Debu Cahaya', color: 'white', shape: 'dot', S: 14, d: 0.22, v: 6, r: 1.8, sw: 5, dir: -1, tw: 0.8, blur: 0.9 },
     { id: 'rainbow-spark', name: 'Percikan Pelangi', color: 'rainbow', shape: 'spark', S: 30, d: 0.18, v: 30, r: 5.5, sw: 6, dir: 1, tw: 0.8, blur: 0.8 }
     ,{ id: 'meteor', name: 'Hujan Meteor', color: 'gold', shape: 'meteor', ext: 7, uni: 1, ang: 0.6, S: 72, d: 0.3, v: 220, dx: 150, r: 3.2, sw: 0, dir: 1, tw: 0.15, blur: 0.6 }
@@ -184,11 +185,11 @@
       case 'ring': return '(clip(1-abs(hypot(ld(7),ld(8))/ld(9)-0.85)*6,0,1)+0.1*lt(hypot(ld(7),ld(8)),ld(9)*0.85))';
       case 'bokeh': return 'lt(hypot(ld(7),ld(8)),ld(9))*(0.22+0.5*pow(hypot(ld(7),ld(8))/ld(9),4))';
       case 'petal': return 'clip(1-hypot(ld(7)*1.8,ld(8)*0.8)/ld(9),0,1)';
-      case 'heart': return 'clip(-(ld(2)*ld(2)*ld(2)-ld(0)*ld(0)*ld(1)*ld(1)*ld(1))*6,0,1)';
+      case 'heart': return 'clip(0.5-(ld(2)*ld(2)*ld(2)-ld(0)*ld(0)*ld(1)*ld(1)*ld(1))*150,0,1)';
       default: return 'pow(clip(1-hypot(ld(7),ld(8))/ld(9),0,1),0.8)';
     }
   }
-  const shapePre = (shape, ang) => shape === 'heart' ? ['st(0,ld(7)/ld(9))', 'st(1,0.12-ld(8)/ld(9))', 'st(2,ld(0)*ld(0)+ld(1)*ld(1)-1)'] : shape === 'meteor' ? [`st(0,ld(7)*${f3(Math.cos(ang))}-ld(8)*${f3(Math.sin(ang))})`, `st(1,ld(7)*${f3(Math.sin(ang))}+ld(8)*${f3(Math.cos(ang))})`] : [];
+  const shapePre = (shape, ang) => shape === 'heart' ? ['st(0,ld(7)/ld(9))', 'st(1,0.1-ld(8)/ld(9))', 'st(2,ld(0)*ld(0)+ld(1)*ld(1)-1)'] : shape === 'meteor' ? [`st(0,ld(7)*${f3(Math.cos(ang))}-ld(8)*${f3(Math.sin(ang))})`, `st(1,ld(7)*${f3(Math.sin(ang))}+ld(8)*${f3(Math.cos(ang))})`] : [];
   // efek "medan" (tanpa sel): aurora & kabut, dihitung langsung per piksel
   function fieldExpr(p, k, spd, ox, oy) {
     const U = `((X+${f3(ox)})/${f3(k)})`, V = `((Y+${f3(oy)})/${f3(k)})`, TT = `(T*${f3(spd)})`;
