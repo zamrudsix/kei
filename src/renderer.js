@@ -971,7 +971,7 @@ function renderVPlaylist() {
       <div class="vrow-a"><button data-vact="up" ${i === 0 ? 'disabled' : ''}>↑</button><button data-vact="down" ${i === vg.songs.length - 1 ? 'disabled' : ''}>↓</button><button data-vact="rm" title="Hapus">✕</button></div></div>`;
   }).join('') : `<div class="empty"><div class="empty-ic">${icon('layers', 'lg')}</div><b>Playlist kosong</b><p>Tekan + pada lagu di kiri. Video akan berdurasi sama dengan total lagu.</p></div>`;
   const split = vg.mode === 'split', n = vg.cells.filter(Boolean).length;
-  const ok = vg.songs.length && (split ? (vg.source || bdReplace()) && n : (vg.videos.some(Boolean) || bdReplace())) && vg.dir;
+  const ok = vg.songs.length && (split ? (vg.source || bdNoVideo()) && n : (vg.videos.some(Boolean) || bdNoVideo())) && vg.dir;
   $('vRender').disabled = vRendering || !ok;
   $('vRenderLabel').textContent = vRendering ? 'SEDANG MERENDER…' : !vg.dir ? 'PILIH FOLDER DULU' : split ? `RENDER ${n} VIDEO${total ? ' · @' + fmtTime(total) : ''}` : `RENDER VIDEO${total ? ' · ' + fmtTime(total) : ''}`;
   renderVSplitHint(total);
@@ -1117,8 +1117,8 @@ $('vRender').onclick = async () => {
   const songs = vg.songs.map(vRes).filter(Boolean).map(t => t.path ? { path: t.path, title: t.title } : { url: t.url, title: t.title });
   const split = vg.mode === 'split';
   if (!songs.length) return vErr('Tambahkan minimal 1 lagu ke playlist.');
-  if (split && !vg.source && !bdReplace()) return vErr('Pilih video sumber dulu (atau aktifkan backdrop gambar mode "Ganti video").');
-  if (!split && !vg.videos.some(Boolean) && !bdReplace()) return vErr('Pilih minimal 1 video (atau aktifkan backdrop gambar mode "Ganti video").');
+  if (split && !vg.source && !bdNoVideo()) return vErr('Pilih video sumber dulu (atau aktifkan backdrop gambar dan matikan overlay video).');
+  if (!split && !vg.videos.some(Boolean) && !bdNoVideo()) return vErr('Pilih minimal 1 video (atau aktifkan backdrop gambar dan matikan overlay video).');
   if (!vg.dir) return vErr('Pilih folder simpan dulu (tombol Browse).');
   vRendering = true; $('vCancel').classList.remove('hidden'); renderVPlaylist();
   try {
@@ -1137,44 +1137,88 @@ $('vRender').onclick = async () => {
 
 
 /* ====================================================
-   BACKDROP GAMBAR (rolling)
+   BACKDROP (latar gambar, layer paling bawah) + OVERLAY (video di atas backdrop) — konsep seperti poncomod
    ==================================================== */
-vg.bd = Object.assign({ on: false, files: [], sec: 8, fade: 1, transition: 'fade', shuffle: true, mode: 'replace', mix: 0.5 }, vg.bd && typeof vg.bd === 'object' ? vg.bd : {});
+vg.bd = Object.assign({ on: false, files: [], sec: 8, fade: 1, transition: 'fade', shuffle: true, motion: 'random', motionI: 1, bright: 1, scale: 'cover' }, vg.bd && typeof vg.bd === 'object' ? vg.bd : {});
 if (!Array.isArray(vg.bd.files)) vg.bd.files = [];
+// migrasi v1.16: "Ganti video" -> overlay mati · "Campur dengan video" -> overlay hidup (opacity video = 1 - kekuatan backdrop)
+if (!vg.bd.ov || typeof vg.bd.ov !== 'object') vg.bd.ov = vg.bd.mode === 'mix' ? { on: true, op: Math.max(0.05, 1 - (Number(vg.bd.mix) || 0.5)) } : { on: false };
+vg.bd.ov = OV.sanitize(vg.bd.ov); delete vg.bd.mode; delete vg.bd.mix;
 function bdActive() { return !!(vg.bd && vg.bd.on && Array.isArray(vg.bd.files) && vg.bd.files.length); }
-function bdReplace() { return bdActive() && vg.bd.mode === 'replace'; }
-function bdPayload() { return bdActive() ? { on: true, files: vg.bd.files.map(f => f.path), sec: vg.bd.sec, fade: vg.bd.fade, transition: vg.bd.transition, shuffle: vg.bd.shuffle, mode: vg.bd.mode, mix: vg.bd.mix } : null; }
+function bdNoVideo() { return bdActive() && !vg.bd.ov.on; }   // hanya backdrop: video sumber tidak dipakai
+function bdPayload() { const b = vg.bd; return bdActive() ? { on: true, files: b.files.map(f => f.path), sec: b.sec, fade: b.fade, transition: b.transition, shuffle: b.shuffle, motion: b.motion, motionI: b.motionI, bright: b.bright, scale: b.scale, overlay: b.ov } : null; }
 let bdTimer = null;
 const bdStop = () => { if (bdTimer) { clearInterval(bdTimer); bdTimer = null; } };
-// preview di kotak: dua <img> bergantian dengan crossfade (perkiraan; transisi asli dirender ffmpeg)
+const bdAmp = () => Math.min(0.5, 0.14 * vg.bd.motionI);
+// preview di kotak: dua <img> bergantian dengan crossfade + gerak CSS (perkiraan; gerak & transisi asli dirender ffmpeg)
 function bdAttach(bg) {
-  const files = vg.bd.files, roll = document.createElement('div');
-  roll.className = 'bd-roll'; roll.style.opacity = vg.bd.mode === 'replace' ? 1 : vg.bd.mix;
-  roll.style.setProperty('--fade', (vg.bd.transition === 'cut' ? 0 : Math.min(vg.bd.fade, vg.bd.sec / 2)) + 's');
+  const b = vg.bd, files = b.files, roll = document.createElement('div'), eff = b.motion === 'random' ? 'kenburns' : b.motion, a = bdAmp();
+  roll.className = 'bd-roll s-' + b.scale + (eff !== 'none' ? ' m-' + eff : '');
+  roll.style.setProperty('--fade', (b.transition === 'cut' ? 0 : Math.min(b.fade, b.sec / 2)) + 's');
+  roll.style.setProperty('--sec', b.sec + 's'); roll.style.setProperty('--a', a); roll.style.setProperty('--d', (a / 2 / (1 + a) * 100).toFixed(2));
+  if (Math.abs(b.bright - 1) > 0.01) roll.style.filter = `brightness(${b.bright})`;
   roll.innerHTML = '<img class="on" alt=""><img alt="">';
   let [cur, nxt] = roll.children, i = 0;
   cur.src = files[0].url; bg.appendChild(roll);
   if (files.length > 1) bdTimer = setInterval(() => {
-    i = (i + 1) % files.length; nxt.onload = () => { nxt.onload = null; nxt.classList.add('on'); cur.classList.remove('on'); [cur, nxt] = [nxt, cur]; }; nxt.src = files[i].url;
-  }, Math.max(1, vg.bd.sec) * 1000);
+    i = (i + 1) % files.length;
+    nxt.onload = () => { nxt.onload = null; nxt.style.animation = 'none'; void nxt.offsetWidth; nxt.style.animation = ''; nxt.classList.add('on'); cur.classList.remove('on'); [cur, nxt] = [nxt, cur]; };
+    nxt.src = files[i].url;
+  }, Math.max(1, b.sec) * 1000);
+}
+// gaya preview video overlay: opacity, blend (mix-blend-mode CSS sama dengan blend ffmpeg), posisi/ukuran bebas, mirror langsung
+function ovApply(wrap) {
+  const o = vg.bd.ov, bl = OV.BLENDS.find(x => x.id === o.blend) || OV.BLENDS[0];
+  wrap.style.opacity = o.op; wrap.style.mixBlendMode = bl.css;
+  if (!o.full) { wrap.classList.add('free'); Object.assign(wrap.style, { width: o.scale * 100 + '%', height: o.scale * 100 + '%', left: (o.x - o.scale / 2) * 100 + '%', top: (o.y - o.scale / 2) * 100 + '%' }); }
+  if (o.mirror.mode === 'immediate') wrap.style.transform = 'scaleX(-1)';
 }
 function renderBd() {
-  const b = vg.bd, n = b.files.length;
+  const b = vg.bd, n = b.files.length, cut = b.transition === 'cut';
   $('bdOn').checked = !!b.on; $('bdBody').classList.toggle('hidden', !b.on); $('bdIntro').classList.toggle('hidden', !!b.on);
   $('bdCount').textContent = n ? `${n} gambar · 1 putaran ±${fmtTime(Math.round(n * b.sec))}` : '';
   $('bdThumbs').innerHTML = n ? b.files.map((f, i) => `<div class="bd-th" title="${esc(f.name)}"><img src="${esc(f.url)}" loading="lazy" decoding="async" alt=""><i>${i + 1}</i><button data-i="${i}" title="Hapus">✕</button></div>`).join('') : '<div class="bd-empty">Belum ada gambar. Tekan “+ Tambah gambar” (bisa pilih banyak sekaligus).</div>';
   const secs = BD.SECONDS.includes(b.sec) ? BD.SECONDS : [...BD.SECONDS, b.sec].sort((x, y) => x - y);
   $('bdSec').innerHTML = secs.map(v => `<option value="${v}" ${v === b.sec ? 'selected' : ''}>${v} detik</option>`).join('');
   $('bdTr').innerHTML = BD.TRANSITIONS.map(t => `<option value="${t.id}" ${t.id === b.transition ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
+  $('bdMotion').innerHTML = BD.MOTIONS.map(m => `<option value="${m.id}" ${m.id === b.motion ? 'selected' : ''}>${esc(m.name)}</option>`).join('');
+  $('bdScale').innerHTML = BD.SCALES.map(m => `<option value="${m.id}" ${m.id === b.scale ? 'selected' : ''}>${esc(m.name)}</option>`).join('');
   document.querySelectorAll('#bdShuffle button').forEach(x => x.classList.toggle('selected', (x.dataset.v === '1') === !!b.shuffle));
-  document.querySelectorAll('#bdMode button').forEach(x => x.classList.toggle('selected', x.dataset.v === b.mode));
-  $('bdMixRow').classList.toggle('hidden', b.mode !== 'mix'); $('bdMix').value = Math.round(b.mix * 100); $('bdMixVal').textContent = Math.round(b.mix * 100) + '%';
-  $('bdHint').textContent = b.mode === 'replace'
-    ? 'Mode "Ganti video": hanya gambar yang jadi latar — video sumber tidak wajib dipilih. Efek (spectrum/particles/teks) tampil di atasnya.'
-    : 'Mode "Campur": video sumber ditumpuk dengan gambar. Atur kekuatan backdrop (makin besar, gambar makin jelas).';
-  $('bdHint').textContent += ' Gambar di-crop tengah agar pas 16:9, putaran terakhir menyambung mulus ke gambar pertama, dan diulang sepanjang lagu. Semua video yang dirender memakai backdrop yang sama.';
+  const fadeMax = Math.max(3, Math.min(40, Math.floor(b.sec / 2 * 10)));
+  $('bdFadeRow').classList.toggle('hidden', cut); $('bdFade').max = fadeMax; $('bdFade').value = Math.round(Math.min(b.fade, fadeMax / 10) * 10); $('bdFadeVal').textContent = Math.min(b.fade, fadeMax / 10).toFixed(1) + ' dtk';
+  $('bdMotIRow').classList.toggle('hidden', b.motion === 'none'); $('bdMotI').value = Math.round(b.motionI * 100); $('bdMotIVal').textContent = Math.round(b.motionI * 100) + '%';
+  $('bdBright').value = Math.round(b.bright * 100); $('bdBrightVal').textContent = Math.round(b.bright * 100) + '%';
+  $('bdHint').textContent = 'Backdrop adalah latar paling bawah; video sumber, spectrum, particles, dan teks ditumpuk di atasnya. Gambar disesuaikan ke 16:9 menurut “Skala gambar”, putaran terakhir menyambung mulus ke gambar pertama, dan diulang sepanjang lagu. Semua video yang dirender memakai backdrop yang sama. Preview animasi di kotak hanya perkiraan — gerak & transisi asli dirender ffmpeg (pakai “Preview hasil asli”).';
+  renderOv();
+}
+function renderOv() {
+  const o = vg.bd.ov, act = bdActive(), ck = o.chroma.on, fx = (id, v) => { $(id).value = v; };
+  $('ovBox').classList.toggle('hidden', !act);
+  if (!act) return;
+  $('ovOn').checked = o.on; $('ovBody').classList.toggle('hidden', !o.on);
+  $('ovIntro').textContent = o.on
+    ? `Video sumber (${vg.mode === 'split' ? 'hasil bagi 2×2' : 'susunan 4 video'}) ditumpuk di atas backdrop. Atur blend, opacity, chroma key, ukuran/posisi, dan mirror. Spectrum, particles, dan teks tetap di atasnya.`
+    : 'Mati: hanya backdrop gambar yang menjadi video — video sumber tidak perlu dipilih. Hidupkan untuk menumpuk video di atas backdrop (mis. video loop/green screen dengan blend Screen atau chroma key).';
+  if (!o.on) return;
+  $('ovBlend').innerHTML = OV.BLENDS.map(m => `<option value="${m.id}" ${m.id === o.blend ? 'selected' : ''}>${esc(m.name)}</option>`).join(''); $('ovBlend').disabled = ck;
+  $('ovMirror').innerHTML = OV.MIRRORS.map(m => `<option value="${m.id}" ${m.id === o.mirror.mode ? 'selected' : ''}>${esc(m.name)}</option>`).join('');
+  fx('ovOp', Math.round(o.op * 100)); $('ovOpVal').textContent = Math.round(o.op * 100) + '%';
+  $('ovMinRow').classList.toggle('hidden', o.mirror.mode !== 'after'); fx('ovMin', o.mirror.min); $('ovMinVal').textContent = o.mirror.min + ' menit';
+  $('ovIvRow').classList.toggle('hidden', o.mirror.mode !== 'alt'); fx('ovIv', o.mirror.iv); $('ovIvVal').textContent = o.mirror.iv + ' dtk';
+  $('ovCk').checked = ck; $('ovCkBody').classList.toggle('hidden', !ck);
+  fx('ovCkColor', o.chroma.color); $('ovCkHex').textContent = o.chroma.color;
+  fx('ovCkSim', Math.round(o.chroma.sim * 100)); $('ovCkSimVal').textContent = Math.round(o.chroma.sim * 100) + '%';
+  fx('ovCkSm', Math.round(o.chroma.smooth * 100)); $('ovCkSmVal').textContent = Math.round(o.chroma.smooth * 100) + '%';
+  $('ovFull').checked = o.full; $('ovFree').classList.toggle('hidden', o.full);
+  fx('ovX', Math.round(o.x * 100)); $('ovXVal').textContent = Math.round(o.x * 100) + '%';
+  fx('ovY', Math.round(o.y * 100)); $('ovYVal').textContent = Math.round(o.y * 100) + '%';
+  fx('ovSc', Math.round(o.scale * 100)); $('ovScVal').textContent = Math.round(o.scale * 100) + '%';
+  $('ovHint').textContent = (ck ? 'Chroma key aktif: blend dikunci “Normal” (chroma memakai transparansi). ' : 'Screen menyembunyikan hitam, Multiply menyembunyikan putih. ') +
+    'Preview di kotak memperlihatkan blend, opacity, ukuran/posisi, dan mirror “langsung”; chroma key serta mirror terjadwal hanya terlihat di render — cek lewat “Preview hasil asli”.';
 }
 const bdChanged = () => { saveVG(); renderBd(); fxRenderBg(); renderVPlaylist(); };
+const ovChanged = () => { saveVG(); renderOv(); fxRenderBg(); renderVPlaylist(); };
+const bdLive = () => { saveVG(); fxRenderBg(); };                 // geser slider: simpan + segarkan preview tanpa menggambar ulang panel
 $('bdOn').onchange = (e) => { vg.bd.on = e.target.checked; bdChanged(); };
 $('bdAdd').onclick = async () => {
   if (vRendering) return;
@@ -1191,9 +1235,29 @@ $('bdClear').onclick = () => { if (vRendering) return; vg.bd.files = []; bdChang
 $('bdThumbs').addEventListener('click', (e) => { const b = e.target.closest('button[data-i]'); if (!b || vRendering) return; vg.bd.files.splice(Number(b.dataset.i), 1); bdChanged(); });
 $('bdSec').onchange = (e) => { vg.bd.sec = Number(e.target.value); vg.bd.fade = Math.min(vg.bd.fade, vg.bd.sec / 2); bdChanged(); };
 $('bdTr').onchange = (e) => { vg.bd.transition = e.target.value; bdChanged(); };
+$('bdMotion').onchange = (e) => { vg.bd.motion = e.target.value; bdChanged(); };
+$('bdScale').onchange = (e) => { vg.bd.scale = e.target.value; bdChanged(); };
 document.querySelectorAll('#bdShuffle button').forEach(x => x.onclick = () => { vg.bd.shuffle = x.dataset.v === '1'; bdChanged(); });
-document.querySelectorAll('#bdMode button').forEach(x => x.onclick = () => { vg.bd.mode = x.dataset.v; bdChanged(); });
-$('bdMix').oninput = (e) => { vg.bd.mix = Number(e.target.value) / 100; $('bdMixVal').textContent = e.target.value + '%'; saveVG(); fxRenderBg(); };
+$('bdFade').oninput = (e) => { vg.bd.fade = Number(e.target.value) / 10; $('bdFadeVal').textContent = vg.bd.fade.toFixed(1) + ' dtk'; bdLive(); };
+$('bdMotI').oninput = (e) => { vg.bd.motionI = Number(e.target.value) / 100; $('bdMotIVal').textContent = e.target.value + '%'; bdLive(); };
+$('bdBright').oninput = (e) => { vg.bd.bright = Number(e.target.value) / 100; $('bdBrightVal').textContent = e.target.value + '%'; bdLive(); };
+
+// ----- overlay video -----
+$('ovOn').onchange = (e) => { vg.bd.ov.on = e.target.checked; ovChanged(); };
+$('ovBlend').onchange = (e) => { vg.bd.ov.blend = e.target.value; ovChanged(); };
+$('ovMirror').onchange = (e) => { vg.bd.ov.mirror.mode = e.target.value; ovChanged(); };
+$('ovCk').onchange = (e) => { vg.bd.ov.chroma.on = e.target.checked; if (e.target.checked) vg.bd.ov.blend = 'normal'; ovChanged(); };
+$('ovFull').onchange = (e) => { vg.bd.ov.full = e.target.checked; ovChanged(); };
+const ovSlider = (id, valId, apply, fmt) => { $(id).oninput = (e) => { apply(Number(e.target.value)); $(valId).textContent = fmt(Number(e.target.value)); bdLive(); }; };
+ovSlider('ovOp', 'ovOpVal', v => vg.bd.ov.op = v / 100, v => v + '%');
+ovSlider('ovMin', 'ovMinVal', v => vg.bd.ov.mirror.min = v, v => v + ' menit');
+ovSlider('ovIv', 'ovIvVal', v => vg.bd.ov.mirror.iv = v, v => v + ' dtk');
+ovSlider('ovCkSim', 'ovCkSimVal', v => vg.bd.ov.chroma.sim = v / 100, v => v + '%');
+ovSlider('ovCkSm', 'ovCkSmVal', v => vg.bd.ov.chroma.smooth = v / 100, v => v + '%');
+ovSlider('ovX', 'ovXVal', v => vg.bd.ov.x = v / 100, v => v + '%');
+ovSlider('ovY', 'ovYVal', v => vg.bd.ov.y = v / 100, v => v + '%');
+ovSlider('ovSc', 'ovScVal', v => vg.bd.ov.scale = v / 100, v => v + '%');
+$('ovCkColor').oninput = (e) => { vg.bd.ov.chroma.color = e.target.value; $('ovCkHex').textContent = e.target.value; saveVG(); };
 
 /* ====================================================
    EFEK VISUAL (spectrum · particles · teks) — tiap cell punya efek sendiri
@@ -1231,16 +1295,21 @@ function fxRenderTabs() {
 }
 function fxRenderBg() {
   bdStop();
-  const bg = $('fxBg'), split = vg.mode === 'split', rep = bdReplace();
+  const bg = $('fxBg'), split = vg.mode === 'split', bda = bdActive(), vidOn = !bda || vg.bd.ov.on;
+  bg.className = 'fx-bg'; bg.innerHTML = '';
+  if (bda) bdAttach(bg);                 // 1) latar: backdrop gambar (paling bawah)
+  if (!vidOn) return;                    // overlay video mati -> hanya backdrop
+  const wrap = document.createElement('div');   // 2) overlay: video sumber di atas backdrop
   if (split) {
     const col = vg.fx.tab % 2, row = vg.fx.tab >> 1;
-    bg.innerHTML = rep ? '' : vg.source ? `<video class="q" src="${esc(vg.source.url)}" muted loop autoplay playsinline style="width:200%;height:200%;left:${-col * 100}%;top:${-row * 100}%"></video>` : '<div class="fx-empty">Pilih video sumber untuk preview</div>';
-    bg.className = 'fx-bg';
+    wrap.className = 'ov-vid';
+    wrap.innerHTML = vg.source ? `<video class="q" src="${esc(vg.source.url)}" muted loop autoplay playsinline style="width:200%;height:200%;left:${-col * 100}%;top:${-row * 100}%"></video>` : bda ? '' : '<div class="fx-empty">Pilih video sumber untuk preview</div>';
   } else {
-    bg.className = 'fx-bg' + (rep ? '' : ' layout-' + vg.layout);
-    bg.innerHTML = rep ? '' : vg.videos.map(v => `<div>${v ? `<video src="${esc(v.url)}" muted loop autoplay playsinline></video>` : ''}</div>`).join('');
+    wrap.className = 'ov-vid layout-' + vg.layout;
+    wrap.innerHTML = vg.videos.map(v => `<div>${v ? `<video src="${esc(v.url)}" muted loop autoplay playsinline></video>` : ''}</div>`).join('');
   }
-  if (bdActive()) bdAttach(bg);
+  if (bda) ovApply(wrap); else { wrap.style.background = 'none'; }
+  bg.appendChild(wrap);
 }
 function fxRenderGrid() {   // mode Bagi 2×2: layar sudah 1 cell penuh -> tanpa garis pecah grid; garis hanya untuk video gabungan
   const g = $('fxGrid'), split = vg.mode === 'split';
@@ -1353,8 +1422,8 @@ $('fxPreview').onclick = async () => {
   if (vRendering) return;
   const split = vg.mode === 'split', e0 = vg.songs.map(vRes).filter(Boolean)[0];
   if (!e0) return vErr('Tambahkan minimal 1 lagu ke playlist dulu (dipakai untuk audio preview).');
-  if (split && !vg.source && !bdReplace()) return vErr('Pilih video sumber dulu.');
-  if (!split && !vg.videos.some(Boolean) && !bdReplace()) return vErr('Pilih minimal 1 video.');
+  if (split && !vg.source && !bdNoVideo()) return vErr('Pilih video sumber dulu.');
+  if (!split && !vg.videos.some(Boolean) && !bdNoVideo()) return vErr('Pilih minimal 1 video.');
   vRendering = true; $('vCancel').classList.remove('hidden'); $('fxPreview').disabled = true; renderVPlaylist();
   try {
     const r = await window.composer.previewFx({

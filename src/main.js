@@ -9,6 +9,7 @@ const { buildArgs, buildSplitArgs, encodeArgs, probeArgs, PROFILES, CELL_NAMES, 
 const { runFfmpeg: runFfmpegSafe } = require('./ffrun');
 const FX = require('./fx');
 const BD = require('./backdrop');
+const OV = require('./overlay');
 
 // pertahankan folder data lama agar API key & Library dari kampunglaguponco tidak hilang
 app.setPath('userData', path.join(app.getPath('appData'), 'kampunglaguponco'));
@@ -348,7 +349,7 @@ function makeFx(layers, tmp, segs) {
     textFile: (txt) => { const f = path.join(tmp, `t${n++}.txt`); fs.writeFileSync(f, txt, 'utf8'); return f; }
   };
 }
-// Backdrop: gambar -> 1 siklus video (di-loop sepanjang lagu). Mengembalikan null bila backdrop mati.
+// Backdrop (latar): gambar -> 1 siklus video (di-loop sepanjang lagu). Video sumber menjadi overlay di atasnya. Mengembalikan null bila backdrop mati.
 // limit = durasi terpanjang yang dibutuhkan, supaya lagu pendek tidak merender gambar yang tidak terpakai.
 async function prepareBackdrop(raw, profile, limit, tmp, send) {
   const bd = BD.sanitize(raw);
@@ -363,12 +364,12 @@ async function prepareBackdrop(raw, profile, limit, tmp, send) {
     return dst;
   });
   const out = path.join(tmp, 'backdrop.mp4'), scriptPath = path.join(tmp, 'backdrop.fg');
-  const r = BD.buildBackdrop({ files: staged, W, H, fps, sec: bd.sec, fade: bd.fade, transition: bd.transition, limit: Math.max(1, limit), out, scriptPath, seed: Date.now() >>> 0 });
+  const r = BD.buildBackdrop({ files: staged, W, H, fps, sec: bd.sec, fade: bd.fade, transition: bd.transition, limit: Math.max(1, limit), out, scriptPath, seed: Date.now() >>> 0, motion: bd.motion, motionI: bd.motionI, bright: bd.bright, scale: bd.scale });
   fs.writeFileSync(scriptPath, r.script, 'utf8');
   send({ phase: 'Menyiapkan backdrop gambar…', pct: 0 });
   await runFfmpeg(r.args, r.duration, (f) => send({ phase: 'Menyiapkan backdrop gambar…', pct: Math.round(f * 100) }), 'cepat');
   if (renderCanceled) throw new Error('Dibatalkan');
-  return { file: out, mode: bd.mode, mix: bd.mix };
+  return { file: out, ov: OV.sanitize(raw && raw.overlay) };   // overlay = pengaturan video di atas backdrop
 }
 const makeSegs = (picked, songs, order) => { let t = 0; return picked.map((x, i) => { const seg = { start: t, end: t + x.dur, title: songs[order ? order[i] : i]?.title || '' }; t += x.dur; return seg; }); };
 
@@ -430,7 +431,7 @@ ipcMain.handle('fx:preview', async (e, { mode, source, videos, layout, cell, son
     if (previewFile) { try { fs.unlinkSync(previewFile); } catch { /* sudah hilang */ } }
     const out = path.join(os.tmpdir(), `ponco-fxpreview-${Date.now()}.mp4`);
     const bdc = await prepareBackdrop(backdrop, profile, total, tmp, send);
-    const bdRep = bdc && bdc.mode === 'replace';
+    const bdRep = bdc && !bdc.ov.on;   // backdrop saja (tanpa overlay video)
     let args;
     if (mode === 'split') {
       if (!bdRep && (!source || !fs.existsSync(source))) throw new Error('Pilih video sumber dulu.');
@@ -463,8 +464,8 @@ ipcMain.handle('video:reveal', async (_e, file) => { if (typeof file === 'string
 ipcMain.handle('video:renderSplit', async (e, { source, jobs, songs, opts, fx: fxLayers, backdrop }) => {
   if (renderProcs.size) throw new Error('Render lain masih berjalan.');
   opts = checkOpts(opts);
-  const bdOn = BD.sanitize(backdrop);
-  if (!(bdOn.on && bdOn.mode === 'replace') && (!source || !fs.existsSync(source))) throw new Error('Video sumber tidak ditemukan.');
+  const bdOn = BD.sanitize(backdrop), bdOnly = bdOn.on && !OV.sanitize(backdrop && backdrop.overlay).on;   // backdrop saja, tanpa overlay video
+  if (!bdOnly && (!source || !fs.existsSync(source))) throw new Error('Video sumber tidak ditemukan.');
   if (!Array.isArray(songs) || !songs.length) throw new Error('Tambahkan minimal 1 lagu.');
   if (!Array.isArray(jobs) || !jobs.length) throw new Error('Pilih minimal 1 bagian grid.');
   const send = (d) => { try { e.sender.send('video:progress', d); } catch { /* jendela ditutup */ } };
@@ -531,8 +532,8 @@ ipcMain.handle('video:render', async (e, { songs, videos, layout, opts, fx: fxLa
   if (renderProcs.size) throw new Error('Render lain masih berjalan.');
   opts = checkOpts(opts);
   if (!Array.isArray(songs) || !songs.length) throw new Error('Tambahkan minimal 1 lagu.');
-  const bdOn = BD.sanitize(backdrop);
-  if (!(bdOn.on && bdOn.mode === 'replace') && (!Array.isArray(videos) || videos.length !== 4 || !videos.some(Boolean))) throw new Error('Pilih minimal 1 video.');
+  const bdOn = BD.sanitize(backdrop), bdOnly = bdOn.on && !OV.sanitize(backdrop && backdrop.overlay).on;   // backdrop saja, tanpa overlay video
+  if (!bdOnly && (!Array.isArray(videos) || videos.length !== 4 || !videos.some(Boolean))) throw new Error('Pilih minimal 1 video.');
   for (const v of (videos || [])) if (v && !fs.existsSync(v)) throw new Error(`Video tidak ditemukan: ${path.basename(v)}`);
   const send = (d) => { try { e.sender.send('video:progress', d); } catch { /* jendela ditutup */ } };
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ponco-render-'));

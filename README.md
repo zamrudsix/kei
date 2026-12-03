@@ -1,7 +1,28 @@
-# poncomodslagu v1.16.0
+# poncomodslagu v1.17.0
 
 Aplikasi desktop (Electron) untuk membuat lagu dengan Kie.ai Music API. Tema hitam-emas, layout 3 panel
 (Komposer · Library · Detail) dengan pemutar di bawah.
+
+## v1.17.0 — Konsep Backdrop & Overlay ala poncomod
+Susunan layer kini sama seperti poncomod: **Backdrop (latar) → Overlay video → Spectrum / Particles / Teks**. Backdrop selalu di paling bawah, video sumber (hasil bagi 2×2 atau susunan 4 video) menjadi **overlay** di atasnya, bukan lagi mode "Ganti video / Campur dengan video".
+
+**Backdrop · latar gambar** (Video Grid)
+- **Gerak gambar** (Motion Effect): Acak tiap gambar, Ken Burns, Zoom masuk/keluar, Geser kiri/kanan/atas/bawah, Melayang, atau Diam — plus slider **Intensitas gerak**. Dirender dengan ffmpeg `zoompan`; salinan penutup siklus dibuat diam sehingga loop tetap menyambung mulus.
+- **Skala gambar**: Cover (crop tengah) · Contain (seluruh gambar, tepi hitam) · Stretch.
+- **Kecerahan** 30–180% dan **Durasi transisi** 0,3–4 detik (sebelumnya tetap 1 detik). Transisi bertambah: Geser ke kanan.
+- Pilihan lama (jumlah gambar maks 100, lama tiap gambar, 11 transisi + acak + potong, urutan acak tiap render) tidak berubah.
+
+**Overlay · video di atas backdrop** (kotak baru, muncul setelah backdrop aktif)
+- Toggle **overlay**: mati = hanya backdrop yang jadi video (video sumber tidak wajib, sama seperti mode "Ganti video" lama).
+- **Blend mode**: Normal · Screen (sembunyikan hitam) · Lighten · Multiply (sembunyikan putih) · Overlay · Color Dodge, plus **Opacity**.
+- **Chroma key** (green screen): pilih warna, toleransi, kehalusan tepi. Saat aktif, blend dikunci Normal karena chroma memakai transparansi.
+- **Layar penuh** atau **posisi X/Y + ukuran** bebas (area di luar video tidak mengubah backdrop, juga pada blend mode).
+- **Mirror**: Langsung dibalik · Dibalik setelah N menit · Bolak-balik tiap N detik (hanya video overlay yang dibalik; teks/spectrum tidak).
+- Preview di kotak memperlihatkan blend, opacity, ukuran/posisi, dan mirror "langsung" (blend CSS = blend ffmpeg). Chroma key dan mirror terjadwal hanya terlihat di render — pakai **Preview hasil asli**.
+
+**Migrasi otomatis** dari v1.16: "Ganti video" → overlay mati · "Campur dengan video" → overlay hidup dengan opacity video = 1 − kekuatan backdrop lama. Catatan: di v1.16 render ffmpeg memakai nilai itu sebagai kekuatan *video* (kebalikan dari label & preview-nya); v1.17 menyamakan keduanya.
+
+Kode baru: `src/overlay.js` (daftar blend/mirror, validasi, filter ffmpeg); backdrop di `src/backdrop.js`; penyusunan perintah di `src/videogrid.js`.
 
 ## v1.16.0 — Backdrop gambar rolling + dropdown efek
 - **Backdrop gambar (rolling)** di Video Grid: pilih banyak gambar sekaligus (maks 100, mis. 20), gambar bergulir otomatis sebagai latar dan diulang sepanjang lagu. Putaran terakhir menyambung mulus ke gambar pertama.

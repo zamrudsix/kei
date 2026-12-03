@@ -669,3 +669,44 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .bd-roll img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity var(--fade,1s) ease}
 .bd-roll img.on{opacity:1}
 .fx-bg>.bd-roll{position:absolute;inset:0;background:none;overflow:hidden}
+
+/* ===== v1.17: backdrop = latar (gerak, kecerahan) · overlay = video di atas backdrop ===== */
+#bdBox .fx-r>b,#ovBox .fx-r>b{width:112px}
+#bdBox .fx-r>span,#ovBox .fx-r>span{width:58px}
+.ov-ck{margin-top:12px;padding-top:10px;border-top:1px dashed var(--line-2)}
+.ov-ckbody{margin-top:2px;padding-left:4px}
+.ov-free{margin-top:2px;padding-left:4px}
+#ovBox>#ovBody>.fx-snap{margin-top:12px}
+.ov-color{width:38px;height:26px;padding:0;border:1px solid var(--line-2);border-radius:6px;background:none;cursor:pointer;flex:none}
+.ov-color+span{flex:1;text-align:left!important;font-family:Consolas,monospace}
+/* preview latar: object-fit mengikuti "Skala gambar", gerak = perkiraan animasi CSS (hasil asli dirender ffmpeg) */
+.bd-roll{background:#000;overflow:hidden}
+.bd-roll.s-contain img{object-fit:contain}
+.bd-roll.s-stretch img{object-fit:fill}
+.bd-roll img{animation-duration:calc(var(--sec,8s) + var(--fade,1s));animation-timing-function:linear;animation-fill-mode:both}
+.bd-roll.m-zoomin img{animation-name:bdZoomIn}
+.bd-roll.m-zoomout img{animation-name:bdZoomOut}
+.bd-roll.m-panleft img{animation-name:bdPanL}
+.bd-roll.m-panright img{animation-name:bdPanR}
+.bd-roll.m-panup img{animation-name:bdPanU}
+.bd-roll.m-pandown img{animation-name:bdPanD}
+.bd-roll.m-kenburns img{animation-name:bdKen}
+.bd-roll.m-wobble img{animation-name:bdWob;animation-iteration-count:infinite;animation-timing-function:ease-in-out;animation-direction:alternate}
+@keyframes bdZoomIn{from{transform:scale(1)}to{transform:scale(calc(1 + var(--a,.14)))}}
+@keyframes bdZoomOut{from{transform:scale(calc(1 + var(--a,.14)))}to{transform:scale(1)}}
+@keyframes bdPanL{from{transform:scale(calc(1 + var(--a,.14))) translateX(calc(var(--d,6) * 1%))}to{transform:scale(calc(1 + var(--a,.14))) translateX(calc(var(--d,6) * -1%))}}
+@keyframes bdPanR{from{transform:scale(calc(1 + var(--a,.14))) translateX(calc(var(--d,6) * -1%))}to{transform:scale(calc(1 + var(--a,.14))) translateX(calc(var(--d,6) * 1%))}}
+@keyframes bdPanU{from{transform:scale(calc(1 + var(--a,.14))) translateY(calc(var(--d,6) * 1%))}to{transform:scale(calc(1 + var(--a,.14))) translateY(calc(var(--d,6) * -1%))}}
+@keyframes bdPanD{from{transform:scale(calc(1 + var(--a,.14))) translateY(calc(var(--d,6) * -1%))}to{transform:scale(calc(1 + var(--a,.14))) translateY(calc(var(--d,6) * 1%))}}
+@keyframes bdKen{from{transform:scale(1) translate(calc(var(--d,6) * -.6%),calc(var(--d,6) * .5%))}to{transform:scale(calc(1 + var(--a,.14))) translate(calc(var(--d,6) * .6%),calc(var(--d,6) * -.5%))}}
+@keyframes bdWob{from{transform:scale(calc(1 + var(--a,.14) * .6)) translate(calc(var(--d,6) * -.7%),calc(var(--d,6) * .4%))}to{transform:scale(calc(1 + var(--a,.14) * .9)) translate(calc(var(--d,6) * .7%),calc(var(--d,6) * -.4%))}}
+/* video overlay di atas backdrop (blend / opacity / posisi diatur lewat style inline dari renderer) */
+.fx-bg>.ov-vid{position:absolute;inset:0;background:none;overflow:hidden}
+.ov-vid.layout-grid,.ov-vid.layout-cols,.ov-vid.layout-rows{display:grid;gap:0}
+.ov-vid.layout-grid{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
+.ov-vid.layout-cols{grid-template-columns:repeat(4,1fr)}
+.ov-vid.layout-rows{grid-template-rows:repeat(4,1fr)}
+.ov-vid>div{position:relative;overflow:hidden;background:#0d0d10}
+.ov-vid video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ov-vid video.q{inset:auto;object-fit:cover}
+.ov-vid.free{inset:auto;border-radius:2px;box-shadow:0 0 0 1px rgba(246,196,69,.55)}

@@ -1,5 +1,6 @@
 // Penyusun perintah ffmpeg untuk Video Grid. Dipakai main.js dan bisa dites terpisah.
 const FX = require('./fx.js');
+const OV = require('./overlay.js');
 const LAYOUTS = {
   grid: { label: '2×2', cols: 2, rows: 2 },
   cols: { label: '4 kolom', cols: 4, rows: 1 },
@@ -79,14 +80,24 @@ function xstackLayout(layout, w, h, cols) {
   return parts.join('|');
 }
 
-/** Mode "Susun": 4 video berbeda → 1 video grid. bd = {file, mode:'replace'|'mix', mix} backdrop (siklus gambar yang di-loop). */
+/**
+ * Tumpuk video sumber (label vtop) di atas backdrop. bd = {file, ov} dari prepareBackdrop; ov.on=false -> hanya backdrop.
+ * Mengembalikan input backdrop yang harus ditambahkan ke daftar -i (dipasang oleh pemanggil) dan filter pembangunnya.
+ */
+function backdropFilters({ bd, bIdx, hasTop, W, H, fps, base }) {
+  const f = [`[${bIdx}:v]scale=${W}:${H},setsar=1,fps=${fps},format=yuv420p[${hasTop ? 'vbd' : base}]`];
+  if (hasTop) f.push(...OV.overlayFilters({ ov: bd.ov, vin: 'vtop', bin: 'vbd', out: base, W, H }));
+  return f;
+}
+
+/** Mode "Susun": 4 video berbeda → 1 video grid. bd = {file, ov}: backdrop gambar sebagai latar, video grid sebagai overlay di atasnya. */
 function buildArgs({ videos, audios, total, layout, profile, enc, audio = true, out, fx = null, fast = false, bd = null }) {
   const { w: W, h: H, fps } = prof(profile), L = LAYOUTS[layout] || LAYOUTS.grid, w = W / L.cols, h = H / L.rows;
   const fxo = applyFx({ fx, region: FX.FULL, W, H, fps, total, audio, baseLabel: 'vbase', fast });
-  const replace = !!bd && bd.mode === 'replace';
+  const hasTop = !bd || bd.ov.on;     // tanpa backdrop video selalu jadi dasar; dengan backdrop, video = overlay (boleh dimatikan)
   const args = [...head];
   let n = 0;
-  if (!replace) for (let i = 0; i < 4; i++) {
+  if (hasTop) for (let i = 0; i < 4; i++) {
     if (videos[i]) args.push('-stream_loop', '-1', '-i', videos[i]);
     else args.push('-f', 'lavfi', '-i', `color=c=black:s=${w}x${h}:r=${fps}`);
     n++;
@@ -96,13 +107,11 @@ function buildArgs({ videos, audios, total, layout, profile, enc, audio = true, 
   const bIdx = n;
   if (bd) { args.push('-stream_loop', '-1', '-i', bd.file); n++; }
   const base = fxo.active ? 'vbase' : 'vout', f = [];
-  const bdChain = bd ? `[${bIdx}:v]scale=${W}:${H},setsar=1,fps=${fps},format=yuv420p` : '';
-  if (replace) f.push(`${bdChain}[${base}]`);
-  else {
+  if (hasTop) {
     for (let i = 0; i < 4; i++) f.push(`[${i}:v]scale=${w}:${h}:force_original_aspect_ratio=increase${fast ? ':flags=bilinear' : ''},crop=${w}:${h},setsar=1,fps=${fps},format=yuv420p[v${i}]`);
-    f.push(`[v0][v1][v2][v3]xstack=inputs=4:layout=${xstackLayout(layout, w, h, L.cols)}[${bd ? 'vgrid' : base}]`);
-    if (bd) f.push(`${bdChain}[vbd]`, `[vgrid][vbd]blend=all_mode=normal:all_opacity=${bd.mix}[${base}]`);
+    f.push(`[v0][v1][v2][v3]xstack=inputs=4:layout=${xstackLayout(layout, w, h, L.cols)}[${bd ? 'vtop' : base}]`);
   }
+  if (bd) f.push(...backdropFilters({ bd, bIdx, hasTop, W, H, fps, base }));
   if (fxo.needAudio) f.push(...audioGraph(audios, aIdx));
   f.push(...fxo.filters);
   args.push('-filter_complex', f.join(';'), '-map', `[${fxo.active ? fxo.vlabel : 'vout'}]`);
@@ -111,26 +120,21 @@ function buildArgs({ videos, audios, total, layout, profile, enc, audio = true, 
   return { args };
 }
 
-/** Mode "Bagi": 1 video 16:9 dibagi 2×2 → ambil 1 bagian (cell 0..3), perbesar ke 16:9, loop sepanjang lagu. bd = backdrop (opsional). */
+/** Mode "Bagi": 1 video 16:9 dibagi 2×2 → ambil 1 bagian (cell 0..3), perbesar ke 16:9, loop sepanjang lagu. bd = {file, ov} (opsional). */
 function buildSplitArgs({ source, cell, audios, total, profile, enc, audio = true, out, fx = null, fast = false, bd = null }) {
   const { w: W, h: H, fps } = prof(profile), col = cell % 2, row = Math.floor(cell / 2);
   const fxo = applyFx({ fx, region: FX.FULL, W, H, fps, total, audio, baseLabel: 'vbase', fast });
-  const replace = !!bd && bd.mode === 'replace';
+  const hasTop = !bd || bd.ov.on;
   const args = [...head];
   let n = 0, sIdx = -1;
-  if (!replace) { args.push('-stream_loop', '-1', '-i', source); sIdx = n++; }
+  if (hasTop) { args.push('-stream_loop', '-1', '-i', source); sIdx = n++; }
   const aIdx = n;
   if (fxo.needAudio) audios.forEach(a => { args.push('-i', a); n++; });
   const bIdx = n;
   if (bd) { args.push('-stream_loop', '-1', '-i', bd.file); n++; }
   const base = fxo.active ? 'vbase' : 'vout', f = [];
-  const bdChain = bd ? `[${bIdx}:v]scale=${W}:${H},setsar=1,fps=${fps},format=yuv420p` : '';
-  if (replace) f.push(`${bdChain}[${base}]`);
-  else {
-    const src = `[${sIdx}:v]crop=w=trunc(iw/4)*2:h=trunc(ih/4)*2:x=${col}*trunc(iw/4)*2:y=${row}*trunc(ih/4)*2,scale=${W}:${H}:force_original_aspect_ratio=increase:flags=${fast ? 'bilinear' : 'lanczos'},crop=${W}:${H},setsar=1,fps=${fps},format=yuv420p`;
-    if (bd) f.push(`${src}[vsrc]`, `${bdChain}[vbd]`, `[vsrc][vbd]blend=all_mode=normal:all_opacity=${bd.mix}[${base}]`);
-    else f.push(`${src}[${base}]`);
-  }
+  if (hasTop) f.push(`[${sIdx}:v]crop=w=trunc(iw/4)*2:h=trunc(ih/4)*2:x=${col}*trunc(iw/4)*2:y=${row}*trunc(ih/4)*2,scale=${W}:${H}:force_original_aspect_ratio=increase:flags=${fast ? 'bilinear' : 'lanczos'},crop=${W}:${H},setsar=1,fps=${fps},format=yuv420p[${bd ? 'vtop' : base}]`);
+  if (bd) f.push(...backdropFilters({ bd, bIdx, hasTop, W, H, fps, base }));
   if (fxo.needAudio) f.push(...audioGraph(audios, aIdx));
   f.push(...fxo.filters);
   args.push('-filter_complex', f.join(';'), '-map', `[${fxo.active ? fxo.vlabel : 'vout'}]`);
