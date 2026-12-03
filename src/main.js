@@ -422,7 +422,7 @@ async function prepareBackdrop(raw, profile, limit, tmp, send) {
     return dst;
   });
   const out = path.join(tmp, 'backdrop.mp4'), scriptPath = path.join(tmp, 'backdrop.fg');
-  const r = BD.buildBackdrop({ files: staged, W, H, fps, sec: bd.sec, fade: bd.fade, transition: bd.transition, limit: Math.max(1, limit), out, scriptPath, seed: Date.now() >>> 0, motion: bd.motion, motionI: bd.motionI, bright: bd.bright, scale: bd.scale });
+  const r = BD.buildBackdrop({ files: staged, W, H, fps, sec: bd.sec, fade: bd.fade, transition: bd.transition, limit: Math.max(1, limit), out, scriptPath, seed: Date.now() >>> 0, motion: bd.motion, motionI: bd.motionI, bright: bd.bright, scale: bd.scale, zoom: bd.zoom });
   fs.writeFileSync(scriptPath, r.script, 'utf8');
   send({ phase: 'Menyiapkan backdrop gambar…', pct: 0 });
   await runFfmpeg(r.args, r.duration, (f) => send({ phase: 'Menyiapkan backdrop gambar…', pct: Math.round(f * 100) }), 'cepat');

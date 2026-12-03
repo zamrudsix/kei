@@ -1,5 +1,5 @@
 // Overlay video = lapisan DI ATAS backdrop (konsep seperti poncomod): blend mode, opacity, chroma key (green screen),
-// layar penuh atau posisi/ukuran bebas (ukuran 15–200%, bisa digeser/ditarik langsung di preview), dan mirror (langsung / setelah N menit / bolak-balik).
+// kecepatan gerak (10–100%, slow motion), layar penuh atau posisi/ukuran bebas (ukuran 15–200%, bisa digeser/ditarik langsung di preview), dan mirror (langsung / setelah N menit / bolak-balik).
 // Video sumber (hasil bagi 2×2 atau susunan 4 video) adalah overlay-nya; backdrop gambar adalah latar di bawahnya.
 // Dipakai main.js / videogrid.js (require) dan renderer (script tag).
 (function (root, factory) {
@@ -30,6 +30,7 @@
     on: false,                                  // false = hanya backdrop (video sumber tidak dipakai)
     blend: 'normal', op: 1,
     chroma: { on: false, color: '#00ff00', sim: 0.3, smooth: 0.1 },
+    speed: 1,                                   // kecepatan gerak video overlay (1 = normal, 0.5 = setengah / slow motion)
     full: true, x: 0.5, y: 0.5, scale: 0.6,     // x,y = titik tengah (0..1), scale = lebar relatif terhadap layar
     mirror: { mode: 'off', min: 1, iv: 60 }
   };
@@ -41,11 +42,14 @@
     return {
       on: !!o.on,
       blend: chroma.on ? 'normal' : oneOf(o.blend, BLENDS.map(b => b.id), 'normal'),   // chroma key memakai alpha -> blend Normal
-      op: clamp(o.op, 0.05, 1, 1), chroma,
+      op: clamp(o.op, 0.05, 1, 1), chroma, speed: clamp(o.speed, 0.1, 1, 1),
       full: o.full !== false, x: clamp(o.x, 0, 1, 0.5), y: clamp(o.y, 0, 1, 0.5), scale: clamp(o.scale, 0.15, 2, 0.6),
       mirror: { mode: oneOf(m.mode, MIRRORS.map(x => x.id), 'off'), min: clamp(m.min, 0.5, 60, 1), iv: clamp(m.iv, 5, 600, 60) }
     };
   }
+
+  // awalan filter untuk memperlambat video sumber (dipasang SEBELUM filter fps supaya frame diulang rata); '' bila kecepatan normal
+  const slowPrefix = (ov) => ov && ov.speed < 0.999 ? `setpts=PTS/${f3(ov.speed)},` : '';
 
   /**
    * Filter untuk menumpuk video sumber (label vin, ukuran W×H) di atas backdrop (label bin, ukuran W×H) -> label out.
@@ -80,5 +84,5 @@
     return f;
   }
 
-  return { BLENDS, MIRRORS, DEFAULTS, sanitize, overlayFilters };
+  return { BLENDS, MIRRORS, DEFAULTS, sanitize, slowPrefix, overlayFilters };
 });

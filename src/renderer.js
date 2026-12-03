@@ -1142,7 +1142,7 @@ $('vRender').onclick = async () => {
 /* ====================================================
    BACKDROP (latar gambar, layer paling bawah) + OVERLAY (video di atas backdrop) — konsep seperti poncomod
    ==================================================== */
-vg.bd = Object.assign({ on: false, split: true, files: [], sec: 8, fade: 1, transition: 'fade', shuffle: true, motion: 'random', motionI: 1, bright: 1, scale: 'cover' }, vg.bd && typeof vg.bd === 'object' ? vg.bd : {});
+vg.bd = Object.assign({ on: false, split: true, files: [], sec: 8, fade: 1, transition: 'fade', shuffle: true, motion: 'random', motionI: 1, bright: 1, scale: 'cover', zoom: 0.03 }, vg.bd && typeof vg.bd === 'object' ? vg.bd : {});
 if (!Array.isArray(vg.bd.files)) vg.bd.files = [];
 // migrasi v1.16: "Ganti video" -> overlay mati · "Campur dengan video" -> overlay hidup (opacity video = 1 - kekuatan backdrop)
 if (!vg.bd.ov || typeof vg.bd.ov !== 'object') vg.bd.ov = vg.bd.mode === 'mix' ? { on: true, op: Math.max(0.05, 1 - (Number(vg.bd.mix) || 0.5)) } : { on: false };
@@ -1150,7 +1150,7 @@ vg.bd.ov = OV.sanitize(vg.bd.ov); delete vg.bd.mode; delete vg.bd.mix;
 const bdIsQuad = (f) => !!(f && (f.quad || /· (kiri|kanan) (atas|bawah)$/.test(f.name || '')));
 function bdActive() { return !!(vg.bd && vg.bd.on && Array.isArray(vg.bd.files) && vg.bd.files.length); }
 function bdNoVideo() { return bdActive() && !vg.bd.ov.on; }   // hanya backdrop: video sumber tidak dipakai
-function bdPayload() { const b = vg.bd; return bdActive() ? { on: true, files: b.files.map(f => f.path), sec: b.sec, fade: b.fade, transition: b.transition, shuffle: b.shuffle, motion: b.motion, motionI: b.motionI, bright: b.bright, scale: b.scale, overlay: b.ov } : null; }
+function bdPayload() { const b = vg.bd; return bdActive() ? { on: true, files: b.files.map(f => f.path), sec: b.sec, fade: b.fade, transition: b.transition, shuffle: b.shuffle, motion: b.motion, motionI: b.motionI, bright: b.bright, scale: b.scale, zoom: b.zoom, overlay: b.ov } : null; }
 let bdTimer = null;
 const bdStop = () => { if (bdTimer) { clearInterval(bdTimer); bdTimer = null; } };
 const bdAmp = () => Math.min(0.5, 0.14 * vg.bd.motionI);
@@ -1161,6 +1161,7 @@ function bdAttach(bg) {
   roll.style.setProperty('--fade', (b.transition === 'cut' ? 0 : Math.min(b.fade, b.sec / 2)) + 's');
   roll.style.setProperty('--sec', b.sec + 's'); roll.style.setProperty('--a', a); roll.style.setProperty('--d', (a / 2 / (1 + a) * 100).toFixed(2));
   if (Math.abs(b.bright - 1) > 0.01) roll.style.filter = `brightness(${b.bright})`;
+  if (b.zoom > 0.0005) roll.style.scale = String(1 + b.zoom);   // zoom potong tepi (sama dengan render)
   roll.innerHTML = '<img class="on" alt=""><img alt="">';
   let [cur, nxt] = roll.children, i = 0;
   cur.src = files[0].url; bg.appendChild(roll);
@@ -1178,6 +1179,7 @@ function ovApply(wrap) {
   st.width = st.height = st.left = st.top = '';
   if (!o.full) Object.assign(st, { width: o.scale * 100 + '%', height: o.scale * 100 + '%', left: (o.x - o.scale / 2) * 100 + '%', top: (o.y - o.scale / 2) * 100 + '%' });
   st.transform = o.mirror.mode === 'immediate' ? 'scaleX(-1)' : '';
+  wrap.querySelectorAll('video').forEach(v => { v.defaultPlaybackRate = o.speed; v.playbackRate = o.speed; });   // preview slow motion
 }
 // bingkai overlay di preview: geser (seret), ubah ukuran (tarik sudut / scroll), klik 2x = layar penuh
 function ovFrameSync() {
@@ -1248,6 +1250,7 @@ function renderBd() {
   $('bdFadeRow').classList.toggle('hidden', cut); $('bdFade').max = fadeMax; $('bdFade').value = Math.round(Math.min(b.fade, fadeMax / 10) * 10); $('bdFadeVal').textContent = Math.min(b.fade, fadeMax / 10).toFixed(1) + ' dtk';
   $('bdMotIRow').classList.toggle('hidden', b.motion === 'none'); $('bdMotI').value = Math.round(b.motionI * 100); $('bdMotIVal').textContent = Math.round(b.motionI * 100) + '%';
   $('bdBright').value = Math.round(b.bright * 100); $('bdBrightVal').textContent = Math.round(b.bright * 100) + '%';
+  $('bdZoom').value = Math.round(b.zoom * 100); $('bdZoomVal').textContent = Math.round(b.zoom * 100) + '%';
   $('bdHint').textContent = 'Backdrop adalah latar paling bawah; video sumber, spectrum, particles, dan teks ditumpuk di atasnya. Gambar disesuaikan ke 16:9 menurut “Skala gambar”, putaran terakhir menyambung mulus ke gambar pertama, dan diulang sepanjang lagu. Semua video yang dirender memakai backdrop yang sama. Preview animasi di kotak hanya perkiraan — gerak & transisi asli dirender ffmpeg (pakai “Preview hasil asli”).';
   renderOv();
 }
@@ -1262,6 +1265,7 @@ function renderOv() {
   $('ovBlend').innerHTML = OV.BLENDS.map(m => `<option value="${m.id}" ${m.id === o.blend ? 'selected' : ''}>${esc(m.name)}</option>`).join(''); $('ovBlend').disabled = ck;
   $('ovMirror').innerHTML = OV.MIRRORS.map(m => `<option value="${m.id}" ${m.id === o.mirror.mode ? 'selected' : ''}>${esc(m.name)}</option>`).join('');
   fx('ovOp', Math.round(o.op * 100)); $('ovOpVal').textContent = Math.round(o.op * 100) + '%';
+  fx('ovSpeed', Math.round(o.speed * 100)); $('ovSpeedVal').textContent = Math.round(o.speed * 100) + '%';
   $('ovMinRow').classList.toggle('hidden', o.mirror.mode !== 'after'); fx('ovMin', o.mirror.min); $('ovMinVal').textContent = o.mirror.min + ' menit';
   $('ovIvRow').classList.toggle('hidden', o.mirror.mode !== 'alt'); fx('ovIv', o.mirror.iv); $('ovIvVal').textContent = o.mirror.iv + ' dtk';
   $('ovCk').checked = ck; $('ovCkBody').classList.toggle('hidden', !ck);
@@ -1348,6 +1352,7 @@ $('bdScale').onchange = (e) => { vg.bd.scale = e.target.value; bdChanged(); };
 document.querySelectorAll('#bdShuffle button').forEach(x => x.onclick = () => { vg.bd.shuffle = x.dataset.v === '1'; bdChanged(); });
 $('bdFade').oninput = (e) => { vg.bd.fade = Number(e.target.value) / 10; $('bdFadeVal').textContent = vg.bd.fade.toFixed(1) + ' dtk'; bdLive(); };
 $('bdMotI').oninput = (e) => { vg.bd.motionI = Number(e.target.value) / 100; $('bdMotIVal').textContent = e.target.value + '%'; bdLive(); };
+$('bdZoom').oninput = (e) => { vg.bd.zoom = Number(e.target.value) / 100; $('bdZoomVal').textContent = e.target.value + '%'; bdLive(); };
 $('bdBright').oninput = (e) => { vg.bd.bright = Number(e.target.value) / 100; $('bdBrightVal').textContent = e.target.value + '%'; bdLive(); };
 
 // ----- overlay video -----
@@ -1358,6 +1363,7 @@ $('ovCk').onchange = (e) => { vg.bd.ov.chroma.on = e.target.checked; if (e.targe
 $('ovFull').onchange = (e) => { vg.bd.ov.full = e.target.checked; ovChanged(); };
 const ovSlider = (id, valId, apply, fmt) => { $(id).oninput = (e) => { apply(Number(e.target.value)); $(valId).textContent = fmt(Number(e.target.value)); bdLive(); }; };
 ovSlider('ovOp', 'ovOpVal', v => vg.bd.ov.op = v / 100, v => v + '%');
+ovSlider('ovSpeed', 'ovSpeedVal', v => vg.bd.ov.speed = v / 100, v => v + '%');
 ovSlider('ovMin', 'ovMinVal', v => vg.bd.ov.mirror.min = v, v => v + ' menit');
 ovSlider('ovIv', 'ovIvVal', v => vg.bd.ov.mirror.iv = v, v => v + ' dtk');
 ovSlider('ovCkSim', 'ovCkSimVal', v => vg.bd.ov.chroma.sim = v / 100, v => v + '%');
@@ -1374,6 +1380,8 @@ if (!vg.fx || typeof vg.fx !== 'object') vg.fx = {};
 if (!Array.isArray(vg.fx.sets)) { vg.fx.sets = [[], [], [], [], []]; if (Array.isArray(vg.fx.layers)) vg.fx.sets[4] = vg.fx.layers; delete vg.fx.layers; }
 while (vg.fx.sets.length < 5) vg.fx.sets.push([]);
 if (!(vg.fx.tab >= 0 && vg.fx.tab < 4)) vg.fx.tab = 0;
+// v1.17.3: particles kini ikut lagu secara default -> hidupkan sekali untuk particles lama (bisa dimatikan lagi lewat centang)
+if (!vg.fx.reactV2) { vg.fx.sets.forEach(s => (s || []).forEach(l => { if (l && l.type === 'particles') l.react = true; })); vg.fx.reactV2 = 1; }
 let fxSel = null;
 const fxMock = new Map();   // keadaan animasi mock per layer
 const FONT_CSS = { impact: 'Impact', arialbd: 'Arial', segoe: '"Segoe UI"', georgia: 'Georgia', trebuc: '"Trebuchet MS"', comic: '"Comic Sans MS"', times: '"Times New Roman"', consola: 'Consolas' };
@@ -1390,7 +1398,7 @@ function fxNew(type) {
   const base = { id: uid(), type, on: true, color: 'auto', op: 1, sens: 1 };
   const n = fxSet().length;
   if (type === 'spectrum') return { ...base, fx: 'neon-bars', x: 0.5, y: 0.82, w: 0.5, glow: true };
-  if (type === 'particles') return { ...base, fx: 'snow', x: 0.5, y: 0.5, w: 1, q: 2, den: 1, spd: 1, react: false };
+  if (type === 'particles') return { ...base, fx: 'snow', x: 0.5, y: 0.5, w: 1, q: 2, den: 1, spd: 1, react: true };
   return { ...base, type: 'text', text: 'PONCO', font: 'impact', size: 0.1, color: 'gold', style: 'neon', anim: 'static', useTitle: false, react: false, x: 0.5, y: 0.2 + (n % 3) * 0.1, w: 0.3 };
 }
 
@@ -1477,7 +1485,7 @@ function fxRenderInsp() {
     h += rng('sens', 'Sensitif', 30, 300, (l.sens || 1) * 100, '%');
     if (FX.spectrumDef(l.fx).bass) h += '<div class="hint">Preset ini berdenyut mengikuti nada rendah (bass) lagu.</div>';
   } else {
-    h += `<div class="fx-r"><label class="fx-snap"><input type="checkbox" data-k="react" ${l.react ? 'checked' : ''}> Ikut lagu (berdenyut mengikuti musik; mati = jalan sendiri)</label></div>`;
+    h += `<div class="fx-r"><label class="fx-snap"><input type="checkbox" data-k="react" ${l.react ? 'checked' : ''}> Ikut lagu (terang-redup mengikuti dentuman musik; mati = jalan sendiri)</label></div>`;
     if (l.react) h += rng('sens', 'Sensitif', 30, 300, (l.sens || 1) * 100, '%');
   }
   h += `<div class="fx-r"><b>Taruh di</b><div class="fx-pos"><button data-pos="tl">↖ Kiri atas</button><button data-pos="tr">↗ Kanan atas</button><button data-pos="bl">↙ Kiri bawah</button><button data-pos="br">↘ Kanan bawah</button><button data-pos="c">● Tengah</button></div></div>`;

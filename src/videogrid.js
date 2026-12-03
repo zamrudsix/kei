@@ -108,7 +108,8 @@ function buildArgs({ videos, audios, total, layout, profile, enc, audio = true, 
   if (bd) { args.push('-stream_loop', '-1', '-i', bd.file); n++; }
   const base = fxo.active ? 'vbase' : 'vout', f = [];
   if (hasTop) {
-    for (let i = 0; i < 4; i++) f.push(`[${i}:v]scale=${w}:${h}:force_original_aspect_ratio=increase${fast ? ':flags=bilinear' : ''},crop=${w}:${h},setsar=1,fps=${fps},format=yuv420p[v${i}]`);
+    const slow = bd ? OV.slowPrefix(bd.ov) : '';   // overlay diperlambat: setpts sebelum scale/fps
+    for (let i = 0; i < 4; i++) f.push(`[${i}:v]${slow}scale=${w}:${h}:force_original_aspect_ratio=increase${fast ? ':flags=bilinear' : ''},crop=${w}:${h},setsar=1,fps=${fps},format=yuv420p[v${i}]`);
     f.push(`[v0][v1][v2][v3]xstack=inputs=4:layout=${xstackLayout(layout, w, h, L.cols)}[${bd ? 'vtop' : base}]`);
   }
   if (bd) f.push(...backdropFilters({ bd, bIdx, hasTop, W, H, fps, base }));
@@ -133,7 +134,7 @@ function buildSplitArgs({ source, cell, audios, total, profile, enc, audio = tru
   const bIdx = n;
   if (bd) { args.push('-stream_loop', '-1', '-i', bd.file); n++; }
   const base = fxo.active ? 'vbase' : 'vout', f = [];
-  if (hasTop) f.push(`[${sIdx}:v]crop=w=trunc(iw/4)*2:h=trunc(ih/4)*2:x=${col}*trunc(iw/4)*2:y=${row}*trunc(ih/4)*2,scale=${W}:${H}:force_original_aspect_ratio=increase:flags=${fast ? 'bilinear' : 'lanczos'},crop=${W}:${H},setsar=1,fps=${fps},format=yuv420p[${bd ? 'vtop' : base}]`);
+  if (hasTop) f.push(`[${sIdx}:v]${bd ? OV.slowPrefix(bd.ov) : ''}crop=w=trunc(iw/4)*2:h=trunc(ih/4)*2:x=${col}*trunc(iw/4)*2:y=${row}*trunc(ih/4)*2,scale=${W}:${H}:force_original_aspect_ratio=increase:flags=${fast ? 'bilinear' : 'lanczos'},crop=${W}:${H},setsar=1,fps=${fps},format=yuv420p[${bd ? 'vtop' : base}]`);
   if (bd) f.push(...backdropFilters({ bd, bIdx, hasTop, W, H, fps, base }));
   if (fxo.needAudio) f.push(...audioGraph(audios, aIdx));
   f.push(...fxo.filters);

@@ -61,7 +61,8 @@
     return {
       on: !!o.on && files.length > 0, files, sec, fade, transition, shuffle: o.shuffle !== false,
       motion: oneOf(o.motion, MOTIONS.map(m => m.id), 'random'), motionI: clamp(o.motionI, 0.3, 2.5, 1),
-      bright: clamp(o.bright, 0.3, 1.8, 1), scale: oneOf(o.scale, SCALES.map(s => s.id), 'cover')
+      bright: clamp(o.bright, 0.3, 1.8, 1), scale: oneOf(o.scale, SCALES.map(s => s.id), 'cover'),
+      zoom: clamp(o.zoom, 0, 0.2, 0.03)   // zoom tipis ke tengah: garis pemisah / tulisan di tepi gambar terpotong
     };
   }
 
@@ -84,31 +85,38 @@
       default: return { z: `1+${a}*${p}`, x: X(`(0.3+0.4*${p})`), y: Y(`(0.65-0.3*${p})`) };   // kenburns
     }
   }
-  const fitChain = (scale, w, h) => scale === 'stretch' ? `scale=${w}:${h}:flags=bicubic`
-    : scale === 'contain' ? `scale=${w}:${h}:force_original_aspect_ratio=decrease:flags=bicubic,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2:black`
-      : `scale=${w}:${h}:force_original_aspect_ratio=increase:flags=bicubic,crop=${w}:${h}`;
+  // z > 1 = zoom ke tengah: gambar diskalakan z kali lebih besar lalu dipotong ke w×h (tepi gambar terbuang)
+  const fitChain = (scale, w, h, z = 1) => {
+    if (!(z > 1.0005)) return scale === 'stretch' ? `scale=${w}:${h}:flags=bicubic`
+      : scale === 'contain' ? `scale=${w}:${h}:force_original_aspect_ratio=decrease:flags=bicubic,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2:black`
+        : `scale=${w}:${h}:force_original_aspect_ratio=increase:flags=bicubic,crop=${w}:${h}`;
+    const w2 = even(w * z), h2 = even(h * z);
+    return scale === 'stretch' ? `scale=${w2}:${h2}:flags=bicubic,crop=${w}:${h}`
+      : scale === 'contain' ? `scale=${w2}:${h2}:force_original_aspect_ratio=decrease:flags=bicubic,pad=${w2}:${h2}:(ow-iw)/2:(oh-ih)/2:black,crop=${w}:${h}`
+        : `scale=${w2}:${h2}:force_original_aspect_ratio=increase:flags=bicubic,crop=${w}:${h}`;
+  };
 
   /**
    * Susun perintah ffmpeg untuk membuat 1 siklus backdrop.
    * @param {string[]} o.files  path gambar (sudah diurutkan/diacak; sebaiknya path pendek)
    * @param {number} o.limit    durasi maksimum yang dibutuhkan (detik); siklus dipotong bila lebih panjang dari ini
-   * @param {string} o.motion   id gerak (MOTIONS), o.motionI intensitas, o.bright kecerahan, o.scale mode skala
+   * @param {string} o.motion   id gerak (MOTIONS), o.motionI intensitas, o.bright kecerahan, o.scale mode skala, o.zoom zoom potong tepi (0.03 = 3%)
    * @returns {{args:string[], script:string, duration:number, full:boolean}}  script = isi file -filter_complex_script
    */
-  function buildBackdrop({ files, W, H, fps, sec, fade, transition, limit, out, scriptPath, seed = 1, motion = 'none', motionI = 1, bright = 1, scale = 'cover' }) {
+  function buildBackdrop({ files, W, H, fps, sec, fade, transition, limit, out, scriptPath, seed = 1, motion = 'none', motionI = 1, bright = 1, scale = 'cover', zoom = 0 }) {
     const n = files.length, full = n > 1 && limit >= n * sec - 0.001;
     let seq, duration;
     if (n === 1) { seq = [files[0]]; duration = Math.min(limit, sec); }
     else if (full) { seq = [...files, files[0]]; duration = cycleLength(n, sec, fade); }
     else { const m = Math.max(1, Math.ceil(limit / sec)); seq = files.slice(0, m); duration = Math.min(limit, m * sec + fade); }
-    const M = seq.length, cut = fade <= 0, moving = motion !== 'none';
+    const M = seq.length, cut = fade <= 0, moving = motion !== 'none', Z = 1 + Math.max(0, Number(zoom) || 0);
     const segDur = (i) => (n === 1 || cut ? sec : sec + fade);
     const args = ['-y', '-hide_banner', '-loglevel', 'error', '-progress', 'pipe:1', '-nostats'];
     // gambar diam: di-loop; gambar bergerak: 1 frame saja, zoompan yang memperbanyak frame
     seq.forEach((f, i) => { if (moving) args.push('-i', f); else args.push('-loop', '1', '-framerate', String(fps), '-t', f3(segDur(i)), '-i', f); });
     let prevEff = '', effOf0 = 'kenburns';
     const prep = seq.map((_, i) => {
-      if (!moving) return `[${i}:v]${fitChain(scale, W, H)},setsar=1,fps=${fps},format=yuv420p[p${i}]`;
+      if (!moving) return `[${i}:v]${fitChain(scale, W, H, Z)},setsar=1,fps=${fps},format=yuv420p[p${i}]`;
       const frozen = full && i === M - 1;   // salinan penutup siklus = gambar pertama diam di awal geraknya -> loop menyambung mulus
       let eff = n === 1 ? 'loop' : motion;   // 1 gambar = klip pendek yang di-loop -> gerak harus periodik
       if (n > 1 && motion === 'random') {
@@ -118,7 +126,7 @@
         prevEff = eff;
       }
       const D = Math.max(2, Math.round(segDur(i) * fps)), m = motionExpr(eff, motionI, D, fps, frozen), S1 = even(W * 1.5), S2 = even(H * 1.5);
-      return `[${i}:v]trim=end_frame=1,setpts=PTS-STARTPTS,${fitChain(scale, S1, S2)},zoompan=z='${m.z}':x='${m.x}':y='${m.y}':d=${D}:s=${W}x${H}:fps=${fps},setsar=1,format=yuv420p[p${i}]`;
+      return `[${i}:v]trim=end_frame=1,setpts=PTS-STARTPTS,${fitChain(scale, S1, S2, Z)},zoompan=z='${m.z}':x='${m.x}':y='${m.y}':d=${D}:s=${W}x${H}:fps=${fps},setsar=1,format=yuv420p[p${i}]`;
     });
     const g = [...prep];
     if (M === 1) g.push('[p0]null[bdraw]');

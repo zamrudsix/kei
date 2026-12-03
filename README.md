@@ -1,7 +1,12 @@
-# poncomodslagu v1.17.2
+# poncomodslagu v1.17.3
 
 Aplikasi desktop (Electron) untuk membuat lagu dengan Kie.ai Music API. Tema hitam-emas, layout 3 panel
 (Komposer · Library · Detail) dengan pemutar di bawah.
+
+## v1.17.3 — Particles ikut lagu, overlay bisa diperlambat, zoom potong tepi backdrop
+- **Spectrum + particles mengikuti suara lagu**: Spectrum memang selalu mengikuti audio. Particles kini **Ikut lagu = hidup secara default** (terang-redup mengikuti dentuman musik, ada slider Sensitif). Particles lama di pengaturanmu otomatis dihidupkan sekali; masih bisa dimatikan lewat centang per layer.
+- **Kecepatan gerak overlay (10–100%)**: slider baru **Kecepatan gerak** di kotak Overlay untuk memperlambat video overlay (50% = slow motion setengah kecepatan). Berlaku di mode Bagi 2×2 maupun Susun 4 video; preview di kotak ikut melambat. Audio tidak terpengaruh.
+- **Zoom potong tepi backdrop (0–15%, default 3%)**: slider baru **Zoom potong tepi** memperbesar gambar sedikit ke tengah sehingga garis pemisah / tulisan kecil di pinggir gambar (sisa pecahan 2×2) terpotong. Berlaku untuk semua skala gambar & gerak, dan terlihat di preview maupun render. Atur ke 0% untuk mematikan.
 
 ## v1.17.2 — Overlay bisa digeser & dibesarkan langsung di preview, tombol pecah backdrop 2×2
 - **Overlay digeser sesuka hati**: di kotak preview (Efek Visual) muncul **bingkai emas** untuk video overlay. **Seret bingkai** = geser posisi · **tarik salah satu sudut** = ubah ukuran (sudut seberangnya tetap diam) · **scroll mouse** di atas bingkai = zoom in/out · **klik 2×** = kembali layar penuh · **Alt** saat menyeret = matikan snap. Menyeret saat masih "Layar penuh" otomatis pindah ke mode bebas. Slider Posisi X/Y/Ukuran ikut bergerak dan tetap bisa dipakai.
@@ -104,7 +109,7 @@ npm start
 
 ## Build MSI via GitHub Actions
 1. Upload seluruh isi folder ke repository GitHub (termasuk `.github`).
-2. `git tag v1.13.5 && git push origin v1.13.5` — atau jalankan manual dari tab **Actions** → **Build Windows MSI**.
+2. `git tag v1.17.3 && git push origin v1.17.3` — atau jalankan manual dari tab **Actions** → **Build Windows MSI**.
 3. Download artifact `.msi` setelah selesai.
 
 ## Catatan
