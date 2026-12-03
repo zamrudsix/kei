@@ -230,7 +230,7 @@ async function splitImage2x2(src) {
     await runFfmpegOnce(args);
   }
   const base = path.basename(src, path.extname(src));
-  return outs.map((o, q) => ({ path: o, name: `${base} · ${QUAD_NAMES[q]}`, url: pathToFileURL(o).href }));
+  return outs.map((o, q) => ({ path: o, name: `${base} · ${QUAD_NAMES[q]}`, url: pathToFileURL(o).href, quad: true }));
 }
 ipcMain.handle('image:pick', async (_e, split = true) => {
   const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
@@ -252,6 +252,23 @@ ipcMain.handle('image:pick', async (_e, split = true) => {
     }
   }));
   return { files: results.filter(Boolean).flat(), failed };
+});
+// Pecah gambar 2×2 yang SUDAH ada di daftar backdrop (mis. ditambahkan sebelum fitur pecah / dengan centang mati).
+// Mengembalikan satu entri per path masukan: { src, files: [4 gambar] } atau gagal.
+ipcMain.handle('image:splitFiles', async (_e, paths) => {
+  const list = (Array.isArray(paths) ? paths : []).filter(p => typeof p === 'string' && p && BD.IMAGE_EXT.includes(path.extname(p).slice(1).toLowerCase()) && fs.existsSync(p)).slice(0, BD.MAX_SOURCES_SPLIT);
+  const out = [], failed = [];
+  let next = 0, done = 0;
+  const tell = () => { try { mainWindow.webContents.send('image:progress', { done, total: list.length }); } catch { /* jendela ditutup */ } };
+  tell();
+  await Promise.all([0, 1, 2].map(async () => {
+    while (next < list.length) {
+      const i = next++;
+      try { out.push({ src: list[i], files: await splitImage2x2(list[i]) }); } catch (err) { failed.push(`${path.basename(list[i])}: ${err.message.split('\n')[0].slice(0, 120)}`); }
+      done++; tell();
+    }
+  }));
+  return { results: out, failed };
 });
 // Daftar ekstensi hanya untuk filter dialog; file diterima/ditolak berdasarkan isi (ffmpeg), bukan ekstensi.
 const AUDIO_EXT = ['mp3', 'wav', 'wave', 'm4a', 'm4b', 'flac', 'ogg', 'oga', 'opus', 'aac', 'wma', 'aiff', 'aif', 'aifc', 'amr', 'awb', 'ac3', 'eac3', 'mp2', 'mpa', 'mpga', 'mka', 'ape', 'wv', 'caf', 'au', 'snd', 'dts', 'tta', 'weba', 'webm', '3gp', '3ga', 'mp4', 'mov', 'mkv', 'avi', 'flv', 'wmv', 'ts', 'm4r', 'mid', 'midi', 'spx', 'ra', 'dsf', 'dff'];

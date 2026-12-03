@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('composer', {
   uploadAudio: (payload) => ipcRenderer.invoke('audio:upload', payload),
   pickVideos: (multi = true) => ipcRenderer.invoke('video:pick', multi),
   pickImages: (split = true) => ipcRenderer.invoke('image:pick', !!split),
+  splitImages: (paths) => ipcRenderer.invoke('image:splitFiles', paths),
   onImageProgress: (cb) => ipcRenderer.on('image:progress', (_e, d) => cb(d)),
   pickAudio: () => ipcRenderer.invoke('audio:pick'),
   previewFx: (payload) => ipcRenderer.invoke('fx:preview', payload),

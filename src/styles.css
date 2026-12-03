@@ -553,7 +553,8 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .fx-grid i{border:1px dashed rgba(255,255,255,.28);position:relative}
 .fx-grid i span{position:absolute;left:6px;top:5px;font-style:normal;font-size:10px;font-weight:700;padding:1px 6px;border-radius:5px;background:rgba(0,0,0,.55);color:var(--gold-2)}
 .fx-grid i.off{background:rgba(0,0,0,.55)}
-.fx-layers{position:absolute;inset:0}
+.fx-layers{position:absolute;inset:0;pointer-events:none}
+.fx-l{pointer-events:auto}
 .fx-l{position:absolute;cursor:grab;touch-action:none}
 .fx-l:active{cursor:grabbing}
 .fx-l.off{opacity:.25!important}
@@ -715,3 +716,14 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .ov-src{margin:10px 0 12px}
 .ov-src .vdrop{width:100%}
 .ov-src .vslot{margin-top:6px}
+
+/* v1.17.2 — bingkai overlay: seret untuk geser, tarik sudut untuk ubah ukuran */
+.ov-frame{position:absolute;z-index:1;box-sizing:border-box;border:1.5px dashed rgba(246,196,69,.95);cursor:move;touch-action:none;--o:-7px}
+.ov-frame.full{border-style:dotted;border-color:rgba(246,196,69,.55);--o:3px}
+.ov-frame:hover,.ov-frame.drag{background:rgba(246,196,69,.07)}
+.ov-frame em{position:absolute;left:6px;top:5px;font-style:normal;font-size:10px;font-weight:700;padding:1px 6px;border-radius:5px;background:var(--gold);color:#181105;white-space:nowrap;pointer-events:none}
+.ov-frame i{position:absolute;width:13px;height:13px;border-radius:4px;background:var(--gold);border:2px solid #181105;box-sizing:border-box}
+.ov-frame i[data-c="-1,-1"]{left:var(--o);top:var(--o);cursor:nwse-resize}
+.ov-frame i[data-c="1,-1"]{right:var(--o);top:var(--o);cursor:nesw-resize}
+.ov-frame i[data-c="-1,1"]{left:var(--o);bottom:var(--o);cursor:nesw-resize}
+.ov-frame i[data-c="1,1"]{right:var(--o);bottom:var(--o);cursor:nwse-resize}

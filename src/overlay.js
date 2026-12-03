@@ -1,5 +1,5 @@
 // Overlay video = lapisan DI ATAS backdrop (konsep seperti poncomod): blend mode, opacity, chroma key (green screen),
-// layar penuh atau posisi/ukuran bebas, dan mirror (langsung / setelah N menit / bolak-balik).
+// layar penuh atau posisi/ukuran bebas (ukuran 15–200%, bisa digeser/ditarik langsung di preview), dan mirror (langsung / setelah N menit / bolak-balik).
 // Video sumber (hasil bagi 2×2 atau susunan 4 video) adalah overlay-nya; backdrop gambar adalah latar di bawahnya.
 // Dipakai main.js / videogrid.js (require) dan renderer (script tag).
 (function (root, factory) {
@@ -42,7 +42,7 @@
       on: !!o.on,
       blend: chroma.on ? 'normal' : oneOf(o.blend, BLENDS.map(b => b.id), 'normal'),   // chroma key memakai alpha -> blend Normal
       op: clamp(o.op, 0.05, 1, 1), chroma,
-      full: o.full !== false, x: clamp(o.x, 0, 1, 0.5), y: clamp(o.y, 0, 1, 0.5), scale: clamp(o.scale, 0.15, 1, 0.6),
+      full: o.full !== false, x: clamp(o.x, 0, 1, 0.5), y: clamp(o.y, 0, 1, 0.5), scale: clamp(o.scale, 0.15, 2, 0.6),
       mirror: { mode: oneOf(m.mode, MIRRORS.map(x => x.id), 'off'), min: clamp(m.min, 0.5, 60, 1), iv: clamp(m.iv, 5, 600, 60) }
     };
   }
@@ -68,7 +68,10 @@
       f.push(`[${vin}]${c.length ? c.join(',') : 'null'}[ovv]`);
       f.push(`[${bin}][ovv]overlay=x=${ov.full ? 0 : px}:y=${ov.full ? 0 : py}:format=auto:eof_action=repeat,format=yuv420p[${out}]`);
     } else {
-      if (!ov.full) c.push(`pad=${W}:${H}:${Math.min(Math.max(0, px), W - w)}:${Math.min(Math.max(0, py), H - h)}:color=${bl.neutral}`);
+      if (!ov.full) {   // bagian yang keluar layar dipotong, sisanya ditempel di kanvas netral (posisi bebas, ukuran boleh > layar)
+        const x0 = Math.max(0, px), y0 = Math.max(0, py), cw = Math.max(2, Math.floor((Math.min(W, px + w) - x0) / 2) * 2), ch = Math.max(2, Math.floor((Math.min(H, py + h) - y0) / 2) * 2);
+        c.push(`crop=${cw}:${ch}:${x0 - px}:${y0 - py}`, `pad=${W}:${H}:${x0}:${y0}:color=${bl.neutral}`);
+      }
       c.push('format=gbrp');
       f.push(`[${vin}]${c.join(',')}[ovv]`);
       f.push(`[${bin}]format=gbrp[ovb]`);

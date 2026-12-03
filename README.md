@@ -1,7 +1,12 @@
-# poncomodslagu v1.17.1
+# poncomodslagu v1.17.2
 
 Aplikasi desktop (Electron) untuk membuat lagu dengan Kie.ai Music API. Tema hitam-emas, layout 3 panel
 (Komposer · Library · Detail) dengan pemutar di bawah.
+
+## v1.17.2 — Overlay bisa digeser & dibesarkan langsung di preview, tombol pecah backdrop 2×2
+- **Overlay digeser sesuka hati**: di kotak preview (Efek Visual) muncul **bingkai emas** untuk video overlay. **Seret bingkai** = geser posisi · **tarik salah satu sudut** = ubah ukuran (sudut seberangnya tetap diam) · **scroll mouse** di atas bingkai = zoom in/out · **klik 2×** = kembali layar penuh · **Alt** saat menyeret = matikan snap. Menyeret saat masih "Layar penuh" otomatis pindah ke mode bebas. Slider Posisi X/Y/Ukuran ikut bergerak dan tetap bisa dipakai.
+- **Ukuran overlay 15–200%** (sebelumnya maks 100%); overlay boleh sebagian keluar layar. Render ffmpeg diperbaiki agar blend mode (Screen/Multiply/dll) juga mengikuti posisi bebas ini persis seperti preview.
+- **Backdrop 2×2 → 4 gambar**: tombol baru **✂ Pecah yang sudah ada** memecah gambar 2×2 yang sudah terlanjur ada di daftar backdrop (mis. ditambahkan sebelum centang "Pecah otomatis" aktif) tanpa perlu hapus & upload ulang. Jumlah gambar yang belum dipecah ditampilkan di samping hitungan gambar. Gambar baru lewat "+ Tambah gambar" tetap dipecah otomatis bila centang menyala.
 
 ## v1.17.1 — Pecah backdrop 2×2 otomatis, input video di Overlay, tombol panah efek
 - **Backdrop pecah 2×2 otomatis**: centang "Pecah otomatis gambar 2×2 jadi 4 gambar" (default hidup), lalu "+ Tambah gambar". Tiap gambar referensi dipecah jadi 4 gambar terpisah (kiri atas → kanan atas → kiri bawah → kanan bawah), mis. **20 referensi → 80 gambar**. Hasil pecahan disimpan di cache (`%APPDATA%\kampunglaguponco\backdrop-split`), jadi gambar yang sama tidak dipecah ulang. Batas: 100 referensi (400 gambar). Matikan centang bila gambarmu bukan grid 2×2.

@@ -397,6 +397,7 @@
             <div id="bdBody" class="hidden">
               <div class="bd-add">
                 <button class="small-btn gold" id="bdAdd">+ Tambah gambar</button>
+                <button class="small-btn" id="bdResplit" title="Pecah gambar 2×2 yang sudah ada di daftar jadi 4 gambar">✂ Pecah yang sudah ada</button>
                 <button class="small-btn danger" id="bdClear">Kosongkan</button>
                 <span class="bd-count" id="bdCount"></span>
               </div>
@@ -437,11 +438,11 @@
                   <div class="fx-r"><b>Kehalusan tepi</b><input type="range" id="ovCkSm" min="0" max="50" value="10"><span id="ovCkSmVal">10%</span></div>
                 </div>
               </div>
-              <label class="fx-snap"><input type="checkbox" id="ovFull" checked> Layar penuh</label>
+              <label class="fx-snap"><input type="checkbox" id="ovFull" checked> Layar penuh <span class="optional">(matikan, atau langsung seret / tarik sudut overlay di preview)</span></label>
               <div class="ov-free hidden" id="ovFree">
                 <div class="fx-r"><b>Posisi X</b><input type="range" id="ovX" min="0" max="100" value="50"><span id="ovXVal">50%</span></div>
                 <div class="fx-r"><b>Posisi Y</b><input type="range" id="ovY" min="0" max="100" value="50"><span id="ovYVal">50%</span></div>
-                <div class="fx-r"><b>Ukuran</b><input type="range" id="ovSc" min="15" max="100" value="60"><span id="ovScVal">60%</span></div>
+                <div class="fx-r"><b>Ukuran</b><input type="range" id="ovSc" min="15" max="200" value="60"><span id="ovScVal">60%</span></div>
               </div>
               <div class="hint" id="ovHint"></div>
             </div>
@@ -450,7 +451,7 @@
           <div class="fxbox" id="fxBox">
             <div class="vcbr-head"><b>Efek Visual</b><span>seret di preview · klik untuk mengatur · Ctrl + seret = duplikat</span></div>
             <div class="fx-tabs" id="fxTabs"></div>
-            <div class="fx-stage" id="fxStage"><div class="fx-bg" id="fxBg"></div><div class="fx-grid" id="fxGrid"></div><div class="fx-layers" id="fxLayers"></div></div>
+            <div class="fx-stage" id="fxStage"><div class="fx-bg" id="fxBg"></div><div class="fx-grid" id="fxGrid"></div><div class="ov-frame hidden" id="ovFrame" title="Seret = geser · tarik sudut = ubah ukuran · scroll = zoom · klik 2x = layar penuh"><em></em><i data-c="-1,-1"></i><i data-c="1,-1"></i><i data-c="-1,1"></i><i data-c="1,1"></i></div><div class="fx-layers" id="fxLayers"></div></div>
             <div class="fx-add">
               <button class="small-btn gold" data-add="spectrum">+ Spectrum</button>
               <button class="small-btn gold" data-add="particles">+ Particles</button>

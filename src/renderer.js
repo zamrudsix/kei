@@ -1147,6 +1147,7 @@ if (!Array.isArray(vg.bd.files)) vg.bd.files = [];
 // migrasi v1.16: "Ganti video" -> overlay mati · "Campur dengan video" -> overlay hidup (opacity video = 1 - kekuatan backdrop)
 if (!vg.bd.ov || typeof vg.bd.ov !== 'object') vg.bd.ov = vg.bd.mode === 'mix' ? { on: true, op: Math.max(0.05, 1 - (Number(vg.bd.mix) || 0.5)) } : { on: false };
 vg.bd.ov = OV.sanitize(vg.bd.ov); delete vg.bd.mode; delete vg.bd.mix;
+const bdIsQuad = (f) => !!(f && (f.quad || /· (kiri|kanan) (atas|bawah)$/.test(f.name || '')));
 function bdActive() { return !!(vg.bd && vg.bd.on && Array.isArray(vg.bd.files) && vg.bd.files.length); }
 function bdNoVideo() { return bdActive() && !vg.bd.ov.on; }   // hanya backdrop: video sumber tidak dipakai
 function bdPayload() { const b = vg.bd; return bdActive() ? { on: true, files: b.files.map(f => f.path), sec: b.sec, fade: b.fade, transition: b.transition, shuffle: b.shuffle, motion: b.motion, motionI: b.motionI, bright: b.bright, scale: b.scale, overlay: b.ov } : null; }
@@ -1171,16 +1172,71 @@ function bdAttach(bg) {
 }
 // gaya preview video overlay: opacity, blend (mix-blend-mode CSS sama dengan blend ffmpeg), posisi/ukuran bebas, mirror langsung
 function ovApply(wrap) {
-  const o = vg.bd.ov, bl = OV.BLENDS.find(x => x.id === o.blend) || OV.BLENDS[0];
-  wrap.style.opacity = o.op; wrap.style.mixBlendMode = bl.css;
-  if (!o.full) { wrap.classList.add('free'); Object.assign(wrap.style, { width: o.scale * 100 + '%', height: o.scale * 100 + '%', left: (o.x - o.scale / 2) * 100 + '%', top: (o.y - o.scale / 2) * 100 + '%' }); }
-  if (o.mirror.mode === 'immediate') wrap.style.transform = 'scaleX(-1)';
+  const o = vg.bd.ov, bl = OV.BLENDS.find(x => x.id === o.blend) || OV.BLENDS[0], st = wrap.style;
+  st.opacity = o.op; st.mixBlendMode = bl.css;
+  wrap.classList.toggle('free', !o.full);
+  st.width = st.height = st.left = st.top = '';
+  if (!o.full) Object.assign(st, { width: o.scale * 100 + '%', height: o.scale * 100 + '%', left: (o.x - o.scale / 2) * 100 + '%', top: (o.y - o.scale / 2) * 100 + '%' });
+  st.transform = o.mirror.mode === 'immediate' ? 'scaleX(-1)' : '';
 }
+// bingkai overlay di preview: geser (seret), ubah ukuran (tarik sudut / scroll), klik 2x = layar penuh
+function ovFrameSync() {
+  const f = $('ovFrame'); if (!f) return;
+  const o = vg.bd.ov, show = bdActive() && o.on;
+  f.classList.toggle('hidden', !show); if (!show) return;
+  const s = o.full ? 1 : o.scale, cx = o.full ? 0.5 : o.x, cy = o.full ? 0.5 : o.y;
+  Object.assign(f.style, { left: (cx - s / 2) * 100 + '%', top: (cy - s / 2) * 100 + '%', width: s * 100 + '%', height: s * 100 + '%' });
+  f.classList.toggle('full', !!o.full);
+  f.querySelector('em').textContent = o.full ? 'Overlay · layar penuh' : `Overlay ${Math.round(o.scale * 100)}%`;
+}
+function ovLive() {   // dipanggil saat seret: perbarui video overlay, bingkai, dan slider tanpa menggambar ulang panel
+  const o = vg.bd.ov, w = $('fxBg').querySelector('.ov-vid'); if (w) ovApply(w);
+  ovFrameSync();
+  const set = (id, v, t) => { const el = $(id); if (el) el.value = v; const tv = $(id + 'Val'); if (tv) tv.textContent = t; };
+  set('ovX', Math.round(o.x * 100), Math.round(o.x * 100) + '%'); set('ovY', Math.round(o.y * 100), Math.round(o.y * 100) + '%'); set('ovSc', Math.round(o.scale * 100), Math.round(o.scale * 100) + '%');
+  const ck = $('ovFull'); if (ck) ck.checked = !!o.full; $('ovFree')?.classList.toggle('hidden', !!o.full);
+  saveVG();
+}
+function ovToFree() { const o = vg.bd.ov; if (o.full) { o.full = false; o.scale = 1; o.x = 0.5; o.y = 0.5; } }
+$('ovFrame').addEventListener('pointerdown', (e) => {
+  if (vRendering || e.button > 0) return;
+  e.preventDefault();
+  const f = $('ovFrame'), o = vg.bd.ov, st = fxStageEl().getBoundingClientRect(), corner = e.target.closest('i[data-c]');
+  ovToFree();
+  const sx = e.clientX, sy = e.clientY, ox = o.x, oy = o.y, os = o.scale;
+  const [kx, ky] = corner ? corner.dataset.c.split(',').map(Number) : [0, 0];
+  const Fx = (ox - kx * os / 2) * st.width, Fy = (oy - ky * os / 2) * st.height;   // sudut yang berseberangan tetap diam
+  try { f.setPointerCapture(e.pointerId); } catch { /* abaikan */ }
+  f.classList.add('drag');
+  const move = (ev) => {
+    if (corner) {
+      const px = ev.clientX - st.left, py = ev.clientY - st.top;
+      const s = Math.min(2, Math.max(0.15, Math.max(Math.abs(px - Fx), Math.abs(py - Fy) * st.width / st.height) / st.width));
+      o.scale = s; o.x = Math.min(1, Math.max(0, (Fx + kx * s * st.width / 2) / st.width)); o.y = Math.min(1, Math.max(0, (Fy + ky * s * st.height / 2) / st.height));
+    } else {
+      let nx = ox + (ev.clientX - sx) / st.width, ny = oy + (ev.clientY - sy) / st.height;
+      if ($('fxSnap').checked && !ev.altKey) for (const g of SNAP) { if (Math.abs(nx - g) < 0.022) nx = g; if (Math.abs(ny - g) < 0.022) ny = g; }
+      o.x = Math.min(1, Math.max(0, nx)); o.y = Math.min(1, Math.max(0, ny));
+    }
+    ovLive();
+  };
+  const up = () => { f.classList.remove('drag'); f.removeEventListener('pointermove', move); f.removeEventListener('pointerup', up); f.removeEventListener('pointercancel', up); ovLive(); renderOv(); };
+  f.addEventListener('pointermove', move); f.addEventListener('pointerup', up); f.addEventListener('pointercancel', up);
+});
+$('ovFrame').addEventListener('wheel', (e) => {
+  if (vRendering) return; e.preventDefault();
+  const o = vg.bd.ov; ovToFree();
+  o.scale = Math.min(2, Math.max(0.15, o.scale * Math.exp(-e.deltaY * 0.0015)));
+  ovLive(); clearTimeout(ovFrameSync.t); ovFrameSync.t = setTimeout(renderOv, 200);
+}, { passive: false });
+$('ovFrame').addEventListener('dblclick', () => { if (vRendering) return; vg.bd.ov.full = true; ovLive(); renderOv(); });
 function renderBd() {
   const b = vg.bd, n = b.files.length, cut = b.transition === 'cut';
   $('bdSplit').checked = b.split !== false;
   $('bdOn').checked = !!b.on; $('bdBody').classList.toggle('hidden', !b.on); $('bdIntro').classList.toggle('hidden', !!b.on);
-  $('bdCount').textContent = n ? `${n} gambar${b.split !== false && n % 4 === 0 ? ` (${n / 4} referensi × 4)` : ''} · 1 putaran ±${fmtTime(Math.round(n * b.sec))}` : '';
+  const unsplit = b.files.filter(f => !bdIsQuad(f)).length;
+  $('bdCount').textContent = n ? `${n} gambar${unsplit ? ` · ${unsplit} belum dipecah` : ` (${n / 4} referensi × 4)`} · 1 putaran ±${fmtTime(Math.round(n * b.sec))}` : '';
+  $('bdResplit').classList.toggle('hidden', !unsplit);
   $('bdThumbs').innerHTML = n ? b.files.map((f, i) => `<div class="bd-th" title="${esc(f.name)}"><img src="${esc(f.url)}" loading="lazy" decoding="async" alt=""><i>${i + 1}</i><button data-i="${i}" title="Hapus">✕</button></div>`).join('') : '<div class="bd-empty">Belum ada gambar. Tekan “+ Tambah gambar” (bisa pilih banyak sekaligus). Gambar 2×2 otomatis dipecah jadi 4.</div>';
   const secs = BD.SECONDS.includes(b.sec) ? BD.SECONDS : [...BD.SECONDS, b.sec].sort((x, y) => x - y);
   $('bdSec').innerHTML = secs.map(v => `<option value="${v}" ${v === b.sec ? 'selected' : ''}>${v} detik</option>`).join('');
@@ -1217,7 +1273,7 @@ function renderOv() {
   fx('ovY', Math.round(o.y * 100)); $('ovYVal').textContent = Math.round(o.y * 100) + '%';
   fx('ovSc', Math.round(o.scale * 100)); $('ovScVal').textContent = Math.round(o.scale * 100) + '%';
   $('ovHint').textContent = (ck ? 'Chroma key aktif: blend dikunci “Normal” (chroma memakai transparansi). ' : 'Screen menyembunyikan hitam, Multiply menyembunyikan putih. ') +
-    'Preview di kotak memperlihatkan blend, opacity, ukuran/posisi, dan mirror “langsung”; chroma key serta mirror terjadwal hanya terlihat di render — cek lewat “Preview hasil asli”.';
+    'Di preview: seret bingkai emas untuk menggeser, tarik sudutnya (atau scroll) untuk mengubah ukuran, klik 2× untuk layar penuh. Preview memperlihatkan blend, opacity, ukuran/posisi, dan mirror “langsung”; chroma key serta mirror terjadwal hanya terlihat di render — cek lewat “Preview hasil asli”.';
 }
 /* masukkan video OVERLAY langsung dari kotak Overlay (backdrop = gambar, overlay = video) */
 function renderOvSrc() {
@@ -1247,7 +1303,7 @@ const ovChanged = () => { saveVG(); renderOv(); fxRenderBg(); renderVPlaylist();
 const bdLive = () => { saveVG(); fxRenderBg(); };                 // geser slider: simpan + segarkan preview tanpa menggambar ulang panel
 $('bdOn').onchange = (e) => { vg.bd.on = e.target.checked; bdChanged(); };
 let bdBusy = false;
-window.composer.onImageProgress && window.composer.onImageProgress((d) => { if (bdBusy) $('bdAdd').textContent = `Memecah ${d.done}/${d.total}…`; });
+window.composer.onImageProgress && window.composer.onImageProgress((d) => { if (bdBusy) { const bt = $('bdResplit').disabled ? $('bdResplit') : $('bdAdd'); bt.textContent = `Memecah ${d.done}/${d.total}…`; } });
 $('bdSplit').onchange = (e) => { vg.bd.split = e.target.checked; saveVG(); };
 $('bdAdd').onclick = async () => {
   if (vRendering || bdBusy) return;
@@ -1266,6 +1322,22 @@ $('bdAdd').onclick = async () => {
     bdChanged();
   } catch (e) { vErr(e.message); }
   finally { bdBusy = false; $('bdAdd').disabled = false; $('bdAdd').textContent = '+ Tambah gambar'; }
+};
+$('bdResplit').onclick = async () => {
+  if (vRendering || bdBusy) return;
+  const targets = vg.bd.files.filter(f => !bdIsQuad(f)); if (!targets.length) return;
+  bdBusy = true; $('bdResplit').disabled = true; $('bdAdd').disabled = true; $('bdResplit').textContent = 'Memecah…';
+  try {
+    const { results, failed } = await window.composer.splitImages(targets.map(f => f.path));
+    const map = new Map(results.map(r => [r.src, r.files]));
+    const next = [];
+    for (const f of vg.bd.files) { const q = map.get(f.path); if (q) next.push(...q); else next.push(f); }
+    const seen = new Set(), uniq = next.filter(f => !seen.has(f.path) && seen.add(f.path));
+    vg.bd.files = uniq.slice(0, BD.MAX_IMAGES);
+    if (failed.length) vErr(`${failed.length} gambar gagal dipecah — ${failed[0]}`); else toast(`${results.length} gambar 2×2 dipecah → ${results.length * 4} gambar`);
+    bdChanged();
+  } catch (e) { vErr(e.message); }
+  finally { bdBusy = false; $('bdResplit').disabled = false; $('bdAdd').disabled = false; $('bdResplit').textContent = '✂ Pecah yang sudah ada'; }
 };
 $('bdClear').onclick = () => { if (vRendering) return; vg.bd.files = []; bdChanged(); };
 $('bdThumbs').addEventListener('click', (e) => { const b = e.target.closest('button[data-i]'); if (!b || vRendering) return; vg.bd.files.splice(Number(b.dataset.i), 1); bdChanged(); });
@@ -1333,6 +1405,7 @@ function fxRenderBg() {
   bdStop();
   const bg = $('fxBg'), split = vg.mode === 'split', bda = bdActive(), vidOn = !bda || vg.bd.ov.on;
   bg.className = 'fx-bg'; bg.innerHTML = '';
+  ovFrameSync();
   if (bda) bdAttach(bg);                 // 1) latar: backdrop gambar (paling bawah)
   if (!vidOn) return;                    // overlay video mati -> hanya backdrop
   const wrap = document.createElement('div');   // 2) overlay: video sumber di atas backdrop
