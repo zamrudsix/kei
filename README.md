@@ -1,7 +1,15 @@
-# poncomodslagu v1.15.0
+# poncomodslagu v1.16.0
 
 Aplikasi desktop (Electron) untuk membuat lagu dengan Kie.ai Music API. Tema hitam-emas, layout 3 panel
 (Komposer · Library · Detail) dengan pemutar di bawah.
+
+## v1.16.0 — Backdrop gambar rolling + dropdown efek
+- **Backdrop gambar (rolling)** di Video Grid: pilih banyak gambar sekaligus (maks 100, mis. 20), gambar bergulir otomatis sebagai latar dan diulang sepanjang lagu. Putaran terakhir menyambung mulus ke gambar pertama.
+  - Pengaturan: lama tiap gambar (3–60 detik), 11 transisi (Fade, Fade hitam, Dissolve, Geser, Sapu, Lingkaran, Zoom, Piksel, Radial, Acak, atau Potong langsung), urutan sesuai/acak tiap render.
+  - **Ganti video**: hanya gambar yang jadi latar (video sumber tidak wajib). **Campur dengan video**: video sumber ditumpuk dengan gambar, kekuatan backdrop bisa diatur.
+  - Bekerja di mode Bagi 2×2 maupun Susun 4 video, dan ikut dalam "Preview hasil asli". Spectrum/particles/teks tetap tampil di atasnya.
+  - Gambar di-crop tengah agar pas 16:9 (jpg, png, webp, bmp, tif, gif). Semua video yang dirender dalam satu proses memakai backdrop yang sama. Preview animasi di kotak hanya perkiraan (crossfade); transisi asli dirender ffmpeg.
+- **Pilihan Spectrum & Particles kini dropdown** (dikelompokkan per kategori) dengan tombol ◀ ▶ untuk menjelajah cepat, jadi 65 spectrum dan 38 particles mudah dipilih.
 
 ## v1.15.0 — 20 Spectrum + 20 Particles tren baru
 Total kini **65 spectrum** dan **38 particles**. Semua efek baru unik (tidak ada bentuk/gerak yang sama) dan sudah diuji render ffmpeg sungguhan.

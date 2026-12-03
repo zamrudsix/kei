@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('composer', {
   kieRequest: (payload) => ipcRenderer.invoke('kie:request', payload),
   uploadAudio: (payload) => ipcRenderer.invoke('audio:upload', payload),
   pickVideos: (multi = true) => ipcRenderer.invoke('video:pick', multi),
+  pickImages: () => ipcRenderer.invoke('image:pick'),
   pickAudio: () => ipcRenderer.invoke('audio:pick'),
   previewFx: (payload) => ipcRenderer.invoke('fx:preview', payload),
   pickDir: () => ipcRenderer.invoke('video:pickDir'),

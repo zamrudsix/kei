@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; media-src https: blob: file:; img-src 'self' https: data:; connect-src 'self';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; media-src https: blob: file:; img-src 'self' https: data: file:; connect-src 'self';">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>poncomodslagu</title>
 <link rel="stylesheet" href="styles.css">
@@ -79,7 +79,7 @@
       <button class="nav" id="navSettings"><svg class="ic"><use href="#i-sliders"/></svg><span>Pengaturan</span></button>
     </nav>
 
-    <div class="side-foot">poncomodslagu · v1.14.0</div>
+    <div class="side-foot">poncomodslagu · v1.16.0</div>
   </aside>
 
   <!-- ============ STAGE ============ -->
@@ -391,6 +391,29 @@
             <div class="hint">Video dipotong otomatis agar pas (crop tengah) dan diulang (loop) selama lagu masih berjalan. Suara bawaan video dibuang.</div>
           </div>
 
+          <div class="fxbox" id="bdBox">
+            <div class="vcbr-head"><b>Backdrop gambar (rolling)</b><label class="vtoggle"><input type="checkbox" id="bdOn"><i></i></label></div>
+            <div class="hint" id="bdIntro">Masukkan banyak gambar (mis. 20) — gambar akan bergulir otomatis sebagai latar video, diulang sepanjang lagu.</div>
+            <div id="bdBody" class="hidden">
+              <div class="bd-add">
+                <button class="small-btn gold" id="bdAdd">+ Tambah gambar</button>
+                <button class="small-btn danger" id="bdClear">Kosongkan</button>
+                <span class="bd-count" id="bdCount"></span>
+              </div>
+              <div class="bd-thumbs" id="bdThumbs"></div>
+              <div class="vopts">
+                <div><label class="vlabel">Lama tiap gambar</label><select class="vin" id="bdSec"></select></div>
+                <div><label class="vlabel">Transisi</label><select class="vin" id="bdTr"></select></div>
+                <div><label class="vlabel">Urutan gambar</label>
+                  <div class="segmented" id="bdShuffle"><button data-v="0">Sesuai urutan</button><button data-v="1" class="selected">Acak tiap render</button></div></div>
+                <div><label class="vlabel">Dipakai sebagai</label>
+                  <div class="segmented" id="bdMode"><button data-v="replace" class="selected">Ganti video</button><button data-v="mix">Campur dengan video</button></div></div>
+              </div>
+              <div class="fx-r" id="bdMixRow"><b>Kekuatan backdrop</b><input type="range" id="bdMix" min="5" max="100" value="50"><span id="bdMixVal">50%</span></div>
+              <div class="hint" id="bdHint"></div>
+            </div>
+          </div>
+
           <div class="fxbox" id="fxBox">
             <div class="vcbr-head"><b>Efek Visual</b><span>seret di preview · klik untuk mengatur · Ctrl + seret = duplikat</span></div>
             <div class="fx-tabs" id="fxTabs"></div>
@@ -518,6 +541,7 @@
 </div>
 <script src="promo.js"></script>
 <script src="fx.js"></script>
+<script src="backdrop.js"></script>
 <script src="renderer.js"></script>
 </body>
 </html>

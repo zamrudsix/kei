@@ -8,6 +8,7 @@ const { spawn } = require('child_process');
 const { buildArgs, buildSplitArgs, encodeArgs, probeArgs, PROFILES, CELL_NAMES, GPU_LABEL, parseDuration, parseProgress } = require('./videogrid');
 const { runFfmpeg: runFfmpegSafe } = require('./ffrun');
 const FX = require('./fx');
+const BD = require('./backdrop');
 
 // pertahankan folder data lama agar API key & Library dari kampunglaguponco tidak hilang
 app.setPath('userData', path.join(app.getPath('appData'), 'kampunglaguponco'));
@@ -202,6 +203,14 @@ ipcMain.handle('video:pick', async (_e, multi = true) => {
   if (canceled) return [];
   return filePaths.map(p => ({ path: p, name: path.basename(p), url: pathToFileURL(p).href }));
 });
+ipcMain.handle('image:pick', async () => {
+  const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
+    title: 'Pilih gambar backdrop (boleh banyak)', properties: ['openFile', 'multiSelections'],
+    filters: [{ name: 'Gambar', extensions: BD.IMAGE_EXT }]
+  });
+  if (canceled) return [];
+  return filePaths.slice(0, BD.MAX_IMAGES).map(p => ({ path: p, name: path.basename(p), url: pathToFileURL(p).href }));
+});
 // Daftar ekstensi hanya untuk filter dialog; file diterima/ditolak berdasarkan isi (ffmpeg), bukan ekstensi.
 const AUDIO_EXT = ['mp3', 'wav', 'wave', 'm4a', 'm4b', 'flac', 'ogg', 'oga', 'opus', 'aac', 'wma', 'aiff', 'aif', 'aifc', 'amr', 'awb', 'ac3', 'eac3', 'mp2', 'mpa', 'mpga', 'mka', 'ape', 'wv', 'caf', 'au', 'snd', 'dts', 'tta', 'weba', 'webm', '3gp', '3ga', 'mp4', 'mov', 'mkv', 'avi', 'flv', 'wmv', 'ts', 'm4r', 'mid', 'midi', 'spx', 'ra', 'dsf', 'dff'];
 ipcMain.handle('audio:pick', async () => {
@@ -339,6 +348,28 @@ function makeFx(layers, tmp, segs) {
     textFile: (txt) => { const f = path.join(tmp, `t${n++}.txt`); fs.writeFileSync(f, txt, 'utf8'); return f; }
   };
 }
+// Backdrop: gambar -> 1 siklus video (di-loop sepanjang lagu). Mengembalikan null bila backdrop mati.
+// limit = durasi terpanjang yang dibutuhkan, supaya lagu pendek tidak merender gambar yang tidak terpakai.
+async function prepareBackdrop(raw, profile, limit, tmp, send) {
+  const bd = BD.sanitize(raw);
+  if (!bd.on) return null;
+  for (const f of bd.files) if (!fs.existsSync(f)) throw new Error(`Gambar backdrop tidak ditemukan: ${path.basename(f)}`);
+  const { w: W, h: H, fps } = PROFILES[profile] || PROFILES['720'];
+  // salin/tautkan ke folder sementara dengan nama pendek: daftar argumen ffmpeg tetap kecil (batas panjang perintah Windows)
+  const order = bd.shuffle ? BD.shuffled(bd.files, Date.now() >>> 0) : bd.files;
+  const staged = order.map((src, i) => {
+    const dst = path.join(tmp, `bd${String(i).padStart(3, '0')}${path.extname(src).toLowerCase()}`);
+    try { fs.linkSync(src, dst); } catch { fs.copyFileSync(src, dst); }
+    return dst;
+  });
+  const out = path.join(tmp, 'backdrop.mp4'), scriptPath = path.join(tmp, 'backdrop.fg');
+  const r = BD.buildBackdrop({ files: staged, W, H, fps, sec: bd.sec, fade: bd.fade, transition: bd.transition, limit: Math.max(1, limit), out, scriptPath, seed: Date.now() >>> 0 });
+  fs.writeFileSync(scriptPath, r.script, 'utf8');
+  send({ phase: 'Menyiapkan backdrop gambar…', pct: 0 });
+  await runFfmpeg(r.args, r.duration, (f) => send({ phase: 'Menyiapkan backdrop gambar…', pct: Math.round(f * 100) }), 'cepat');
+  if (renderCanceled) throw new Error('Dibatalkan');
+  return { file: out, mode: bd.mode, mix: bd.mix };
+}
 const makeSegs = (picked, songs, order) => { let t = 0; return picked.map((x, i) => { const seg = { start: t, end: t + x.dur, title: songs[order ? order[i] : i]?.title || '' }; t += x.dur; return seg; }); };
 
 const uniquePath = (dir, name) => {
@@ -384,7 +415,7 @@ function checkOpts(o) {
 
 // Preview ASLI: render beberapa detik dengan filtergraph yang SAMA persis dengan render akhir (efek, posisi, ukuran, warna, audio)
 let previewFile = null;
-ipcMain.handle('fx:preview', async (e, { mode, source, videos, layout, cell, song, profile, fx: fxLayers }) => {
+ipcMain.handle('fx:preview', async (e, { mode, source, videos, layout, cell, song, profile, fx: fxLayers, backdrop }) => {
   if (renderProcs.size) throw new Error('Render lain masih berjalan.');
   if (!PROFILES[profile]) profile = '720';
   if (!song) throw new Error('Tambahkan minimal 1 lagu ke playlist (dipakai untuk audio preview).');
@@ -398,15 +429,17 @@ ipcMain.handle('fx:preview', async (e, { mode, source, videos, layout, cell, son
     const enc = encodeArgs({ engine: 'cpu', profile, kf: 2, audio: true, load: 'cepat', cores });
     if (previewFile) { try { fs.unlinkSync(previewFile); } catch { /* sudah hilang */ } }
     const out = path.join(os.tmpdir(), `ponco-fxpreview-${Date.now()}.mp4`);
+    const bdc = await prepareBackdrop(backdrop, profile, total, tmp, send);
+    const bdRep = bdc && bdc.mode === 'replace';
     let args;
     if (mode === 'split') {
-      if (!source || !fs.existsSync(source)) throw new Error('Pilih video sumber dulu.');
+      if (!bdRep && (!source || !fs.existsSync(source))) throw new Error('Pilih video sumber dulu.');
       const c = [0, 1, 2, 3].includes(cell) ? cell : 0;
-      args = buildSplitArgs({ source, cell: c, audios: [prepared[0].file], total, profile, enc, audio: true, out, fx: makeFx(fxLayers?.sets?.[c], tmp, makeSegs(prepared, [song], null)) }).args;
+      args = buildSplitArgs({ source, cell: c, audios: [prepared[0].file], total, profile, enc, audio: true, out, bd: bdc, fx: makeFx(fxLayers?.sets?.[c], tmp, makeSegs(prepared, [song], null)) }).args;
     } else {
-      if (!Array.isArray(videos) || videos.length !== 4 || !videos.some(Boolean)) throw new Error('Pilih minimal 1 video.');
-      for (const v of videos) if (v && !fs.existsSync(v)) throw new Error(`Video tidak ditemukan: ${path.basename(v)}`);
-      args = buildArgs({ videos, audios: [prepared[0].file], total, layout, profile, enc, audio: true, out, fx: makeFx(fxLayers?.sets?.[4], tmp, makeSegs(prepared, [song], null)) }).args;
+      if (!bdRep && (!Array.isArray(videos) || videos.length !== 4 || !videos.some(Boolean))) throw new Error('Pilih minimal 1 video.');
+      for (const v of (videos || [])) if (v && !fs.existsSync(v)) throw new Error(`Video tidak ditemukan: ${path.basename(v)}`);
+      args = buildArgs({ videos: videos || [], audios: [prepared[0].file], total, layout, profile, enc, audio: true, out, bd: bdc, fx: makeFx(fxLayers?.sets?.[4], tmp, makeSegs(prepared, [song], null)) }).args;
     }
     send({ phase: 'Membuat preview asli…', pct: 0 });
     await runFfmpeg(args, total, (f) => send({ phase: 'Membuat preview asli…', pct: Math.round(f * 100) }), 'cepat');
@@ -427,10 +460,11 @@ ipcMain.handle('video:reveal', async (_e, file) => { if (typeof file === 'string
 
 // Mode "Bagi": 1 video 16:9 dibagi 2×2 → N video (tiap video = 1 bagian, di-loop sepanjang lagu)
 // Mode Brutal: beberapa video dirender BERSAMAAN (paralel), tanpa jeda.
-ipcMain.handle('video:renderSplit', async (e, { source, jobs, songs, opts, fx: fxLayers }) => {
+ipcMain.handle('video:renderSplit', async (e, { source, jobs, songs, opts, fx: fxLayers, backdrop }) => {
   if (renderProcs.size) throw new Error('Render lain masih berjalan.');
   opts = checkOpts(opts);
-  if (!source || !fs.existsSync(source)) throw new Error('Video sumber tidak ditemukan.');
+  const bdOn = BD.sanitize(backdrop);
+  if (!(bdOn.on && bdOn.mode === 'replace') && (!source || !fs.existsSync(source))) throw new Error('Video sumber tidak ditemukan.');
   if (!Array.isArray(songs) || !songs.length) throw new Error('Tambahkan minimal 1 lagu.');
   if (!Array.isArray(jobs) || !jobs.length) throw new Error('Pilih minimal 1 bagian grid.');
   const send = (d) => { try { e.sender.send('video:progress', d); } catch { /* jendela ditutup */ } };
@@ -440,6 +474,8 @@ ipcMain.handle('video:renderSplit', async (e, { source, jobs, songs, opts, fx: f
   let realErr = null;
   try {
     const prepared = await prepareSongs(songs, tmp, send);
+    const longest = Math.max(...jobs.map(j => j.order.reduce((s, i) => s + (prepared[i]?.dur || 0), 0)));
+    const bdc = await prepareBackdrop(backdrop, opts.profile, longest, tmp, send);
     const conc = brutalConcurrency(opts, jobs.length), perJob = Math.max(2, Math.floor(os.cpus().length / conc));
     const frac = jobs.map(() => 0), outs = jobs.map(() => null);
     const report = (label, info) => {
@@ -459,7 +495,7 @@ ipcMain.handle('video:renderSplit', async (e, { source, jobs, songs, opts, fx: f
         if (renderCanceled) throw new Error('Dibatalkan');
       }
       await renderJob({
-        makeArgs: (enc, fast) => buildSplitArgs({ source, cell, audios: picked.map(x => x.file), total, profile: opts.profile, enc, audio: opts.audio, out, fast, fx: makeFx(fxLayers?.sets?.[cell], tmp, makeSegs(picked, songs, order)) }).args,
+        makeArgs: (enc, fast) => buildSplitArgs({ source, cell, audios: picked.map(x => x.file), total, profile: opts.profile, enc, audio: opts.audio, out, fast, bd: bdc, fx: makeFx(fxLayers?.sets?.[cell], tmp, makeSegs(picked, songs, order)) }).args,
         total, opts, state, cores: perJob,
         onProgress: (f, info) => { frac[k] = f; report(label, conc === 1 ? info : null); },
         onFallback: (err) => send({ phase: err.hang ? 'GPU macet di akhir, diulang dengan CPU…' : 'GPU gagal, pindah ke CPU…', pct: Math.round(frac[k] * 100) })
@@ -491,12 +527,13 @@ ipcMain.handle('video:renderSplit', async (e, { source, jobs, songs, opts, fx: f
 });
 
 // Mode "Susun": 4 video berbeda → 1 video grid
-ipcMain.handle('video:render', async (e, { songs, videos, layout, opts, fx: fxLayers }) => {
+ipcMain.handle('video:render', async (e, { songs, videos, layout, opts, fx: fxLayers, backdrop }) => {
   if (renderProcs.size) throw new Error('Render lain masih berjalan.');
   opts = checkOpts(opts);
   if (!Array.isArray(songs) || !songs.length) throw new Error('Tambahkan minimal 1 lagu.');
-  if (!Array.isArray(videos) || videos.length !== 4 || !videos.some(Boolean)) throw new Error('Pilih minimal 1 video.');
-  for (const v of videos) if (v && !fs.existsSync(v)) throw new Error(`Video tidak ditemukan: ${path.basename(v)}`);
+  const bdOn = BD.sanitize(backdrop);
+  if (!(bdOn.on && bdOn.mode === 'replace') && (!Array.isArray(videos) || videos.length !== 4 || !videos.some(Boolean))) throw new Error('Pilih minimal 1 video.');
+  for (const v of (videos || [])) if (v && !fs.existsSync(v)) throw new Error(`Video tidak ditemukan: ${path.basename(v)}`);
   const send = (d) => { try { e.sender.send('video:progress', d); } catch { /* jendela ditutup */ } };
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ponco-render-'));
   renderCanceled = false;
@@ -504,8 +541,9 @@ ipcMain.handle('video:render', async (e, { songs, videos, layout, opts, fx: fxLa
   try {
     const prepared = await prepareSongs(songs, tmp, send);
     const total = prepared.reduce((s, x) => s + x.dur, 0);
+    const bdc = await prepareBackdrop(backdrop, opts.profile, total, tmp, send);
     await renderJob({
-      makeArgs: (enc, fast) => buildArgs({ videos, audios: prepared.map(x => x.file), total, layout, profile: opts.profile, enc, audio: opts.audio, out, fast, fx: makeFx(fxLayers?.sets?.[4], tmp, makeSegs(prepared, songs, null)) }).args,
+      makeArgs: (enc, fast) => buildArgs({ videos: videos || [], bd: bdc, audios: prepared.map(x => x.file), total, layout, profile: opts.profile, enc, audio: opts.audio, out, fast, fx: makeFx(fxLayers?.sets?.[4], tmp, makeSegs(prepared, songs, null)) }).args,
       total, opts, state,
       onProgress: (f, info) => send({ phase: 'Merender video…' + speedText(f, info), pct: Math.round(f * 100) }),
       onFallback: (err) => send({ phase: err.hang ? 'GPU macet di akhir, diulang dengan CPU…' : 'GPU gagal, pindah ke CPU…', pct: 0 })
