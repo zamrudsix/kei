@@ -710,3 +710,8 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .ov-vid video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .ov-vid video.q{inset:auto;object-fit:cover}
 .ov-vid.free{inset:auto;border-radius:2px;box-shadow:0 0 0 1px rgba(246,196,69,.55)}
+
+/* v1.17.1 — kotak Overlay: input video sendiri */
+.ov-src{margin:10px 0 12px}
+.ov-src .vdrop{width:100%}
+.ov-src .vslot{margin-top:6px}

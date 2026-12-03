@@ -400,6 +400,7 @@
                 <button class="small-btn danger" id="bdClear">Kosongkan</button>
                 <span class="bd-count" id="bdCount"></span>
               </div>
+              <label class="fx-snap" title="Tiap gambar referensi berisi grid 2×2 (4 gambar). Dipecah otomatis jadi 4 gambar terpisah: kiri atas, kanan atas, kiri bawah, kanan bawah."><input type="checkbox" id="bdSplit" checked> Pecah otomatis gambar 2×2 jadi 4 gambar <span class="optional">(20 referensi → 80 gambar · berlaku untuk gambar yang ditambahkan berikutnya)</span></label>
               <div class="bd-thumbs" id="bdThumbs"></div>
               <div class="vopts">
                 <div><label class="vlabel">Lama tiap gambar</label><select class="vin" id="bdSec"></select></div>
@@ -416,9 +417,10 @@
             </div>
           </div>
 
-          <div class="fxbox hidden" id="ovBox">
+          <div class="fxbox" id="ovBox">
             <div class="vcbr-head"><b>Overlay · video di atas backdrop</b><label class="vtoggle"><input type="checkbox" id="ovOn"><i></i></label></div>
             <div class="hint" id="ovIntro"></div>
+            <div class="ov-src" id="ovSrc"></div>
             <div id="ovBody" class="hidden">
               <div class="vopts">
                 <div><label class="vlabel">Blend mode</label><select class="vin" id="ovBlend"></select></div>
@@ -459,7 +461,7 @@
             </div>
             <div class="fx-chips" id="fxChips"></div>
             <div class="fx-insp" id="fxInsp"></div>
-            <div class="fx-keys"><b>Tombol cepat:</b> <kbd>Ctrl</kbd> + seret efek = <u>duplikat</u> lalu geser ke posisi/layer baru · <kbd>Ctrl</kbd>+<kbd>C</kbd> salin · <kbd>Ctrl</kbd>+<kbd>X</kbd> potong · <kbd>Ctrl</kbd>+<kbd>V</kbd> tempel · <kbd>Ctrl</kbd>+<kbd>D</kbd> duplikat · <kbd>Delete</kbd> hapus · <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo / redo · <kbd>←↑→↓</kbd> geser (<kbd>Shift</kbd> = lompat jauh) · <kbd>[</kbd> <kbd>]</kbd> turun / naik layer · <kbd>Esc</kbd> batal pilih</div>
+            <div class="fx-keys"><b>Tombol cepat:</b> <kbd>Ctrl</kbd> + seret efek = <u>duplikat</u> lalu geser ke posisi/layer baru · <kbd>Ctrl</kbd>+<kbd>C</kbd> salin · <kbd>Ctrl</kbd>+<kbd>X</kbd> potong · <kbd>Ctrl</kbd>+<kbd>V</kbd> tempel · <kbd>Ctrl</kbd>+<kbd>D</kbd> duplikat · <kbd>Delete</kbd> hapus · <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo / redo · <kbd>←</kbd> <kbd>→</kbd> efek spectrum/particles <u>sebelumnya / berikutnya</u> (<kbd>Shift</kbd> = lompat 5) · <kbd>↑</kbd> <kbd>↓</kbd> geser vertikal · <kbd>Alt</kbd>+<kbd>←↑→↓</kbd> geser posisi (<kbd>Shift</kbd> = lompat jauh; efek Teks cukup <kbd>←→</kbd>) · <kbd>1</kbd>–<kbd>4</kbd> pindah cell · <kbd>[</kbd> <kbd>]</kbd> turun / naik layer · <kbd>Esc</kbd> batal pilih</div>
             <div class="hint">Di mode "Bagi 2×2", tiap cell punya efek sendiri-sendiri: pilih tab Cell 1–4, lalu atur efeknya. Spectrum selalu mengikuti audio; particles & teks bisa diset "Ikut lagu" (berdenyut mengikuti musik) atau jalan sendiri. Efek menambah waktu render (particles paling berat).</div>
           </div>
 

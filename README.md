@@ -1,7 +1,12 @@
-# poncomodslagu v1.17.0
+# poncomodslagu v1.17.1
 
 Aplikasi desktop (Electron) untuk membuat lagu dengan Kie.ai Music API. Tema hitam-emas, layout 3 panel
 (Komposer · Library · Detail) dengan pemutar di bawah.
+
+## v1.17.1 — Pecah backdrop 2×2 otomatis, input video di Overlay, tombol panah efek
+- **Backdrop pecah 2×2 otomatis**: centang "Pecah otomatis gambar 2×2 jadi 4 gambar" (default hidup), lalu "+ Tambah gambar". Tiap gambar referensi dipecah jadi 4 gambar terpisah (kiri atas → kanan atas → kiri bawah → kanan bawah), mis. **20 referensi → 80 gambar**. Hasil pecahan disimpan di cache (`%APPDATA%\kampunglaguponco\backdrop-split`), jadi gambar yang sama tidak dipecah ulang. Batas: 100 referensi (400 gambar). Matikan centang bila gambarmu bukan grid 2×2.
+- **Overlay punya input video sendiri**: kotak Overlay kini selalu tampil dan berisi tombol **Masukkan video overlay** (mode Bagi 2×2) atau 4 slot video (mode Susun). Memasukkan video di sini otomatis menghidupkan overlay. Backdrop = gambar, Overlay = video.
+- **Tombol keyboard Efek Visual**: **← / →** = efek Spectrum/Particles sebelumnya / berikutnya (**Shift** = lompat 5; tanpa efek terpilih, memakai efek pertama di cell); berfungsi juga saat fokus di dropdown efek. **↑ / ↓** geser vertikal, **Alt + panah** geser posisi (efek Teks cukup ← →), **1–4** pindah cell, plus Ctrl+C/X/V/D/Z/Y, Delete, [ ], Esc seperti sebelumnya.
 
 ## v1.17.0 — Konsep Backdrop & Overlay ala poncomod
 Susunan layer kini sama seperti poncomod: **Backdrop (latar) → Overlay video → Spectrum / Particles / Teks**. Backdrop selalu di paling bawah, video sumber (hasil bagi 2×2 atau susunan 4 video) menjadi **overlay** di atasnya, bukan lagi mode "Ganti video / Campur dengan video".

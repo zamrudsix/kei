@@ -7,7 +7,8 @@
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api; else root.BD = api;
 })(typeof self !== 'undefined' ? self : this, function () {
-  const MAX_IMAGES = 100;
+  const MAX_IMAGES = 400;   // 100 gambar referensi 2×2 x 4 potongan
+  const MAX_SOURCES_SPLIT = 100;
   const IMAGE_EXT = ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'tif', 'tiff', 'gif'];
   const TRANSITIONS = [
     { id: 'fade', name: 'Crossfade halus', x: 'fade' },
@@ -144,5 +145,5 @@
     return a;
   }
 
-  return { MAX_IMAGES, IMAGE_EXT, TRANSITIONS, MOTIONS, SCALES, SECONDS, sanitize, cycleLength, buildBackdrop, shuffled, even };
+  return { MAX_IMAGES, MAX_SOURCES_SPLIT, IMAGE_EXT, TRANSITIONS, MOTIONS, SCALES, SECONDS, sanitize, cycleLength, buildBackdrop, shuffled, even };
 });

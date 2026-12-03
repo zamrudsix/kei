@@ -204,13 +204,54 @@ ipcMain.handle('video:pick', async (_e, multi = true) => {
   if (canceled) return [];
   return filePaths.map(p => ({ path: p, name: path.basename(p), url: pathToFileURL(p).href }));
 });
-ipcMain.handle('image:pick', async () => {
+// Pecah gambar referensi 2×2 menjadi 4 gambar (kiri atas · kanan atas · kiri bawah · kanan bawah), disimpan di cache sehingga
+// gambar yang sama tidak dipecah ulang. 20 referensi -> 80 gambar.
+const QUAD_NAMES = ['kiri atas', 'kanan atas', 'kiri bawah', 'kanan bawah'];
+function runFfmpegOnce(args) {
+  return new Promise((resolve, reject) => {
+    const p = spawn(ffmpegBin(), args, { windowsHide: true });
+    let err = '';
+    p.stderr.on('data', (d) => { err = (err + d).slice(-800); });
+    p.on('error', (e) => reject(new Error(e.code === 'ENOENT' ? 'ffmpeg tidak ditemukan' : e.message)));
+    p.on('close', (code) => code === 0 ? resolve() : reject(new Error(err.trim() || `ffmpeg kode ${code}`)));
+  });
+}
+async function splitImage2x2(src) {
+  const st = fs.statSync(src);
+  const key = require('crypto').createHash('sha1').update(`${src}|${st.size}|${st.mtimeMs}`).digest('hex').slice(0, 12);
+  const dir = path.join(app.getPath('userData'), 'backdrop-split'); fs.mkdirSync(dir, { recursive: true });
+  const outs = [0, 1, 2, 3].map(q => path.join(dir, `${key}_${q + 1}.jpg`));
+  if (!outs.every(f => fs.existsSync(f) && fs.statSync(f).size > 0)) {
+    const crop = (x, y) => `crop=w=trunc(iw/2):h=trunc(ih/2):x=${x}:y=${y}`;
+    const g = '[0:v]format=yuvj420p,split=4[a][b][c][d];' +
+      `[a]${crop('0', '0')}[q0];[b]${crop('trunc(iw/2)', '0')}[q1];[c]${crop('0', 'trunc(ih/2)')}[q2];[d]${crop('trunc(iw/2)', 'trunc(ih/2)')}[q3]`;
+    const args = ['-y', '-hide_banner', '-loglevel', 'error', '-i', src, '-filter_complex', g];
+    outs.forEach((o, q) => args.push('-map', `[q${q}]`, '-frames:v', '1', '-update', '1', '-q:v', '2', o));
+    await runFfmpegOnce(args);
+  }
+  const base = path.basename(src, path.extname(src));
+  return outs.map((o, q) => ({ path: o, name: `${base} · ${QUAD_NAMES[q]}`, url: pathToFileURL(o).href }));
+}
+ipcMain.handle('image:pick', async (_e, split = true) => {
   const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
-    title: 'Pilih gambar backdrop (boleh banyak)', properties: ['openFile', 'multiSelections'],
+    title: split ? 'Pilih gambar referensi 2×2 (otomatis dipecah jadi 4)' : 'Pilih gambar backdrop (boleh banyak)', properties: ['openFile', 'multiSelections'],
     filters: [{ name: 'Gambar', extensions: BD.IMAGE_EXT }]
   });
-  if (canceled) return [];
-  return filePaths.slice(0, BD.MAX_IMAGES).map(p => ({ path: p, name: path.basename(p), url: pathToFileURL(p).href }));
+  if (canceled) return { files: [], failed: [] };
+  const picks = filePaths.slice(0, split ? BD.MAX_SOURCES_SPLIT : BD.MAX_IMAGES);
+  if (!split) return { files: picks.map(p => ({ path: p, name: path.basename(p), url: pathToFileURL(p).href })), failed: [] };
+  const results = new Array(picks.length), failed = [];
+  let next = 0, done = 0;
+  const tell = () => { try { mainWindow.webContents.send('image:progress', { done, total: picks.length }); } catch { /* jendela ditutup */ } };
+  tell();
+  await Promise.all([0, 1, 2].map(async () => {   // 3 gambar dipecah bersamaan
+    while (next < picks.length) {
+      const i = next++;
+      try { results[i] = await splitImage2x2(picks[i]); } catch (err) { failed.push(`${path.basename(picks[i])}: ${err.message.split('\n')[0].slice(0, 120)}`); }
+      done++; tell();
+    }
+  }));
+  return { files: results.filter(Boolean).flat(), failed };
 });
 // Daftar ekstensi hanya untuk filter dialog; file diterima/ditolak berdasarkan isi (ffmpeg), bukan ekstensi.
 const AUDIO_EXT = ['mp3', 'wav', 'wave', 'm4a', 'm4b', 'flac', 'ogg', 'oga', 'opus', 'aac', 'wma', 'aiff', 'aif', 'aifc', 'amr', 'awb', 'ac3', 'eac3', 'mp2', 'mpa', 'mpga', 'mka', 'ape', 'wv', 'caf', 'au', 'snd', 'dts', 'tta', 'weba', 'webm', '3gp', '3ga', 'mp4', 'mov', 'mkv', 'avi', 'flv', 'wmv', 'ts', 'm4r', 'mid', 'midi', 'spx', 'ra', 'dsf', 'dff'];
