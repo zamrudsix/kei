@@ -1,7 +1,16 @@
-# poncomodslagu v1.14.0
+# poncomodslagu v1.15.0
 
 Aplikasi desktop (Electron) untuk membuat lagu dengan Kie.ai Music API. Tema hitam-emas, layout 3 panel
 (Komposer · Library · Detail) dengan pemutar di bawah.
+
+## v1.15.0 — 20 Spectrum + 20 Particles tren baru
+Total kini **65 spectrum** dan **38 particles**. Semua efek baru unik (tidak ada bentuk/gerak yang sama) dan sudah diuji render ffmpeg sungguhan.
+
+**Spectrum baru (2D & 3D):** Retro CRT Scope · Chromatic Glitch Bars · Sonar Ripple · Heart Pulse · Star Burst · Halftone Pulse · Vinyl Record · Radar Sweep · Curtain Lights · Gravity Ghost Bars · Ridge Lines (Unknown Pleasures) · Liquid Blob · Mandala Pulse · Synthwave Sun · Horizontal Meters · 3D DNA Helix · 3D Wireframe Globe · 3D Warp Squares · Siri Wave · Dot Grid Equalizer.
+
+**Particles baru:** Nada Musik ♪ · Konfeti Pesta · Bintang Emas Jatuh · Kristal Salju · Daun Gugur · Berlian Berputar · Lampion Langit · Segitiga Neon · Heksagon Neon · Bulan Sabit · Piksel 8-bit · Kupu-kupu · Balon Terbang · Kembang Api · 3D Warp Speed · 3D Grid Synthwave · Lava Lamp · Sinar Surya · Galaksi Spiral · Laser Konser.
+
+Catatan teknis: efek pulse baru dihitung dengan `geq` (bukan `blend`) karena `blend` berbagi state ekspresi antar thread sehingga hasilnya acak. Efek 3D/medan (Warp, Grid, Galaksi, Laser) lebih berat di CPU: pakai kualitas Hemat/Normal bila render lambat.
 
 ## v1.14.0 — Render Brutal
 Video Grid → **Beban** sekarang punya 3 pilihan: Adem ★ · Cepat · **Brutal 🔥**.
@@ -33,7 +42,7 @@ Video Grid → **Beban** sekarang punya 3 pilihan: Adem ★ · Cepat · **Brutal
   - Satu lirik → 2 versi (A & B) = **12 kredit** per klik
 - **Cover Lagu Saya**: upload lagu/backsound sendiri (maks 8 menit), tulis lirik baru → AI membuat ulang dengan melodi & aransemen yang sama. Upload ke Kie.ai gratis, file aktif 24 jam.
 - **Video Grid** (sidebar kiri): pilih lagu dari Library → playlist (bisa diurutkan / diacak). **Bagi 1 video jadi 2×2**: upload 1 video 16:9 biasa, otomatis dibagi grid 2×2; pilih berapa bagian yang dirender (1–4, urut kiri atas → kanan atas → kiri bawah → kanan bawah), tiap bagian jadi 1 video 16:9 yang di-loop sepanjang total lagu. Ada juga mode **Susun 4 video jadi 1 grid**. Render memakai ffmpeg (`ffmpeg-static`, ikut di MSI): **Target CBR** 720·2500·30 / 1080·6500·30, interval keyframe 1–4 detik, nama & folder simpan, audio AAC 160k (bisa dimatikan), **GPU** otomatis (NVIDIA NVENC / AMD AMF / Intel QSV, fallback CPU) dan mode **Adem** (prioritas rendah, thread dibatasi, jeda antar video) supaya PC tidak panas.
-- **Efek Visual** (v1.11.0, halaman Video Grid): **tiap cell 2×2 punya efek sendiri** (tab Cell 1–4, ada tombol salin ke semua cell). Tambahkan **Spectrum** (45 preset, termasuk 3D Wall, 3D Synthwave Terrain, Vortex Tunnel, Rainbow/Fire Bars, Reflection Bars, Double/Flower/Dot Ring, Tri-Band Wave, Kaleidoscope, dll; lama: Neon Bars, Mirror Bars, LED Equalizer, Circle/Ring Line/Wave Ring, 3D Floor, 3D Tunnel, Bass Pulse Ring, Bass Orb, Wave, Piano/Waterfall CQT, Magma/Rainbow/Nebula Spectrogram, Lissajous, Histogram, VU Meter, dll), **Particles** (18 preset: Salju, Badai Salju, Kunang-kunang, Debu Emas, Hujan, Hujan Meteor, Hujan Digital, Bokeh, Bintang, Glitter, Bara Api, Sakura, Gelembung, Hati, Aurora, Kabut, dll) dan **Teks** (8 font, gaya polos/neon/outline/kotak/3D, animasi fade/berdenyut/memantul, atau judul lagu otomatis). Semua bisa diseret di preview, diubah ukuran, warna, opasitas. Spectrum selalu mengikuti audio (ada sensitivitas); particles & teks punya opsi **Ikut lagu** (berdenyut mengikuti musik) atau jalan sendiri. Efek dihitung CPU, jadi render lebih lama (particles paling berat; kualitas Hemat/Normal/Halus).
+- **Efek Visual** (v1.11.0, halaman Video Grid): **tiap cell 2×2 punya efek sendiri** (tab Cell 1–4, ada tombol salin ke semua cell). Tambahkan **Spectrum** (65 preset, termasuk 3D Wall, 3D Synthwave Terrain, Vortex Tunnel, Rainbow/Fire Bars, Reflection Bars, Double/Flower/Dot Ring, Tri-Band Wave, Kaleidoscope, dll; lama: Neon Bars, Mirror Bars, LED Equalizer, Circle/Ring Line/Wave Ring, 3D Floor, 3D Tunnel, Bass Pulse Ring, Bass Orb, Wave, Piano/Waterfall CQT, Magma/Rainbow/Nebula Spectrogram, Lissajous, Histogram, VU Meter, dll), **Particles** (38 preset: Salju, Badai Salju, Kunang-kunang, Debu Emas, Hujan, Hujan Meteor, Hujan Digital, Bokeh, Bintang, Glitter, Bara Api, Sakura, Gelembung, Hati, Aurora, Kabut, dll) dan **Teks** (8 font, gaya polos/neon/outline/kotak/3D, animasi fade/berdenyut/memantul, atau judul lagu otomatis). Semua bisa diseret di preview, diubah ukuran, warna, opasitas. Spectrum selalu mengikuti audio (ada sensitivitas); particles & teks punya opsi **Ikut lagu** (berdenyut mengikuti musik) atau jalan sendiri. Efek dihitung CPU, jadi render lebih lama (particles paling berat; kualitas Hemat/Normal/Halus).
 - **Popup promo**: saat aplikasi dibuka muncul 1x di tengah layar (gambar iklan + tautan Demo). Menekan **✕ / Tutup** membuka Shopee di browser bawaan. Ada kontak WhatsApp +62 822-4466-9955.
 - **Studio Lab**: Variasi, Kekuatan Style, Keanehan/Eksperimen, Kemiripan dengan lagu asli, Durasi target, Persona/Voice ID (suara khas)
 - Preset **Genre Nusantara** (Koplo, Campursari, Keroncong, Gamelan Fusion, dll), tombol **Acak Ramuan**, dan tag lirik sekali klik ([Verse], [Chorus], …)

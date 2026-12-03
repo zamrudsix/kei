@@ -1,39 +1,22 @@
 {
-  "name": "poncomod",
-  "private": true,
-  "version": "4.3.73",
-  "type": "module",
+  "name": "poncomodslagu",
+  "version": "1.15.0",
+  "description": "poncomodslagu - desktop AI music studio powered by Kie.ai",
+  "main": "src/main.js",
+  "author": "poncomodslagu",
+  "license": "UNLICENSED",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview",
-    "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json",
-    "tauri": "tauri",
-    "desktop:dev": "tauri dev",
-    "desktop:build": "tauri build",
-    "license": "node scripts/generate_license.cjs"
+    "start": "electron .",
+    "package:win": "electron-packager . \"poncomodslagu\" --icon=icon.ico --platform=win32 --arch=x64 --out=release --overwrite --prune=true --ignore=\"^/(?!src(/|$)|package\\.json$|icon\\.(ico|png)$|node_modules(/|$)).+\"",
+    "make:msi": "npm run package:win && node scripts/make-msi.cjs"
   },
   "devDependencies": {
-    "@sveltejs/vite-plugin-svelte": "^7.3.0",
-    "@tailwindcss/vite": "^4.3.3",
-    "@tauri-apps/cli": "^2.11.4",
-    "@tsconfig/svelte": "^5.0.8",
-    "@types/node": "^24.13.3",
-    "svelte": "^5.56.10",
-    "svelte-check": "^4.7.6",
-    "typescript": "~6.0.2",
-    "vite": "^8.2.2"
+    "electron": "^38.0.0",
+    "electron-packager": "^17.1.2",
+    "electron-wix-msi": "^5.0.0"
   },
+  "productName": "poncomodslagu",
   "dependencies": {
-    "@lucide/svelte": "^1.38.0",
-    "@mediabunny/aac-encoder": "^1.55.5",
-    "@mediabunny/server": "^1.55.5",
-    "@tauri-apps/api": "^2.11.1",
-    "@tauri-apps/plugin-opener": "^2.5.5",
-    "dexie": "^4.4.5",
-    "fflate": "^0.8.3",
-    "mediabunny": "^1.55.5",
-    "node-av": "^6.1.1",
-    "tailwindcss": "^4.3.3"
+    "ffmpeg-static": "^5.2.0"
   }
 }
