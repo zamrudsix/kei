@@ -1144,15 +1144,17 @@ $('vRender').onclick = async () => {
    ==================================================== */
 vg.bd = Object.assign({ on: false, split: true, files: [], sec: 8, fade: 1, transition: 'fade', shuffle: true, motion: 'random', motionI: 1, bright: 1, scale: 'cover', zoom: 0.03 }, vg.bd && typeof vg.bd === 'object' ? vg.bd : {});
 if (!Array.isArray(vg.bd.files)) vg.bd.files = [];
+vg.bd.mirror = Object.assign({ mode: 'off', min: 1, iv: 30 }, vg.bd.mirror && typeof vg.bd.mirror === 'object' ? vg.bd.mirror : {});
 // migrasi v1.16: "Ganti video" -> overlay mati · "Campur dengan video" -> overlay hidup (opacity video = 1 - kekuatan backdrop)
 if (!vg.bd.ov || typeof vg.bd.ov !== 'object') vg.bd.ov = vg.bd.mode === 'mix' ? { on: true, op: Math.max(0.05, 1 - (Number(vg.bd.mix) || 0.5)) } : { on: false };
 vg.bd.ov = OV.sanitize(vg.bd.ov); delete vg.bd.mode; delete vg.bd.mix;
 const bdIsQuad = (f) => !!(f && (f.quad || /· (kiri|kanan) (atas|bawah)$/.test(f.name || '')));
 function bdActive() { return !!(vg.bd && vg.bd.on && Array.isArray(vg.bd.files) && vg.bd.files.length); }
 function bdNoVideo() { return bdActive() && !vg.bd.ov.on; }   // hanya backdrop: video sumber tidak dipakai
-function bdPayload() { const b = vg.bd; return bdActive() ? { on: true, files: b.files.map(f => f.path), sec: b.sec, fade: b.fade, transition: b.transition, shuffle: b.shuffle, motion: b.motion, motionI: b.motionI, bright: b.bright, scale: b.scale, zoom: b.zoom, overlay: b.ov } : null; }
+function bdPayload() { const b = vg.bd; return bdActive() ? { on: true, files: b.files.map(f => f.path), sec: b.sec, fade: b.fade, transition: b.transition, shuffle: b.shuffle, motion: b.motion, motionI: b.motionI, bright: b.bright, scale: b.scale, zoom: b.zoom, mirror: b.mirror, overlay: b.ov } : null; }
 let bdTimer = null;
-const bdStop = () => { if (bdTimer) { clearInterval(bdTimer); bdTimer = null; } };
+let bdMirTimer = null;
+const bdStop = () => { if (bdTimer) { clearInterval(bdTimer); bdTimer = null; } if (bdMirTimer) { clearInterval(bdMirTimer); bdMirTimer = null; } };
 const bdAmp = () => Math.min(0.5, 0.14 * vg.bd.motionI);
 // preview di kotak: dua <img> bergantian dengan crossfade + gerak CSS (perkiraan; gerak & transisi asli dirender ffmpeg)
 function bdAttach(bg) {
@@ -1162,6 +1164,12 @@ function bdAttach(bg) {
   roll.style.setProperty('--sec', b.sec + 's'); roll.style.setProperty('--a', a); roll.style.setProperty('--d', (a / 2 / (1 + a) * 100).toFixed(2));
   if (Math.abs(b.bright - 1) > 0.01) roll.style.filter = `brightness(${b.bright})`;
   if (b.zoom > 0.0005) roll.style.scale = String(1 + b.zoom);   // zoom potong tepi (sama dengan render)
+  const mi = b.mirror, flip = (on) => { roll.style.transform = on ? 'scaleX(-1)' : ''; };   // mirror otomatis (sama dengan hflip render)
+  if (mi.mode === 'immediate') flip(true);
+  else if (mi.mode === 'alt' || mi.mode === 'after') {
+    const t0 = Date.now(), tick = () => { const t = (Date.now() - t0) / 1000; flip(mi.mode === 'after' ? t >= mi.min * 60 : t % (mi.iv * 2) >= mi.iv); };
+    tick(); bdMirTimer = setInterval(tick, 500);
+  }
   roll.innerHTML = '<img class="on" alt=""><img alt="">';
   let [cur, nxt] = roll.children, i = 0;
   cur.src = files[0].url; bg.appendChild(roll);
@@ -1251,6 +1259,9 @@ function renderBd() {
   $('bdMotIRow').classList.toggle('hidden', b.motion === 'none'); $('bdMotI').value = Math.round(b.motionI * 100); $('bdMotIVal').textContent = Math.round(b.motionI * 100) + '%';
   $('bdBright').value = Math.round(b.bright * 100); $('bdBrightVal').textContent = Math.round(b.bright * 100) + '%';
   $('bdZoom').value = Math.round(b.zoom * 100); $('bdZoomVal').textContent = Math.round(b.zoom * 100) + '%';
+  $('bdMirror').innerHTML = BD.MIRRORS.map(m => `<option value="${m.id}" ${m.id === b.mirror.mode ? 'selected' : ''}>${esc(m.name)}</option>`).join('');
+  $('bdMirIvRow').classList.toggle('hidden', b.mirror.mode !== 'alt'); $('bdMirIv').value = b.mirror.iv; $('bdMirIvVal').textContent = b.mirror.iv + ' dtk';
+  $('bdMirMinRow').classList.toggle('hidden', b.mirror.mode !== 'after'); $('bdMirMin').value = b.mirror.min; $('bdMirMinVal').textContent = b.mirror.min + ' menit';
   $('bdHint').textContent = 'Backdrop adalah latar paling bawah; video sumber, spectrum, particles, dan teks ditumpuk di atasnya. Gambar disesuaikan ke 16:9 menurut “Skala gambar”, putaran terakhir menyambung mulus ke gambar pertama, dan diulang sepanjang lagu. Semua video yang dirender memakai backdrop yang sama. Preview animasi di kotak hanya perkiraan — gerak & transisi asli dirender ffmpeg (pakai “Preview hasil asli”).';
   renderOv();
 }
@@ -1352,6 +1363,9 @@ $('bdScale').onchange = (e) => { vg.bd.scale = e.target.value; bdChanged(); };
 document.querySelectorAll('#bdShuffle button').forEach(x => x.onclick = () => { vg.bd.shuffle = x.dataset.v === '1'; bdChanged(); });
 $('bdFade').oninput = (e) => { vg.bd.fade = Number(e.target.value) / 10; $('bdFadeVal').textContent = vg.bd.fade.toFixed(1) + ' dtk'; bdLive(); };
 $('bdMotI').oninput = (e) => { vg.bd.motionI = Number(e.target.value) / 100; $('bdMotIVal').textContent = e.target.value + '%'; bdLive(); };
+$('bdMirror').onchange = (e) => { vg.bd.mirror.mode = e.target.value; bdChanged(); };
+$('bdMirIv').oninput = (e) => { vg.bd.mirror.iv = Number(e.target.value); $('bdMirIvVal').textContent = e.target.value + ' dtk'; bdLive(); };
+$('bdMirMin').oninput = (e) => { vg.bd.mirror.min = Number(e.target.value); $('bdMirMinVal').textContent = e.target.value + ' menit'; bdLive(); };
 $('bdZoom').oninput = (e) => { vg.bd.zoom = Number(e.target.value) / 100; $('bdZoomVal').textContent = e.target.value + '%'; bdLive(); };
 $('bdBright').oninput = (e) => { vg.bd.bright = Number(e.target.value) / 100; $('bdBrightVal').textContent = e.target.value + '%'; bdLive(); };
 

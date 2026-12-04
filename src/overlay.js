@@ -49,6 +49,14 @@
   }
 
   // awalan filter untuk memperlambat video sumber (dipasang SEBELUM filter fps supaya frame diulang rata); '' bila kecepatan normal
+  // filter mirror (hflip) menurut mode; '' bila mati. Dipakai overlay dan backdrop.
+  const mirrorFilter = (mm) => {
+    if (!mm) return '';
+    if (mm.mode === 'immediate') return 'hflip';
+    if (mm.mode === 'after') return `hflip=enable='gte(t,${f3(mm.min * 60)})'`;
+    if (mm.mode === 'alt') return `hflip=enable='gte(mod(t,${f3(mm.iv * 2)}),${f3(mm.iv)})'`;
+    return '';
+  };
   const slowPrefix = (ov) => ov && ov.speed < 0.999 ? `setpts=PTS/${f3(ov.speed)},` : '';
 
   /**
@@ -57,10 +65,7 @@
    */
   function overlayFilters({ ov, vin, bin, out, W, H }) {
     const f = [], c = [], bl = BLENDS.find(b => b.id === ov.blend) || BLENDS[0];
-    const mm = ov.mirror;
-    if (mm.mode === 'immediate') c.push('hflip');
-    else if (mm.mode === 'after') c.push(`hflip=enable='gte(t,${f3(mm.min * 60)})'`);
-    else if (mm.mode === 'alt') c.push(`hflip=enable='gte(mod(t,${f3(mm.iv * 2)}),${f3(mm.iv)})'`);
+    const mf = mirrorFilter(ov.mirror); if (mf) c.push(mf);
     const w = ov.full ? W : even(W * ov.scale), h = ov.full ? H : even(H * ov.scale);
     if (!ov.full) c.push(`scale=${w}:${h}:flags=bicubic`);
     const px = Math.round(ov.x * W - w / 2), py = Math.round(ov.y * H - h / 2);
@@ -84,5 +89,5 @@
     return f;
   }
 
-  return { BLENDS, MIRRORS, DEFAULTS, sanitize, slowPrefix, overlayFilters };
+  return { BLENDS, MIRRORS, DEFAULTS, sanitize, slowPrefix, mirrorFilter, overlayFilters };
 });

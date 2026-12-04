@@ -66,7 +66,7 @@ function applyFx({ fx, region, W, H, fps, total, audio, baseLabel, hasAudioGraph
     filters.push(outs.length === 1 ? `[aout]anull[${outs[0]}]` : `[aout]asplit=${outs.length}${outs.map(x => `[${x}]`).join('')}`);
     if (audio) amap = '[aout2]';
   }
-  const g = FX.buildFxGraph({ layers: act, region, W, H, fps, vin: baseLabel, ains: taps, segs: fx.segs || [], total, fontFile: fx.fontFile, textFile: fx.textFile });
+  const g = FX.buildFxGraph({ layers: act, region, W, H, fps, vin: baseLabel, ains: taps, segs: fx.segs || [], total, fontFile: fx.fontFile, textFile: fx.textFile, fast });
   // mode brutal: FFT spectrum lebih ringan (jendela 2048, overlap 0.6) -> separuh beban hitung, tampilan nyaris sama
   filters.push(...(fast ? g.filters.map(x => x.replace(/win_size=4096/g, 'win_size=2048').replace(/overlap=0\.8/g, 'overlap=0.6')) : g.filters));
   return { active: true, filters, vlabel: g.vout, amap, needAudio: audio || spec > 0 };
@@ -85,7 +85,7 @@ function xstackLayout(layout, w, h, cols) {
  * Mengembalikan input backdrop yang harus ditambahkan ke daftar -i (dipasang oleh pemanggil) dan filter pembangunnya.
  */
 function backdropFilters({ bd, bIdx, hasTop, W, H, fps, base }) {
-  const f = [`[${bIdx}:v]scale=${W}:${H},setsar=1,fps=${fps},format=yuv420p[${hasTop ? 'vbd' : base}]`];
+  const mir = OV.mirrorFilter(bd.mirror), f = [`[${bIdx}:v]${mir ? mir + ',' : ''}scale=${W}:${H},setsar=1,fps=${fps},format=yuv420p[${hasTop ? 'vbd' : base}]`];
   if (hasTop) f.push(...OV.overlayFilters({ ov: bd.ov, vin: 'vtop', bin: 'vbd', out: base, W, H }));
   return f;
 }

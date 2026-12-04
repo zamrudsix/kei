@@ -415,6 +415,9 @@
               <div class="fx-r" id="bdMotIRow"><b>Intensitas gerak</b><input type="range" id="bdMotI" min="30" max="250" value="100"><span id="bdMotIVal">100%</span></div>
               <div class="fx-r"><b>Kecerahan</b><input type="range" id="bdBright" min="30" max="180" value="100"><span id="bdBrightVal">100%</span></div>
               <div class="fx-r" title="Perbesar gambar sedikit ke tengah supaya garis pemisah / tulisan kecil di tepi gambar terpotong"><b>Zoom potong tepi</b><input type="range" id="bdZoom" min="0" max="15" value="3"><span id="bdZoomVal">3%</span></div>
+              <div class="vopts"><div><label class="vlabel" title="Balik seluruh backdrop kiri ↔ kanan secara otomatis supaya latar tidak terasa berulang">Mirror otomatis backdrop</label><select class="vin" id="bdMirror"></select></div></div>
+              <div class="fx-r hidden" id="bdMirIvRow"><b>Ganti arah tiap</b><input type="range" id="bdMirIv" min="5" max="300" value="30"><span id="bdMirIvVal">30 dtk</span></div>
+              <div class="fx-r hidden" id="bdMirMinRow"><b>Dibalik setelah</b><input type="range" id="bdMirMin" min="1" max="60" value="1"><span id="bdMirMinVal">1 menit</span></div>
               <div class="hint" id="bdHint"></div>
             </div>
           </div>
@@ -478,7 +481,7 @@
             <div class="vr"><b>Mesin</b><div class="vkf wide" id="vEngine"><button data-v="gpu" class="selected">GPU</button><button data-v="cpu">CPU</button></div></div>
             <div class="vhint" id="vEngineHint">Mendeteksi GPU…</div>
             <div class="vr"><b>Beban</b><div class="vkf wide" id="vLoad"><button data-v="adem" class="selected">Adem ★</button><button data-v="cepat">Cepat</button><button data-v="brutal" title="Secepat mungkin: semua core, preset tercepat, beberapa video dirender bersamaan">Brutal 🔥</button></div></div>
-            <div class="vhint" id="vLoadHint">Adem: prioritas proses diturunkan, thread dibatasi, dan ada jeda 4 detik antar video, jadi PC tetap responsif dan tidak panas. Cepat: tanpa batasan. <b>Brutal</b>: semua core + preset encoder tercepat + prioritas tinggi + spectrum diringankan + beberapa video dirender BERSAMAAN, tanpa jeda. Paling cepat, tapi PC bisa panas dan berat dipakai kerja lain; ukuran file sedikit lebih besar.</div>
+            <div class="vhint" id="vLoadHint">Adem: prioritas proses diturunkan, thread dibatasi, dan ada jeda 4 detik antar video, jadi PC tetap responsif dan tidak panas. Cepat: tanpa batasan. <b>Brutal</b>: semua core + preset encoder tercepat + prioritas tinggi + spectrum diringankan + beberapa video dirender BERSAMAAN, tanpa jeda. Paling cepat, tapi PC bisa panas dan berat dipakai kerja lain; ukuran file sedikit lebih besar. Di Brutal, particles otomatis memakai kualitas internal Hemat (jauh lebih ringan, tampilan nyaris sama).</div>
           </div>
         </div>
         <footer class="composer-foot vfoot">

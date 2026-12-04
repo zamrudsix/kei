@@ -427,7 +427,7 @@ async function prepareBackdrop(raw, profile, limit, tmp, send) {
   send({ phase: 'Menyiapkan backdrop gambar…', pct: 0 });
   await runFfmpeg(r.args, r.duration, (f) => send({ phase: 'Menyiapkan backdrop gambar…', pct: Math.round(f * 100) }), 'cepat');
   if (renderCanceled) throw new Error('Dibatalkan');
-  return { file: out, ov: OV.sanitize(raw && raw.overlay) };   // overlay = pengaturan video di atas backdrop
+  return { file: out, ov: OV.sanitize(raw && raw.overlay), mirror: bd.mirror };   // overlay = pengaturan video di atas backdrop
 }
 const makeSegs = (picked, songs, order) => { let t = 0; return picked.map((x, i) => { const seg = { start: t, end: t + x.dur, title: songs[order ? order[i] : i]?.title || '' }; t += x.dur; return seg; }); };
 

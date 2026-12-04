@@ -1,7 +1,19 @@
-# poncomodslagu v1.17.3
+# poncomodslagu v1.17.5
 
 Aplikasi desktop (Electron) untuk membuat lagu dengan Kie.ai Music API. Tema hitam-emas, layout 3 panel
 (Komposer · Library · Detail) dengan pemutar di bawah.
+
+## v1.17.5 — Render lebih cepat (particles jauh lebih ringan)
+Diukur dengan render ffmpeg sungguhan: penyebab render lambat (termasuk mode Brutal) ternyata **efek Particles**, bukan encoder. Perhitungan posisi partikel (`geq`) memakan ±0,7–1,8 detik CPU untuk tiap 1 detik video, jauh di atas spectrum (±0,3) atau backdrop + overlay (±0,1).
+- **Post-proses particles di resolusi rendah**: warna, glow, dan perkalian energi lagu kini dikerjakan di resolusi internal particles (240–480 px), baru diperbesar ke ukuran penuh di akhir. Sebelumnya semua itu dikerjakan di 1280×720 / 1920×1080 pada 30 fps. Selisih tampilan lama vs baru ±0,5 dari 255 (tidak terlihat); kecerahan sama. Particles **tetap mengikuti dentuman lagu**.
+- **Mode Brutal: particles otomatis kualitas Hemat** (240 px · 15 fps internal, geq ±2,4× lebih ringan). Mode Adem/Cepat tetap memakai kualitas yang kamu pilih per layer. Catatan: "Preview hasil asli" memakai mode Cepat, jadi particles di preview bisa sedikit lebih halus daripada hasil Brutal.
+- Langkah `crop` / `pad` pada layer efek dilewati bila tidak diperlukan (layer yang memenuhi layar).
+- Hasil uji (1 core, 720p, relatif): overlay + spectrum + Salju di Brutal **0,59× → 0,95× realtime** (1,6× lebih cepat); ditambah Bokeh **0,33× → 0,68×** (2×). Di PC multi-core angkanya jauh lebih tinggi karena filter dijalankan paralel.
+- Yang masih berat secara alami: jumlah layer particles (tiap layer = 1 perhitungan geq sendiri) dan jenis tertentu seperti **Kembang Api** (±2,5× lebih berat dari Salju). Untuk render panjang, pakai 1–2 layer particles.
+
+## v1.17.4 — Mirror otomatis untuk backdrop
+- **Mirror otomatis backdrop** (kotak Backdrop → *Mirror otomatis backdrop*): seluruh latar gambar dibalik kiri ↔ kanan supaya tidak terasa berulang pada lagu panjang. Pilihan: **Mati** · **Otomatis bolak-balik** (ganti arah tiap 5–300 detik, default 30) · **Dibalik setelah N menit** (1–60) · **Langsung dibalik**. Hanya backdrop yang dibalik; video overlay, spectrum, particles, dan teks tidak ikut terbalik (overlay punya mirror sendiri). Preview di kotak ikut membalik; render memakai filter `hflip` yang sama.
+- Sudah ada sejak v1.17.3 dan diuji ulang lewat render ffmpeg sungguhan: **spectrum + particles mengikuti suara lagu** (particles redup saat hening, terang saat keras), **Kecepatan gerak overlay** (50% = slow motion setengah kecepatan), dan **Zoom potong tepi backdrop** (default 3%, garis/tulisan di pinggir gambar hilang; naikkan sampai 15% bila masih terlihat).
 
 ## v1.17.3 — Particles ikut lagu, overlay bisa diperlambat, zoom potong tepi backdrop
 - **Spectrum + particles mengikuti suara lagu**: Spectrum memang selalu mengikuti audio. Particles kini **Ikut lagu = hidup secara default** (terang-redup mengikuti dentuman musik, ada slider Sensitif). Particles lama di pengaturanmu otomatis dihidupkan sekali; masih bisa dimatikan lewat centang per layer.

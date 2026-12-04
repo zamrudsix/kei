@@ -45,6 +45,13 @@
     { id: 'contain', name: 'Contain (tepi hitam)' },
     { id: 'stretch', name: 'Stretch (regang pas)' }
   ];
+  // mirror otomatis backdrop (seluruh gambar dibalik kiri ↔ kanan): supaya latar tidak terasa berulang pada lagu panjang
+  const MIRRORS = [
+    { id: 'off', name: 'Mati' },
+    { id: 'alt', name: 'Otomatis bolak-balik (normal ↔ dibalik)' },
+    { id: 'after', name: 'Dibalik setelah N menit' },
+    { id: 'immediate', name: 'Langsung dibalik (kiri ↔ kanan)' }
+  ];
   const SECONDS = [3, 5, 8, 10, 15, 20, 30, 60];
   const clamp = (v, a, b, d) => { v = Number(v); return Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d; };
   const oneOf = (v, list, d) => list.includes(v) ? v : d;
@@ -53,7 +60,7 @@
 
   // bersihkan pengaturan dari renderer (tidak dipercaya)
   function sanitize(bd) {
-    const o = bd && typeof bd === 'object' ? bd : {};
+    const o = bd && typeof bd === 'object' ? bd : {}, mi = o.mirror && typeof o.mirror === 'object' ? o.mirror : {};
     const files = (Array.isArray(o.files) ? o.files : []).map(f => (typeof f === 'string' ? f : f && f.path)).filter(p => typeof p === 'string' && p).slice(0, MAX_IMAGES);
     const sec = clamp(o.sec, 1, 300, 8);
     const transition = TRANSITIONS.some(t => t.id === o.transition) ? o.transition : 'fade';
@@ -62,7 +69,8 @@
       on: !!o.on && files.length > 0, files, sec, fade, transition, shuffle: o.shuffle !== false,
       motion: oneOf(o.motion, MOTIONS.map(m => m.id), 'random'), motionI: clamp(o.motionI, 0.3, 2.5, 1),
       bright: clamp(o.bright, 0.3, 1.8, 1), scale: oneOf(o.scale, SCALES.map(s => s.id), 'cover'),
-      zoom: clamp(o.zoom, 0, 0.2, 0.03)   // zoom tipis ke tengah: garis pemisah / tulisan di tepi gambar terpotong
+      zoom: clamp(o.zoom, 0, 0.2, 0.03),   // zoom tipis ke tengah: garis pemisah / tulisan di tepi gambar terpotong
+      mirror: { mode: oneOf(mi.mode, MIRRORS.map(x => x.id), 'off'), min: clamp(mi.min, 0.5, 60, 1), iv: clamp(mi.iv, 5, 600, 30) }
     };
   }
 
@@ -153,5 +161,5 @@
     return a;
   }
 
-  return { MAX_IMAGES, MAX_SOURCES_SPLIT, IMAGE_EXT, TRANSITIONS, MOTIONS, SCALES, SECONDS, sanitize, cycleLength, buildBackdrop, shuffled, even };
+  return { MAX_IMAGES, MAX_SOURCES_SPLIT, IMAGE_EXT, TRANSITIONS, MOTIONS, SCALES, MIRRORS, SECONDS, sanitize, cycleLength, buildBackdrop, shuffled, even };
 });

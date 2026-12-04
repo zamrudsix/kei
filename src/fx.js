@@ -424,7 +424,7 @@
    *  fontFile(font): path font (sudah escape-ready) ; textFile(str): path file teks
    * @returns {{filters:string[], vout:string, audioTaps:number}}
    */
-  function buildFxGraph({ layers, region, W, H, fps, vin, ains = [], segs = [], total = 0, fontFile, textFile }) {
+  function buildFxGraph({ layers, region, W, H, fps, vin, ains = [], segs = [], total = 0, fontFile, textFile, fast = false }) {
     const f = [`[${vin}]format=gbrp[b0]`];
     let cur = 'b0', n = 0, ai = 0;
     const texts = [];
@@ -451,19 +451,23 @@
         if (gl) chain += glow(p, gl);
       } else {
         // ukuran partikel mengikuti video hasil (bukan kotak layer); hanya bagian yang terlihat yang dihitung
-        const def = particleDef(l.fx), Q = QUALITY[l.q] || QUALITY[2], pf = Math.min(Q.fps, fps);
+        // v1.17.5: SEMUA langkah (blur, warna, glow, kali energi lagu) dikerjakan di resolusi rendah (LW×LH, fps internal Q.fps);
+        // baru di akhir diperbesar ke ukuran layer + disamakan ke fps video. Hasil sama, jauh lebih ringan di CPU.
+        const def = particleDef(l.fx), Q = fast ? QUALITY[1] : (QUALITY[l.q] || QUALITY[2]), pf = Math.min(Q.fps, fps);   // mode Brutal (fast): particles selalu kualitas Hemat
         const m = W / Q.w, k = Q.w / 480;
         const LW = Math.max(8, even(vw / m)), LH = Math.max(8, even(vh / m));
         const expr = particleExpr(def, k, l.den || 1, l.spd == null ? 1 : l.spd, (x0 - x) / m, (y0 - y) / m, wPx / m, hPx / m);
-        chain = `color=c=black:s=${LW}x${LH}:r=${pf},format=gray,geq=lum='${expr}',format=gbrp,fps=${fps},gblur=sigma=${def.blur || 0.7},scale=${vw}:${vh}:flags=bicubic` + tint(l.color, def.color, false);
+        chain = `color=c=black:s=${LW}x${LH}:r=${pf},format=gray,geq=lum='${expr}',format=gbrp,gblur=sigma=${def.blur || 0.7}` + tint(l.color, def.color, false);
         visibleOnly = true;
-        if (def.glow || ['spark', 'bokeh', 'meteor', 'streak'].includes(def.shape)) chain += glow(p, 4);
-        if (l.react && tap) {   // berdenyut mengikuti energi lagu
-          f.push(`${chain}[${p}x]`); f.push(`${ENERGY(tap, vw, vh, fps, 'full', true)}[${p}e]`);
+        if (def.glow || ['spark', 'bokeh', 'meteor', 'streak'].includes(def.shape)) chain += glow(p, f3(Math.max(0.4, 4 / m)));
+        if (l.react && tap) {   // berdenyut mengikuti energi lagu (juga di resolusi rendah)
+          f.push(`${chain}[${p}x]`); f.push(`${ENERGY(tap, LW, LH, pf, 'full', true)}[${p}e]`);
           chain = `[${p}x][${p}e]blend=all_mode=multiply`;
         } else if (tap) f.push(`[${tap}]anullsink`);
+        chain += `,scale=${vw}:${vh}:flags=bilinear,fps=${fps}`;
       }
-      chain += `${visibleOnly ? '' : `,crop=${vw}:${vh}:${x0 - x}:${y0 - y}`},pad=${W}:${H}:${x0}:${y0}:black`;
+      const needCrop = !visibleOnly && (x0 !== x || y0 !== y || vw !== wPx || vh !== hPx), needPad = !(x0 === 0 && y0 === 0 && vw === W && vh === H);
+      chain += `${needCrop ? `,crop=${vw}:${vh}:${x0 - x}:${y0 - y}` : ''}${needPad ? `,pad=${W}:${H}:${x0}:${y0}:black` : ''}`;
       f.push(`${chain}[${out}]`);
       f.push(`[${cur}][${out}]blend=all_mode=screen:all_opacity=${f3(l.op == null ? 1 : l.op)}[b${++n}]`);
       cur = `b${n}`;
