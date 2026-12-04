@@ -568,10 +568,10 @@
     return arr.slice(0, 12).map((l) => {
       if (!l || typeof l !== 'object') return null;
       const type = oneOf(l.type, ['spectrum', 'particles', 'text'], null); if (!type) return null;
-      const o = { type, on: l.on !== false, x: clamp(l.x, -0.2, 1.2, 0.5), y: clamp(l.y, -0.2, 1.2, 0.5), color: oneOf(l.color, PALETTES.map(p => p.id), 'auto'), op: clamp(l.op, 0.05, 1, 1) };
+      const o = { type, on: l.on !== false, x: clamp(l.x, -0.2, 1.2, 0.5), y: clamp(l.y, -0.2, 1.2, 0.5), color: /^#[0-9a-f]{6}$/i.test(l.color) ? l.color.toLowerCase() : oneOf(l.color, PALETTES.map(p => p.id), 'auto'), op: clamp(l.op, 0.05, 1, 1) };
       if (type === 'spectrum') { o.fx = oneOf(l.fx, SPECTRUMS.map(s => s.id), SPECTRUMS[0].id); o.w = clamp(l.w, 0.08, 2, 0.5); o.glow = l.glow !== false; }
       else if (type === 'particles') { o.fx = oneOf(l.fx, PARTICLES.map(s => s.id), PARTICLES[0].id); o.w = clamp(l.w, 0.2, 2, 1); o.q = oneOf(Number(l.q), [1, 2, 3], 2); o.den = clamp(l.den, 0.3, 3, 1); o.spd = clamp(l.spd, 0, 3, 1); }
-      else { o.text = String(l.text || '').replace(/[\u0000-\u001f]/g, ' ').slice(0, 140); o.font = oneOf(l.font, FONTS.map(f => f.id), 'arialbd'); o.size = clamp(l.size, 0.02, 0.4, 0.08); o.style = oneOf(l.style, TEXT_STYLES.map(s => s.id), 'neon'); o.anim = oneOf(l.anim, TEXT_ANIMS.map(s => s.id), 'static'); o.useTitle = !!l.useTitle; o.w = 0.3; o.crawlSpeed = clamp(l.crawlSpeed, 20, 1000, 160); o.crawlSpacing = clamp(l.crawlSpacing, 0, 800, 120); }
+      else { o.text = String(l.text || '').replace(/[\u0000-\u001f]/g, ' ').slice(0, 100000); o.font = oneOf(l.font, FONTS.map(f => f.id), 'arialbd'); o.size = clamp(l.size, 0.02, 0.4, 0.08); o.style = oneOf(l.style, TEXT_STYLES.map(s => s.id), 'neon'); o.anim = oneOf(l.anim, TEXT_ANIMS.map(s => s.id), 'static'); o.useTitle = !!l.useTitle; o.w = 0.3; o.crawlSpeed = clamp(l.crawlSpeed, 20, 1000, 160); o.crawlSpacing = clamp(l.crawlSpacing, 0, 800, 120); }
       if (type === 'particles') o.react = l.react !== false;   // particles ikut lagu secara default (v1.17.3)
       else if (type !== 'spectrum') o.react = !!l.react;
       o.sens = clamp(l.sens, 0.3, 3, 1);

@@ -740,3 +740,10 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .fx-crawl-r label{display:block;font-size:12px;color:var(--text-2);margin-bottom:4px}
 .fx-crawl-r label u{text-decoration:none;color:#fff;font-weight:700}
 .fx-crawl-r input[type=range]{width:100%;accent-color:#38e8ff}
+
+.fx-cp{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px 0 3px;border:1px dashed rgba(255,255,255,.35);border-radius:12px;cursor:pointer;font-size:11px;color:var(--text-2)}
+.fx-cp.sel{border:1px solid var(--gold);color:#fff}
+.fx-cp input[type=color]{width:20px;height:20px;padding:0;border:0;background:none;cursor:pointer}
+.fx-cp code{font-size:10px;color:var(--muted)}
+.vdur{width:64px;height:22px;margin:0 4px;padding:0 6px;background:#0d0d10;border:1px solid #33333a;border-radius:6px;color:var(--text);font-size:11px;text-align:center}
+.vdur.cut{border-color:var(--gold);color:var(--gold)}

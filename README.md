@@ -1,3 +1,10 @@
+# poncomodslagu v1.19.3
+
+## v1.19.3 — Teks tanpa batas, warna bebas, potong durasi lagu
+- **Teks tanpa batas panjang** (dulu 140 karakter) — cocok untuk Crawling Text. Teks yang terlalu lebar untuk cache kanvas (>8000 px) digambar langsung per frame (diuji ±6000 karakter).
+- **Warna bebas**: di samping swatch ada **Pilih warna…** (color picker + kode HEX) untuk Teks, Spectrum, dan Particles.
+- **Potong durasi per lagu**: di Playlist tiap lagu punya kolom **Durasi** — ketik `5` (menit), `5,5`, atau `5:30`; kosong / sama dengan durasi asli = lagu penuh. Total playlist dan tombol Render ikut berubah; hasil render hanya sepanjang durasi itu (audio dipotong, judul otomatis & efek mengikuti).
+
 # poncomodslagu v1.19.2
 
 ## v1.19.2 — Overlay video di render = sama dengan preview

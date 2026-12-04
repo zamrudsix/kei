@@ -960,14 +960,23 @@ function renderVSongs() {
       <div class="vrow-a"><button data-vact="play" title="Putar">${icon('play', 'xs')}</button><button class="add" data-vact="add" title="Masukkan ke playlist">+</button></div>
     </div>`).join('') : `<div class="empty"><div class="empty-ic">${icon('note', 'lg')}</div><b>Belum ada lagu</b><p>Lagu yang sudah selesai dibuat akan muncul di sini.</p></div>`;
 }
+const vEff = (e) => { const d = vRes(e).duration || 0; return e.limit > 0 ? (d > 0 ? Math.min(d, e.limit) : e.limit) : d; };   // durasi efektif (setelah dipotong)
+function parseDur(str) {   // "5" = 5 menit · "5,5" = 5,5 menit · "5:30" = 5 mnt 30 dtk · "1:02:03" = jam:mnt:dtk
+  const t = String(str).trim().replace(',', '.'); if (!t) return 0;
+  const p = t.split(':').map(Number); if (p.some(x => !Number.isFinite(x) || x < 0)) return NaN;
+  if (p.length === 1) return p[0] * 60;
+  if (p.length === 2) return p[0] * 60 + p[1];
+  if (p.length === 3) return p[0] * 3600 + p[1] * 60 + p[2];
+  return NaN;
+}
 function renderVPlaylist() {
   vg.songs = vg.songs.filter(e => vRes(e));
-  const total = vg.songs.reduce((s, e) => s + (vRes(e).duration || 0), 0);
+  const total = vg.songs.reduce((s, e) => s + vEff(e), 0);
   $('vTotal').textContent = `${vg.songs.length} lagu · ${fmtTime(total)}`;
   $('vPlaylist').innerHTML = vg.songs.length ? vg.songs.map((e, i) => {
     const t = vRes(e);
     return `<div class="vrow" data-u="${e.u}"><span class="idx">${i + 1}</span>
-      <div class="vrow-b"><div class="t" title="${esc(t.title)}">${esc(t.title)}${e.local ? '<span class="tag-local">KOMPUTER</span>' : ''}</div><div class="s">${t.duration ? fmtTime(t.duration) : '—'}</div></div>
+      <div class="vrow-b"><div class="t" title="${esc(t.title)}">${esc(t.title)}${e.local ? '<span class="tag-local">KOMPUTER</span>' : ''}</div><div class="s">Durasi <input class="vdur${e.limit > 0 ? ' cut' : ''}" data-vdur value="${t.duration || e.limit ? fmtTime(vEff(e)) : ''}" placeholder="m:ss" title="Ketik menit (5) atau m:ss (5:30). Kosongkan / isi sama dengan durasi asli = lagu penuh. Render hanya sebanyak ini.">${t.duration ? '/ ' + fmtTime(t.duration) : ''}${e.limit > 0 ? ' ✂' : ''}</div></div>
       <div class="vrow-a"><button data-vact="up" ${i === 0 ? 'disabled' : ''}>↑</button><button data-vact="down" ${i === vg.songs.length - 1 ? 'disabled' : ''}>↓</button><button data-vact="rm" title="Hapus">✕</button></div></div>`;
   }).join('') : `<div class="empty"><div class="empty-ic">${icon('layers', 'lg')}</div><b>Playlist kosong</b><p>Tekan + pada lagu di kiri. Video akan berdurasi sama dengan total lagu.</p></div>`;
   const split = vg.mode === 'split', n = vg.cells.filter(Boolean).length;
@@ -1106,6 +1115,15 @@ $('vPlaylist').addEventListener('click', e => {
   else { const j = b.dataset.vact === 'up' ? i - 1 : i + 1; [vg.songs[i], vg.songs[j]] = [vg.songs[j], vg.songs[i]]; }
   saveVG(); renderVPlaylist();
 });
+$('vPlaylist').addEventListener('change', e => {
+  const inp = e.target.closest('[data-vdur]'); if (!inp) return;
+  const en = vg.songs.find(x => x.u === inp.closest('.vrow').dataset.u); if (!en) return;
+  const full = vRes(en).duration || 0, sec = parseDur(inp.value);
+  if (Number.isNaN(sec)) toast('Durasi tidak valid. Contoh: 5 (menit) atau 5:30');
+  else if (sec <= 0 || (full > 0 && sec >= full - 0.5)) delete en.limit;   // kosong / sama dengan aslinya = lagu penuh
+  else en.limit = Math.max(1, Math.round(sec));
+  saveVG(); renderVPlaylist();
+});
 $('vAddLocal').onclick = async () => {
   if (vRendering) return;
   try {
@@ -1124,7 +1142,7 @@ function vProgress({ phase, pct }) {
 window.composer.onRenderProgress(vProgress);   // unduhan lagu dari main
 $('vCancel').onclick = () => { try { window.PonoRender.cancel(); } catch { /* belum jalan */ } window.composer.cancelRender(); };
 $('vRender').onclick = async () => {
-  const songs = vg.songs.map(vRes).filter(Boolean).map(t => t.path ? { path: t.path, title: t.title } : { url: t.url, title: t.title });
+  const songs = vg.songs.filter(vRes).map(e => { const t = vRes(e), lim = e.limit > 0 ? { limit: e.limit } : {}; return t.path ? { path: t.path, title: t.title, ...lim } : { url: t.url, title: t.title, ...lim }; });
   const split = vg.mode === 'split';
   if (!songs.length) return vErr('Tambahkan minimal 1 lagu ke playlist.');
   if (split && !vg.source && !bdNoVideo()) return vErr('Pilih video sumber dulu (atau aktifkan backdrop gambar dan matikan overlay video).');
@@ -1407,7 +1425,8 @@ const fxMock = new Map();   // keadaan animasi mock per layer
 const FONT_CSS = { impact: 'Impact', arialbd: 'Arial', segoe: '"Segoe UI"', georgia: 'Georgia', trebuc: '"Trebuchet MS"', comic: '"Comic Sans MS"', times: '"Times New Roman"', consola: 'Consolas' };
 const fxIdx = () => vg.mode === 'split' ? vg.fx.tab : 4;           // set efek aktif: cell 0-3 atau hasil gabungan (4)
 const fxSet = () => vg.fx.sets[fxIdx()];
-const fxPal = (id) => FX.PALETTES.find(p => p.id === id) || FX.PALETTES[0];
+const HEXRE = /^#[0-9a-f]{6}$/i;
+const fxPal = (id) => HEXRE.test(id) ? { id, name: id, hex: id } : FX.PALETTES.find(p => p.id === id) || FX.PALETTES[0];
 const fxLayer = (id) => fxSet().find(l => l.id === id);
 const fxDef = (l) => l.type === 'spectrum' ? FX.spectrumDef(l.fx) : l.type === 'particles' ? FX.particleDef(l.fx) : null;
 const fxName = (l) => l.type === 'text' ? `Teks: ${(l.text || (l.useTitle ? 'Judul lagu' : '…')).slice(0, 14)}` : fxDef(l).name;
@@ -1489,7 +1508,7 @@ function fxRenderInsp() {
   } else if (l.type === 'particles') {
     h += fxPicker(l, FX.PARTICLES, (d) => d.cat);
   } else {
-    h += `<div class="fx-r"><b>Teks</b><input class="vin" data-k="text" maxlength="140" spellcheck="false" value="${esc(l.text || '')}" placeholder="Tulis teks…"></div>
+    h += `<div class="fx-r"><b>Teks</b><input class="vin" data-k="text" spellcheck="false" value="${esc(l.text || '')}" placeholder="Tulis teks…"></div>
     <div class="fx-r"><b>Font</b><select class="vin" data-k="font">${FX.FONTS.map(f => `<option value="${f.id}" ${f.id === l.font ? 'selected' : ''}>${f.name}</option>`).join('')}</select>
       <select class="vin" data-k="style">${FX.TEXT_STYLES.map(f => `<option value="${f.id}" ${f.id === l.style ? 'selected' : ''}>${f.name}</option>`).join('')}</select>
       <select class="vin" data-k="anim">${FX.TEXT_ANIMS.map(f => `<option value="${f.id}" ${f.id === l.anim ? 'selected' : ''}>${f.name}</option>`).join('')}</select></div>
@@ -1501,7 +1520,8 @@ function fxRenderInsp() {
       <div class="fx-crawl-r"><label>Jarak Antar Teks (Spacing): <u data-cv="crawlSpacing">${gp} px</u></label><input type="range" data-cr="crawlSpacing" min="0" max="800" step="5" value="${gp}"></div></div>`;
     }
   }
-  h += `<div class="fx-r"><b>Warna</b><div class="fx-sws">${sw}</div></div>`;
+  const cur = HEXRE.test(l.color) ? l.color : (l.type === 'text' ? fxPal(l.color).hex : '#ffffff');
+  h += `<div class="fx-r"><b>Warna</b><div class="fx-sws">${sw}<label class="fx-cp${HEXRE.test(l.color) ? ' sel' : ''}" title="Pilih warna sendiri"><input type="color" data-cc value="${cur}"><span>Pilih warna…</span><code>${HEXRE.test(l.color) ? l.color.toUpperCase() : ''}</code></label></div></div>`;
   h += l.type === 'text' ? rng('size', 'Ukuran', 2, 40, l.size * 100, '%') : rng('w', l.type === 'particles' ? 'Area' : 'Ukuran', l.type === 'particles' ? 20 : 8, 200, l.w * 100, '%');
   h += rng('op', 'Opasitas', 10, 100, (l.op ?? 1) * 100, '%');
   if (l.type === 'particles') {
@@ -1610,6 +1630,12 @@ $('fxInsp').addEventListener('click', (e) => {
 });
 $('fxInsp').addEventListener('input', (e) => {
   const l0 = fxLayer(fxSel), t0 = e.target;
+  if (l0 && t0.dataset.cc !== undefined) {   // pemilih warna bebas
+    l0.color = t0.value.toLowerCase();
+    const lb = t0.closest('.fx-cp'); lb.classList.add('sel'); lb.querySelector('code').textContent = t0.value.toUpperCase();
+    t0.closest('.fx-sws').querySelectorAll('.fx-sw.sel').forEach(x => x.classList.remove('sel'));
+    fxSave('cc:' + l0.id); fxRenderLayers(); return;
+  }
   if (l0 && t0.dataset.cr) {   // slider Crawling Text
     const v = Number(t0.value), k0 = t0.dataset.cr; l0[k0] = v;
     const u = t0.parentElement.querySelector('[data-cv]'); if (u) u.textContent = v + (k0 === 'crawlSpeed' ? ' px/s' : ' px');

@@ -38,6 +38,7 @@ const fetchBlob = async (p: string): Promise<Blob> => {
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const palHex = (id: string, fallback: string) => {
   if (!id || id === 'auto') return fallback;
+  if (/^#[0-9a-f]{6}$/i.test(id)) return id;
   const p = (FX.PALETTES as any[]).find((x) => x.id === id);
   return p ? p.hex : fallback;
 };
@@ -264,7 +265,10 @@ async function run(args: any, onProgress: (d: { phase: string; pct: number }) =>
   const decoded: any[] = [];
   for (let i = 0; i < paths.length; i++) {
     send(`Membaca lagu ${i + 1}/${paths.length}…`, 0);
-    decoded.push(await decodeFile(paths[i]));
+    const d = await decodeFile(paths[i]);
+    const lim = Number(args.songs[i]?.limit) > 0 ? Math.floor(Number(args.songs[i].limit) * d.sampleRate) : 0;   // potong durasi lagu (menit yang diminta)
+    if (lim > 0 && lim < d.length) { d.ch = d.ch.map((c) => c.slice(0, lim)); d.length = lim; }
+    decoded.push(d);
     if (canceled) throw new Error('Dibatalkan');
   }
 

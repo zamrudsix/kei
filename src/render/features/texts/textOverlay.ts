@@ -12,9 +12,12 @@ interface CachedTextOverlay {
 
 export class TextOverlayManager {
   private cache = new Map<string, CachedTextOverlay>();
+  // teks yang terlalu lebar untuk satu kanvas cache (>8000 px) digambar langsung tiap frame
+  private tooWide = new Set<string>();
 
   clearCache() {
     this.cache.clear();
+    this.tooWide.clear();
   }
 
   cacheItem(
@@ -49,6 +52,8 @@ export class TextOverlayManager {
     const textWidth = Math.ceil(metrics.width);
     const textHeight = Math.ceil(baseFontSize * 1.4);
     const cWidth = Math.max(1, textWidth + pad * 2);
+    if (cWidth > 8000) { this.tooWide.add(item.id); return; }
+    this.tooWide.delete(item.id);
     const cHeight = Math.max(1, textHeight + pad * 2);
 
     const cachedCanvas = new OffscreenCanvas(cWidth, cHeight);
@@ -101,6 +106,7 @@ export class TextOverlayManager {
     texts: TextOverlayItem[]
   ) {
     this.cache.clear();
+    this.tooWide.clear();
     if (!texts || texts.length === 0) return;
 
     for (const item of texts) {
@@ -139,7 +145,7 @@ export class TextOverlayManager {
 
       // 1. Check or Auto-Create Cached Texture (Zero-cost GPU blit)
       let cached = this.cache.get(item.id);
-      if (!cached && item.animation !== 'typewriter' && item.animation !== 'glow-pulse') {
+      if (!cached && !this.tooWide.has(item.id) && item.animation !== 'typewriter' && item.animation !== 'glow-pulse') {
         this.cacheItem(canvasWidth, canvasHeight, item);
         cached = this.cache.get(item.id);
       }
@@ -198,6 +204,42 @@ export class TextOverlayManager {
           ctx.scale(animScale, animScale);
         }
         ctx.drawImage(cached.canvas, -cached.anchorX, -cached.anchorY);
+        ctx.restore();
+        continue;
+      }
+
+      // Crawling untuk teks yang terlalu panjang untuk cache: gambar langsung (hanya bagian yang terlihat yang mahal)
+      if (item.animation === 'marquee-left') {
+        const fs = (item.fontSize || 36) * scaleFactor;
+        const mY = item.y * canvasHeight + transState.offsetY;
+        ctx.save();
+        ctx.globalAlpha = (item.opacity ?? 1.0) * transState.alphaMultiplier;
+        ctx.font = `bold ${fs}px "${item.fontFamily || 'Inter'}", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        const tw = ctx.measureText(item.text).width;
+        const unit = tw + (item.crawlSpacing || 120) * scaleFactor;
+        const shift = (currentTime * (item.crawlSpeed || 160) * scaleFactor) % unit;
+        ctx.beginPath();
+        ctx.rect(0, mY - fs, canvasWidth, fs * 2);
+        ctx.clip();
+        if (item.shadow) {
+          ctx.shadowColor = item.shadowColor || 'rgba(0, 0, 0, 0.9)';
+          ctx.shadowBlur = 8 * scaleFactor;
+          ctx.shadowOffsetX = 2 * scaleFactor;
+          ctx.shadowOffsetY = 3 * scaleFactor;
+        }
+        if (item.stroke) {
+          ctx.strokeStyle = item.strokeColor || '#000000';
+          ctx.lineWidth = (item.strokeWidth || 4) * scaleFactor;
+          ctx.lineJoin = 'round';
+        }
+        ctx.fillStyle = item.color || '#ffffff';
+        for (let curX = -shift; curX < canvasWidth; curX += unit) {
+          if (curX + tw < 0) continue;
+          if (item.stroke) ctx.strokeText(item.text, curX, mY);
+          ctx.fillText(item.text, curX, mY);
+        }
         ctx.restore();
         continue;
       }
