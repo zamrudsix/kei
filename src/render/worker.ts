@@ -1097,7 +1097,8 @@ function renderWorkerChromaKey(
   source: CanvasImageSource,
   drawW: number,
   drawH: number,
-  chroma: { color: string; similarity: number; smoothness: number }
+  chroma: { color: string; similarity: number; smoothness: number },
+  src?: { sx: number; sy: number; sw: number; sh: number }
 ) {
   const w = Math.round(drawW);
   const h = Math.round(drawH);
@@ -1113,7 +1114,8 @@ function renderWorkerChromaKey(
   if (!workerChromaCtx) return;
 
   workerChromaCtx.clearRect(0, 0, w, h);
-  workerChromaCtx.drawImage(source, 0, 0, w, h);
+  if (src) workerChromaCtx.drawImage(source, src.sx, src.sy, src.sw, src.sh, 0, 0, w, h);
+  else workerChromaCtx.drawImage(source, 0, 0, w, h);
   const imgData = workerChromaCtx.getImageData(0, 0, w, h);
   const data = imgData.data;
 
@@ -1524,6 +1526,15 @@ async function drawVideoOverlays(
         drawW = vidW * s * animScale * beatScale;
         drawH = vidH * s * animScale * beatScale;
       }
+    } else if ((item as any).box) {
+      // kotak bebas (sama dengan preview): lebar/tinggi = pecahan frame, isi video di-cover (dipotong, tidak gepeng)
+      const bx = (item as any).box;
+      drawW = bx.w * width * animScale * beatScale;
+      drawH = bx.h * height * animScale * beatScale;
+      const ar = drawW / drawH, sar = cropSw / cropSh;
+      if (sar > ar) { const nw = cropSh * ar; cropSx += (cropSw - nw) / 2; cropSw = nw; }
+      else { const nh = cropSw / ar; cropSy += (cropSh - nh) / 2; cropSh = nh; }
+      hasCrop = true;
     } else {
       const baseScale = item.scale ?? 1.0;
       const scale = baseScale * beatScale * animScale;
@@ -1538,7 +1549,7 @@ async function drawVideoOverlays(
     if (flipX) ctx.scale(-1, 1);
 
     if (item.chromaKey?.enabled) {
-      renderWorkerChromaKey(ctx, sourceCanvas, drawW, drawH, item.chromaKey);
+      renderWorkerChromaKey(ctx, sourceCanvas, drawW, drawH, item.chromaKey, { sx: cropSx, sy: cropSy, sw: cropSw, sh: cropSh });
     } else if (hasCrop) {
       ctx.drawImage(sourceCanvas, cropSx, cropSy, cropSw, cropSh, -drawW / 2, -drawH / 2, drawW, drawH);
     } else {

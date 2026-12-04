@@ -20,7 +20,7 @@ const FONT_FAMILY: Record<string, string> = {
 };
 const BLEND: Record<string, string> = { normal: 'source-over', screen: 'screen', lighten: 'lighten', multiply: 'multiply', overlay: 'overlay', dodge: 'color-dodge' };
 const MIRROR: Record<string, string> = { off: 'off', immediate: 'immediate', after: 'after-minutes', alt: 'alternating' };
-const TEXT_ANIM: Record<string, string> = { static: 'none', fade: 'shimmer', pulse: 'pulse-beat', bounce: 'floating' };
+const TEXT_ANIM: Record<string, string> = { static: 'none', fade: 'shimmer', pulse: 'pulse-beat', bounce: 'floating', marquee: 'marquee-left' };
 const BG_TRANSITION: Record<string, string> = {
   fade: 'crossfade', fadeblack: 'fade', dissolve: 'crossfade', slideleft: 'slide-left', slideright: 'slide-right', slideup: 'slide-left',
   wipeleft: 'slide-left', circleopen: 'zoom', zoomin: 'zoom', pixelize: 'crossfade', radial: 'crossfade', random: 'crossfade', cut: 'cut'
@@ -69,6 +69,7 @@ function textItems(l: any, r: Region, idx: number, segs: Array<{ title: string; 
     fontFamily: FONT_FAMILY[l.font] || FONT_FAMILY.arialbd, fontSize: Math.round((l.size ?? 0.08) * 1080), color, accentColor: color,
     x: g.x, y: g.y, alignment: 'center' as const, opacity: l.op ?? 1, rotation: 0,
     shadow: l.style === 'neon' || l.style === 'box' || l.style === '3d', shadowColor: l.style === '3d' ? '#000000' : color,
+    crawlSpeed: l.crawlSpeed ?? 160, crawlSpacing: l.crawlSpacing ?? 120,
     animation: (TEXT_ANIM[l.anim] || 'none') as any, followBeat: !!l.react, beatSensitivity: l.sens ?? 1,
     stroke: l.style === 'outline' || l.style === '3d', strokeColor: '#000000', strokeWidth: 4
   };
@@ -177,20 +178,19 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
       const crop = { x: (cell % 2) * 0.5, y: Math.floor(cell / 2) * 0.5, width: 0.5, height: 0.5 };
       const cw = sz.w * 0.5;
       const over: any = { crop };
-      if (!(ov.full || !bd)) over.scale = (ov.scale * prof.w) / cw;
+      if (!(ov.full || !bd)) over.box = { w: ov.scale, h: ov.scale };   // sama dengan preview: kotak scale × scale dari frame
       overlayVideos.push(overlayCommon(id, over) as any);
     } else {
       // Susun 4 video -> satu grid (layout: grid 2x2 | cols 4 | rows 4)
       const L = ({ grid: [2, 2], cols: [4, 1], rows: [1, 4] } as any)[layout] || [2, 2];
-      const [cols, rows] = L, cw = prof.w / cols, ch = prof.h / rows;
+      const [cols, rows] = L;
+      const free = !!bd && !ov.full, sc = free ? ov.scale : 1, ox = free ? ov.x - sc / 2 : 0, oy = free ? ov.y - sc / 2 : 0;   // overlay bebas: seluruh susunan masuk kotak (sama dengan preview)
       for (let i = 0; i < 4; i++) {
         const p = videos[i]; if (!p) continue;
         const id = `ov${i}`; videoBlobs[id] = args._vidBlobs[i];
-        const sz = args._vidSizes[i], ar = cw / ch, sar = sz.w / sz.h;
-        const crop = sar > ar ? { x: (1 - ar / sar) / 2, y: 0, width: ar / sar, height: 1 } : { x: 0, y: (1 - sar / ar) / 2, width: 1, height: sar / ar };
-        const cropW = sz.w * crop.width;
         overlayVideos.push(overlayCommon(id, {
-          noFull: true, isFullScreen: false, crop, x: ((i % cols) + 0.5) / cols, y: (Math.floor(i / cols) + 0.5) / rows, scale: cw / cropW, blendMode: 'source-over'
+          noFull: true, isFullScreen: false, box: { w: sc / cols, h: sc / rows },
+          x: ox + (((i % cols) + 0.5) / cols) * sc, y: oy + ((Math.floor(i / cols) + 0.5) / rows) * sc, scale: 1, blendMode: bd ? (BLEND[ov.blend] || 'source-over') : 'source-over'
         }) as any);
       }
     }

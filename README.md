@@ -1,3 +1,17 @@
+# poncomodslagu v1.19.2
+
+## v1.19.2 — Overlay video di render = sama dengan preview
+- **Ukuran bebas**: preview memakai kotak `scale × scale` dari frame (video di-cover, tidak gepeng); render lama memakai rasio asli video sehingga tinggi/bentuknya berbeda. Kini render memakai kotak yang sama persis (video dipotong cover).
+- **Mode Susun 4 video + overlay bebas**: dulu render mengabaikan posisi/ukuran/geser dan selalu memenuhi layar; kini seluruh susunan 4 video masuk ke kotak overlay seperti di preview. Blend mode juga dipakai (dulu dipaksa Normal).
+- **Chroma key + Bagi 2×2**: dulu seluruh grid 2×2 ikut tergambar (crop diabaikan); kini hanya bagian cell yang dipilih.
+- Masih beda dengan preview (memang hanya terlihat di render): mirror terjadwal (setelah N menit / bolak-balik) dan chroma key. Pada Susun 4 video, mirror membalik isi tiap video, bukan urutan posisinya.
+
+# poncomodslagu v1.19.1
+
+## v1.19.1 — Spectrum hidup saat render + Crawling Text (Running Text)
+- **Spectrum tidak ikut kerender → diperbaiki.** Penyebab: `analyzer.ts` bukan FFT sungguhan (isi 128 bin hanya sampel waveform × jendela Hann), sehingga bar kiri ≈ 0 dan tidak mengikuti musik — preview kotak tampak normal karena memakai data palsu. Kini analyzer memakai **FFT radix-2 2048 titik**, 128 pita berskala log (64 bin pertama = 35 Hz–8 kHz, sisanya sampai 20 kHz), kompensasi treble, normalisasi otomatis per lagu (puncak keras = tinggi penuh), penghalusan naik-cepat/turun-pelan. Deteksi beat memakai energi bass (35–200 Hz) dari FFT yang sama.
+- **Crawling Text (Running Text)**: layer Teks → animasi **Crawling (Running Text)**. Teks berjalan ke kiri tanpa putus; muncul panel dengan slider **Kecepatan (20–1000 px/s, default 160)** dan **Jarak Antar Teks (0–800 px, default 120)** (satuan px pada skala 1080p). Preview di kotak ikut berjalan dengan rumus yang sama dengan render (diuji: geser 18 px/0,1 dtk pada 720p untuk 270 px/s). Teks crawling melintang selebar frame, jadi di mode Bagi 2×2 ia muncul di semua cell pada barisnya.
+
 # poncomodslagu v1.18.0 (Turbo)
 
 ## v1.19.0 — Mesin render = mesin poncomod v4.3.73

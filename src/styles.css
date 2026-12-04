@@ -727,3 +727,16 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .ov-frame i[data-c="1,-1"]{right:var(--o);top:var(--o);cursor:nesw-resize}
 .ov-frame i[data-c="-1,1"]{left:var(--o);bottom:var(--o);cursor:nesw-resize}
 .ov-frame i[data-c="1,1"]{right:var(--o);bottom:var(--o);cursor:nwse-resize}
+
+/* Crawling Text (Running Text) */
+.fx-l.t-crawl{left:0!important;width:100%;transform:translateY(-50%);overflow:hidden;padding:2px 0;text-align:left;cursor:grab}
+.fx-l.t-crawl .cr-track{display:flex;width:max-content;will-change:transform}
+.fx-l.t-crawl .cr-track>span{flex:none;white-space:nowrap}
+.fx-crawl{margin-top:12px;padding:10px 12px 12px;border:1px solid rgba(56,232,255,.35);border-radius:8px;background:rgba(56,232,255,.05)}
+.fx-crawl-h{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.fx-crawl-h b{color:#38e8ff;font-size:13px}
+.fx-crawl-h small{color:var(--muted);font-size:11px}
+.fx-crawl-r{margin-top:8px}
+.fx-crawl-r label{display:block;font-size:12px;color:var(--text-2);margin-bottom:4px}
+.fx-crawl-r label u{text-decoration:none;color:#fff;font-weight:700}
+.fx-crawl-r input[type=range]{width:100%;accent-color:#38e8ff}

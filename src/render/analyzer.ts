@@ -115,99 +115,139 @@ export class AudioAnalyzer {
     frameDuration: number;
   }> {
     const sampleRate = audioBuffer.sampleRate;
-    const channelData = audioBuffer.getChannelData(0);
-    const totalSamples = channelData.length;
+    const ch0 = audioBuffer.getChannelData(0);
+    const ch1 = audioBuffer.numberOfChannels > 1 ? audioBuffer.getChannelData(1) : null;
+    const totalSamples = ch0.length;
     const duration = audioBuffer.duration;
 
-    const fftSize = 1024;
+    // FFT sungguhan (radix-2, jendela Hann 2048) -> 128 pita berskala log 35 Hz..16 kHz.
+    // (Versi lama hanya mengalikan sampel waveform dengan jendela: bar kiri ~0 dan tidak mengikuti musik.)
+    const fftSize = 2048;
     const hopSize = 512;
-    const frameCount = Math.floor((totalSamples - fftSize) / hopSize);
+    const frameCount = Math.max(0, Math.floor((totalSamples - fftSize) / hopSize));
     const frameDuration = hopSize / sampleRate;
 
     const spectralFlux: number[] = new Array(frameCount).fill(0);
     const frequencyFrames: Uint8Array[] = new Array(frameCount);
-
-    // Contiguous memory pool for frequency frames: 128 visual bins per frame
-    // This eliminates 200,000 separate buffer allocations and saves ~75% RAM for 12 songs
     const visualBins = 128;
     const flatFrequencyBuffer = new Uint8Array(frameCount * visualBins);
     for (let f = 0; f < frameCount; f++) {
       frequencyFrames[f] = flatFrequencyBuffer.subarray(f * visualBins, (f + 1) * visualBins);
     }
 
-    const window = new Float32Array(fftSize);
-    for (let i = 0; i < fftSize; i++) {
-      window[i] = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (fftSize - 1)));
+    const half = fftSize / 2;
+    const win = new Float32Array(fftSize);
+    for (let i = 0; i < fftSize; i++) win[i] = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (fftSize - 1)));
+    const cosT = new Float32Array(half), sinT = new Float32Array(half);
+    for (let i = 0; i < half; i++) { cosT[i] = Math.cos((2 * Math.PI * i) / fftSize); sinT[i] = -Math.sin((2 * Math.PI * i) / fftSize); }
+    const rev = new Uint16Array(fftSize);
+    for (let i = 0, bits = Math.log2(fftSize); i < fftSize; i++) {
+      let r = 0; for (let b = 0; b < bits; b++) if (i & (1 << b)) r |= 1 << (bits - 1 - b);
+      rev[i] = r;
     }
+    const re = new Float32Array(fftSize), im = new Float32Array(fftSize), mag = new Float32Array(half + 1);
 
-    // Reusable temp buffers to prevent GC thrashing inside loop
-    const halfFFT = fftSize / 2;
-    const spectrum = new Float32Array(halfFFT);
-    let prevSpectrum = new Float32Array(halfFFT).fill(0);
-    let smoothedVisualSpectrum = new Float32Array(visualBins).fill(0);
+    // peta pita log -> bin FFT
+    const binHz = sampleRate / fftSize;
+    // 64 bin pertama (dipakai kebanyakan preset: barCount 64) = 35 Hz..8 kHz; 64 bin sisanya = 8 kHz..ujung
+    const fMin = 35, fMid = 8000, fMax = Math.min(20000, sampleRate / 2 * 0.95);
+    const edge = (j: number) => j <= 64 ? fMin * Math.pow(fMid / fMin, j / 64) : fMid * Math.pow(fMax / fMid, (j - 64) / 64);
+    const lo = new Float32Array(visualBins), hi = new Float32Array(visualBins), tilt = new Float32Array(visualBins);
+    for (let j = 0; j < visualBins; j++) {
+      const f0 = edge(j), f1 = edge(j + 1);
+      lo[j] = f0 / binHz; hi[j] = f1 / binHz;
+      tilt[j] = Math.max(0, 3 * Math.log2(Math.sqrt(f0 * f1) / 500)); // +3 dB/oktaf di atas 500 Hz (musik jatuh ke treble)
+    }
+    const LOW_BANDS = 14; // ±35–200 Hz untuk deteksi beat
+    const lowAmp = new Float32Array(LOW_BANDS), prevLow = new Float32Array(LOW_BANDS);
+    const hist = new Uint32Array(256);
+    const QMUL = 2, QOFF = 110; // simpan dB sementara: q = (dB + 110) * 2 (resolusi 0,5 dB)
 
     for (let f = 0; f < frameCount; f++) {
-      const offset = f * hopSize;
-      const uintSpectrum = frequencyFrames[f];
-
-      // Calculate spectrum for low frequencies & visual range
-      for (let k = 0; k < halfFFT; k++) {
-        const sampleIdx = offset + k * 2;
-        if (sampleIdx < totalSamples) {
-          const sampleVal = channelData[sampleIdx] * window[k * 2];
-          spectrum[k] = Math.abs(sampleVal);
-        } else {
-          spectrum[k] = 0;
+      const off = f * hopSize;
+      for (let i = 0; i < fftSize; i++) {
+        const k = rev[i];
+        const x = ch1 ? (ch0[off + i] + ch1[off + i]) * 0.5 : ch0[off + i];
+        re[k] = x * win[i]; im[k] = 0;
+      }
+      for (let size = 2; size <= fftSize; size <<= 1) {
+        const hs = size >> 1, step = fftSize / size;
+        for (let s0 = 0; s0 < fftSize; s0 += size) {
+          for (let k = 0, t = 0; k < hs; k++, t += step) {
+            const a = s0 + k, b = a + hs;
+            const tr = re[b] * cosT[t] - im[b] * sinT[t], ti = re[b] * sinT[t] + im[b] * cosT[t];
+            re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+          }
         }
       }
+      for (let k = 0; k <= half; k++) mag[k] = (4 / fftSize) * Math.hypot(re[k], im[k]); // amplitudo sinus = 1.0 -> 1.0
 
-      // Populate visual spectrum (128 bins covering full musical frequency range)
-      for (let k = 0; k < visualBins; k++) {
-        const targetVal = spectrum[k];
-        // Asymmetric Temporal Smoothing for visual frequencies:
-        // Fast responsive attack (0.50), gentle buttery release (0.08)
-        if (targetVal > smoothedVisualSpectrum[k]) {
-          smoothedVisualSpectrum[k] += (targetVal - smoothedVisualSpectrum[k]) * 0.50;
+      const out = frequencyFrames[f];
+      let frameMax = 0;
+      for (let j = 0; j < visualBins; j++) {
+        let m: number;
+        if (hi[j] - lo[j] < 1) {
+          const c = (lo[j] + hi[j]) / 2, i0 = Math.min(half - 1, Math.floor(c)), fr = c - i0;
+          m = mag[i0] * (1 - fr) + mag[i0 + 1] * fr;
         } else {
-          smoothedVisualSpectrum[k] += (targetVal - smoothedVisualSpectrum[k]) * 0.08;
+          m = 0;
+          const a = Math.max(1, Math.ceil(lo[j])), b = Math.min(half, Math.max(a, Math.floor(hi[j])));
+          for (let k = a; k <= b; k++) if (mag[k] > m) m = mag[k];
         }
-        uintSpectrum[k] = Math.min(255, Math.floor(smoothedVisualSpectrum[k] * 255 * 8));
+        if (j < LOW_BANDS) lowAmp[j] = m;
+        const db = 20 * Math.log10(m + 1e-7) + tilt[j];
+        const q = Math.max(0, Math.min(255, Math.round((db + QOFF) * QMUL)));
+        out[j] = q;
+        if (q > frameMax) frameMax = q;
       }
+      hist[frameMax]++;
 
       let flux = 0;
-      for (let k = 0; k < 32; k++) {
-        const diff = spectrum[k] - prevSpectrum[k];
-        if (diff > 0) flux += diff;
-      }
-
+      for (let k = 0; k < LOW_BANDS; k++) { const d = lowAmp[k] - prevLow[k]; if (d > 0) flux += d; prevLow[k] = lowAmp[k]; }
       spectralFlux[f] = flux;
-      prevSpectrum.set(spectrum);
 
-      if (onProgress && f % 1000 === 0) {
-        onProgress(f / frameCount);
+      if (onProgress && f % 1000 === 0) onProgress(f / frameCount);
+    }
+
+    // normalisasi otomatis: puncak keras (persentil 98 dari puncak tiap frame) = tinggi penuh, rentang 55 dB
+    let acc = 0, ceilQ = 0;
+    const need = Math.floor(frameCount * 0.98);
+    for (let q = 0; q < 256; q++) { acc += hist[q]; if (acc >= need) { ceilQ = q; break; } }
+    const ceilDb = ceilQ / QMUL - QOFF + 1, floorDb = ceilDb - 55;
+    const lut = new Float32Array(256);
+    for (let q = 0; q < 256; q++) {
+      const v = Math.max(0, Math.min(1, ((q / QMUL - QOFF) - floorDb) / (ceilDb - floorDb)));
+      lut[q] = Math.pow(v, 1.15) * 255;
+    }
+    // penghalusan asimetris: naik cepat, turun pelan
+    const sm = new Float32Array(visualBins);
+    for (let f = 0; f < frameCount; f++) {
+      const out = frequencyFrames[f];
+      for (let j = 0; j < visualBins; j++) {
+        const target = lut[out[j]];
+        sm[j] += (target - sm[j]) * (target > sm[j] ? 0.6 : 0.1);
+        out[j] = Math.min(255, Math.round(sm[j]));
       }
     }
 
     const beats: number[] = [];
     const windowSize = 15;
+    let fluxMean = 0;
+    for (let i = 0; i < frameCount; i++) fluxMean += spectralFlux[i];
+    fluxMean = frameCount ? fluxMean / frameCount : 0;
 
     for (let i = windowSize; i < frameCount - windowSize; i++) {
       let sum = 0;
-      for (let w = -windowSize; w <= windowSize; w++) {
-        sum += spectralFlux[i + w];
-      }
+      for (let w = -windowSize; w <= windowSize; w++) sum += spectralFlux[i + w];
       const threshold = (sum / (windowSize * 2 + 1)) * sensitivity;
-
       if (
         spectralFlux[i] > threshold &&
         spectralFlux[i] > spectralFlux[i - 1] &&
         spectralFlux[i] > spectralFlux[i + 1] &&
-        spectralFlux[i] > 0.05
+        spectralFlux[i] > fluxMean * 0.6
       ) {
         const beatTime = i * frameDuration;
-        if (beats.length === 0 || beatTime - beats[beats.length - 1] > 0.2) {
-          beats.push(beatTime);
-        }
+        if (beats.length === 0 || beatTime - beats[beats.length - 1] > 0.2) beats.push(beatTime);
       }
     }
 

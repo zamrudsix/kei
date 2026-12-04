@@ -1458,7 +1458,9 @@ function fxRenderLayers() {
     const sel = l.id === fxSel ? ' sel' : '', off = l.on === false ? ' off' : '', rc = l.react ? ' react' : '';
     if (l.type === 'text') {
       const st = `left:${l.x * 100}%;top:${l.y * 100}%;font-size:${Math.max(8, l.size * H)}px;font-family:${FONT_CSS[l.font] || 'Arial'};color:${fxPal(l.color === 'auto' ? 'white' : l.color).hex};opacity:${l.op ?? 1}`;
-      return `<div class="fx-l t-text st-${l.style}${sel}${off}${rc}" data-id="${l.id}" style="${st}">${esc(l.useTitle ? '♪ Judul lagu otomatis' : (l.text || 'Teks'))}</div>`;
+      const label = esc(l.useTitle ? '♪ Judul lagu otomatis' : (l.text || 'Teks'));
+      if (l.anim === 'marquee') return `<div class="fx-l t-text t-crawl st-${l.style}${sel}${off}${rc}" data-id="${l.id}" style="${st}"><div class="cr-track"><span>${label}</span></div></div>`;
+      return `<div class="fx-l t-text st-${l.style}${sel}${off}${rc}" data-id="${l.id}" style="${st}">${label}</div>`;
     }
     const h = FX.layerH(l);
     const st = `left:${(l.x - l.w / 2) * 100}%;top:${(l.y - h / 2) * 100}%;width:${l.w * 100}%;height:${h * 100}%;opacity:${l.op ?? 1}`;
@@ -1492,6 +1494,12 @@ function fxRenderInsp() {
       <select class="vin" data-k="style">${FX.TEXT_STYLES.map(f => `<option value="${f.id}" ${f.id === l.style ? 'selected' : ''}>${f.name}</option>`).join('')}</select>
       <select class="vin" data-k="anim">${FX.TEXT_ANIMS.map(f => `<option value="${f.id}" ${f.id === l.anim ? 'selected' : ''}>${f.name}</option>`).join('')}</select></div>
     <div class="fx-r"><label class="fx-snap"><input type="checkbox" data-k="useTitle" ${l.useTitle ? 'checked' : ''}> Pakai judul lagu (ganti otomatis tiap lagu)</label></div>`;
+    if (l.anim === 'marquee') {
+      const sp = l.crawlSpeed ?? 160, gp = l.crawlSpacing ?? 120;
+      h += `<div class="fx-crawl"><div class="fx-crawl-h"><b>Crawling Text (Running Text)</b><small>Geser ke kiri tak terbatas</small></div>
+      <div class="fx-crawl-r"><label>Kecepatan (Speed): <u data-cv="crawlSpeed">${sp} px/s</u></label><input type="range" data-cr="crawlSpeed" min="20" max="1000" step="5" value="${sp}"></div>
+      <div class="fx-crawl-r"><label>Jarak Antar Teks (Spacing): <u data-cv="crawlSpacing">${gp} px</u></label><input type="range" data-cr="crawlSpacing" min="0" max="800" step="5" value="${gp}"></div></div>`;
+    }
   }
   h += `<div class="fx-r"><b>Warna</b><div class="fx-sws">${sw}</div></div>`;
   h += l.type === 'text' ? rng('size', 'Ukuran', 2, 40, l.size * 100, '%') : rng('w', l.type === 'particles' ? 'Area' : 'Ukuran', l.type === 'particles' ? 20 : 8, 200, l.w * 100, '%');
@@ -1601,6 +1609,12 @@ $('fxInsp').addEventListener('click', (e) => {
   }
 });
 $('fxInsp').addEventListener('input', (e) => {
+  const l0 = fxLayer(fxSel), t0 = e.target;
+  if (l0 && t0.dataset.cr) {   // slider Crawling Text
+    const v = Number(t0.value), k0 = t0.dataset.cr; l0[k0] = v;
+    const u = t0.parentElement.querySelector('[data-cv]'); if (u) u.textContent = v + (k0 === 'crawlSpeed' ? ' px/s' : ' px');
+    fxSave('c:' + l0.id + k0); return;
+  }
   const l = fxLayer(fxSel), t = e.target, k = t.dataset.k; if (!l || !k) return;
   if (t.type === 'range') {
     const v = Number(t.value); t.nextElementSibling.textContent = v + '%';
@@ -1611,9 +1625,11 @@ $('fxInsp').addEventListener('input', (e) => {
 });
 $('fxInsp').addEventListener('change', (e) => {
   const l = fxLayer(fxSel), t = e.target, k = t.dataset.k; if (!l || !k) return;
+  const v0 = t.value;
   if (t.type === 'checkbox') l[k] = t.checked; else if (t.tagName === 'SELECT') l[k] = t.value; else return;
   if (k === 'fx') fxMock.delete(l.id);
-  fxSave(); fxRenderLayers(); fxRenderChips(); if (k === 'react' || k === 'fx') fxRenderInsp();
+  if (k === 'anim' && v0 === 'marquee') { if (l.crawlSpeed == null) l.crawlSpeed = 160; if (l.crawlSpacing == null) l.crawlSpacing = 120; }
+  fxSave(); fxRenderLayers(); fxRenderChips(); if (k === 'react' || k === 'fx' || k === 'anim') fxRenderInsp();
 });
 const fxEditing = () => {   // sedang mengetik di kolom teks? biarkan Ctrl+C/V/Z dll bekerja normal
   const a = document.activeElement; if (!a) return false;
@@ -1926,11 +1942,27 @@ function fxMockParticles(c, w, h, l, t, dt) {
   });
   c.globalAlpha = 1;
 }
+/* preview Crawling Text: rumus sama dengan render (geser = t * speed mod (lebar teks + jarak), skala = lebar stage / 1920) */
+function fxCrawlTick(t) {
+  const stage = fxStageEl(), W = stage.clientWidth; if (!W) return;
+  const sc = W / 1920;
+  $('fxLayers').querySelectorAll('.t-crawl').forEach((el) => {
+    const l = fxLayer(el.dataset.id); if (!l) return;
+    const tr = el.firstElementChild, first = tr.firstElementChild; if (!first) return;
+    const gap = (l.crawlSpacing ?? 120) * sc, unit = first.offsetWidth + gap; if (unit < 4) return;
+    const need = Math.ceil(W / unit) + 2;
+    while (tr.children.length < need) tr.appendChild(first.cloneNode(true));
+    while (tr.children.length > need) tr.lastElementChild.remove();
+    for (const c of tr.children) c.style.marginRight = gap + 'px';
+    tr.style.transform = `translateX(${-((t * (l.crawlSpeed ?? 160) * sc) % unit)}px)`;
+  });
+}
 let fxLast = 0;
 function fxTick(ms) {
   requestAnimationFrame(fxTick);
   if (view !== 'video' || document.hidden) return;
   const t = ms / 1000, dt = Math.min(0.1, t - fxLast); fxLast = t;
+  fxCrawlTick(t);
   $('fxLayers').querySelectorAll('.fx-l canvas').forEach((cv) => {
     const l = fxLayer(cv.parentElement.dataset.id); if (!l || l.on === false) return;
     const w = Math.max(16, Math.round(cv.parentElement.clientWidth)), h = Math.max(16, Math.round(cv.parentElement.clientHeight));
