@@ -1,5 +1,18 @@
 # poncomodslagu v1.18.0 (Turbo)
 
+## v1.19.0 — Mesin render = mesin poncomod v4.3.73
+Sistem render diganti total: bukan lagi filtergraph ffmpeg, melainkan **mesin render poncomod** (OffscreenCanvas + WebCodecs H.264 + Mediabunny MP4 + AAC di Web Worker).
+- **Alur** (sama dengan poncomod): decode lagu → FFT + beat map di jendela utama → data dikirim ke worker (zero-copy) → worker menggambar tiap frame (backdrop → overlay video → teks → particles → spectrum) → `VideoEncoder` → MP4 → disimpan ke disk per potongan 4 MB lewat IPC (`out:open/chunk/close`).
+- **Efek = efek poncomod**: 254 spectrum dan 145 particles (termasuk 3D, EDM, Reggae, Jazz, Pro 2D, Unik). Preview efek di kotak kini memakai renderer yang sama dengan hasil akhir (bukan perkiraan lagi).
+- **Fitur slagu tetap**: bagi 2×2 (tiap bagian = crop dari video sumber), susun 4 video, backdrop gambar bergulir (transisi, gerak, kecerahan, zoom potong tepi), overlay video (blend, opacity, chroma key, kecepatan, posisi/ukuran bebas, mirror langsung/setelah N menit/bolak-balik), layer teks (judul lagu otomatis), banyak layer particles/spectrum per bagian, urutan lagu diacak per video.
+- **Kode baru**: `src/render/` — `worker.ts` (dari `render.worker.ts` poncomod; watermark/lisensi/lirik/tracklist dibuang; ditambah crop, mirror, kecepatan overlay, banyak layer particles), `entry.ts` (adapter slagu → konfigurasi proyek poncomod + preview), `features/` (spectrum, particles, teks poncomod), `presets.js` (daftar preset).
+- **Build**: `npm install` lalu `npm start` (otomatis menjalankan `npm run build:render` → esbuild membuat `src/render/worker.bundle.js` dan `exporter.bundle.js`). Dependensi baru: `mediabunny`, `@mediabunny/aac-encoder`, `esbuild`.
+- **Dihapus dari UI** (khusus ffmpeg): Mesin GPU, Beban Adem/Cepat/Brutal, Turbo, Loop, Berurutan. Kode ffmpeg lama masih ada di `main.js`/`videogrid.js` tetapi tidak dipakai lagi.
+- **Catatan perbedaan**: karena efek kini digambar di canvas, tampilan spectrum/particles mengikuti poncomod (bukan preset ffmpeg lama; layer lama dengan id preset lama otomatis jatuh ke preset pertama). Mirror otomatis backdrop (hflip) belum dibawa ke worker. Tombol "Preview hasil asli" (6 dtk, ffmpeg) disembunyikan karena preview di kotak sudah memakai renderer yang sama dengan hasil akhir.
+
+## v1.18.3 — Turbo efek kembali sebagai opsi terpisah
+Kotak **Turbo** (default hidup): spectrum + particles dihitung di ½ resolusi & 15 fps, video/backdrop/overlay tetap penuh. Kotak **Loop** terpisah: loop particles berkualitas penuh. Matikan Turbo untuk kualitas efek penuh. Uji 2 core 720p spectrum+3 particles: 0,33× → 1,89× (±5,7×).
+
 ## v1.18.2 — Loop particles dengan kualitas SAMA
 Turbo lama (setengah resolusi, 15 fps) tetap mati. Gantinya kotak **Loop**: tiap layer particles dihitung sekali dengan kualitas layer yang persis sama dengan render langsung (frame identik, PSNR 58 dB), lalu diulang tiap 16 dtk. Layer yang sama di beberapa bagian dirender sekali. Aktif untuk lagu ≥ 90 dtk, default hidup, bisa dimatikan. Uji 2 core, 720p, spectrum + 3 particles: 0,33× → 1,08× (bagian utama), ±0,76× termasuk persiapan loop pada lagu 100 dtk; makin panjang lagu makin untung.
 

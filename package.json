@@ -1,22 +1,26 @@
 {
   "name": "poncomodslagu",
-  "version": "1.18.2",
-  "description": "poncomodslagu - desktop AI music studio powered by Kie.ai",
+  "version": "1.19.0",
+  "description": "poncomodslagu - desktop AI music studio powered by Kie.ai (mesin render = poncomod)",
   "main": "src/main.js",
   "author": "poncomodslagu",
   "license": "UNLICENSED",
   "scripts": {
-    "start": "electron .",
-    "package:win": "electron-packager . \"poncomodslagu\" --icon=icon.ico --platform=win32 --arch=x64 --out=release --overwrite --prune=true --ignore=\"^/(?!src(/|$)|package\\.json$|icon\\.(ico|png)$|node_modules(/|$)).+\"",
-    "make:msi": "npm run package:win && node scripts/make-msi.cjs"
+    "start": "npm run build:render && electron .",
+    "package:win": "npm run build:render && electron-packager . \"poncomodslagu\" --icon=icon.ico --platform=win32 --arch=x64 --out=release --overwrite --prune=true --ignore=\"^/(?!src(/|$)|package\\.json$|icon\\.(ico|png)$|node_modules(/|$)).+\"",
+    "make:msi": "npm run package:win && node scripts/make-msi.cjs",
+    "build:render": "node scripts/build-render.cjs"
   },
   "devDependencies": {
     "electron": "^38.0.0",
     "electron-packager": "^17.1.2",
-    "electron-wix-msi": "^5.0.0"
+    "electron-wix-msi": "^5.0.0",
+    "esbuild": "^0.25.0"
   },
   "productName": "poncomodslagu",
   "dependencies": {
-    "ffmpeg-static": "^5.2.0"
+    "ffmpeg-static": "^5.2.0",
+    "mediabunny": "^1.55.5",
+    "@mediabunny/aac-encoder": "^1.55.5"
   }
 }

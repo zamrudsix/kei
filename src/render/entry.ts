@@ -1,0 +1,327 @@
+// Mesin render poncomodslagu = mesin render poncomod (OffscreenCanvas + WebCodecs + Mediabunny di Web Worker).
+// File ini berjalan di jendela utama: menyiapkan audio (FFT + beat), mengubah pengaturan slagu menjadi konfigurasi
+// proyek poncomod, menjalankan worker (render.worker), lalu menyimpan MP4 ke disk lewat IPC.
+import { AudioAnalyzer } from './analyzer';
+import { SpectrumRenderer } from './features/spectrum/spectrum';
+import { ParticleSystem } from './features/particles/particles';
+import type { ProjectConfig, SpectrumConfig, ParticleConfig, TextOverlayItem, VideoOverlayItem, BackgroundItem } from './lib/types/project';
+
+declare const FX: any;
+declare const OV: any;
+const W: any = window;
+
+const PROFILES: Record<string, { w: number; h: number; kbps: number; fps: number }> = {
+  '720': { w: 1280, h: 720, kbps: 2500, fps: 30 },
+  '1080': { w: 1920, h: 1080, kbps: 6500, fps: 30 }
+};
+const FONT_FAMILY: Record<string, string> = {
+  impact: 'Impact, "Arial Black", sans-serif', arialbd: 'Arial, Helvetica, sans-serif', segoe: '"Segoe UI", Arial, sans-serif',
+  georgia: 'Georgia, serif', trebuc: '"Trebuchet MS", sans-serif', comic: '"Comic Sans MS", cursive', times: '"Times New Roman", serif', consola: 'Consolas, monospace'
+};
+const BLEND: Record<string, string> = { normal: 'source-over', screen: 'screen', lighten: 'lighten', multiply: 'multiply', overlay: 'overlay', dodge: 'color-dodge' };
+const MIRROR: Record<string, string> = { off: 'off', immediate: 'immediate', after: 'after-minutes', alt: 'alternating' };
+const TEXT_ANIM: Record<string, string> = { static: 'none', fade: 'shimmer', pulse: 'pulse-beat', bounce: 'floating' };
+const BG_TRANSITION: Record<string, string> = {
+  fade: 'crossfade', fadeblack: 'fade', dissolve: 'crossfade', slideleft: 'slide-left', slideright: 'slide-right', slideup: 'slide-left',
+  wipeleft: 'slide-left', circleopen: 'zoom', zoomin: 'zoom', pixelize: 'crossfade', radial: 'crossfade', random: 'crossfade', cut: 'cut'
+};
+const BG_MOTION: Record<string, string> = {
+  random: 'random', kenburns: 'ken-burns', zoomin: 'zoom-in', zoomout: 'zoom-out', panleft: 'pan-left', panright: 'pan-right', panup: 'pan-up', pandown: 'pan-down', float: 'random', none: 'none', still: 'none'
+};
+
+const mediaUrl = (p: string) => 'ponco-media://f/' + encodeURIComponent(String(p).replace(/\\/g, '/'));
+const fetchBlob = async (p: string): Promise<Blob> => {
+  const r = await fetch(mediaUrl(p));
+  if (!r.ok) throw new Error(`File tidak bisa dibaca: ${String(p).split(/[\\/]/).pop()}`);
+  return r.blob();
+};
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+const palHex = (id: string, fallback: string) => {
+  if (!id || id === 'auto') return fallback;
+  const p = (FX.PALETTES as any[]).find((x) => x.id === id);
+  return p ? p.hex : fallback;
+};
+
+// ---------------------------------------------------------------- layer efek slagu -> konfigurasi poncomod
+type Region = { x: number; y: number; w: number; h: number };
+const loc = (l: any, r: Region) => ({ x: (l.x - r.x) / r.w, y: (l.y - r.y) / r.h, w: l.w / r.w });
+
+function spectrumConfig(l: any, r: Region, idx: number): SpectrumConfig {
+  const g = loc(l, r), rainbow = l.color === 'rainbow';
+  return {
+    id: `sp-${idx}`, name: `Spectrum ${idx + 1}`, enabled: true, style: l.fx,
+    barCount: 64, color: rainbow ? '#ff3d9a' : palHex(l.color, '#38bdf8'), secondaryColor: rainbow ? '#38e8ff' : (l.color && l.color !== 'auto' ? palHex(l.color, '#ec4899') : '#ec4899'),
+    height: 120, radius: 140, opacity: l.op ?? 1, mirror: false, followBeat: true, beatSensitivity: 1.2 * (l.sens ?? 1),
+    x: g.x, y: g.y, scale: clamp(g.w / 0.5, 0.15, 4)
+  } as SpectrumConfig;
+}
+function particleConfig(l: any): ParticleConfig {
+  const rainbow = l.color === 'rainbow';
+  return {
+    enabled: true, preset: l.fx, count: Math.round(60 * (l.den ?? 1) * (l.q === 3 ? 1.5 : l.q === 1 ? 0.6 : 1)), size: 4, speed: l.spd ?? 1,
+    color: rainbow ? '#ff3d9a' : palHex(l.color, '#ffffff'), opacity: l.op ?? 1, gravity: 'float',
+    followBeat: l.react !== false, beatSensitivity: l.sens ?? 1, bassSensitivity: 1, trebleSensitivity: 1, glow: true, rainbow
+  } as ParticleConfig;
+}
+function textItems(l: any, r: Region, idx: number, segs: Array<{ title: string; start: number; end: number }>, total: number): TextOverlayItem[] {
+  const g = loc(l, r), color = palHex(l.color, '#ffffff');
+  const base = {
+    fontFamily: FONT_FAMILY[l.font] || FONT_FAMILY.arialbd, fontSize: Math.round((l.size ?? 0.08) * 1080), color, accentColor: color,
+    x: g.x, y: g.y, alignment: 'center' as const, opacity: l.op ?? 1, rotation: 0,
+    shadow: l.style === 'neon' || l.style === 'box' || l.style === '3d', shadowColor: l.style === '3d' ? '#000000' : color,
+    animation: (TEXT_ANIM[l.anim] || 'none') as any, followBeat: !!l.react, beatSensitivity: l.sens ?? 1,
+    stroke: l.style === 'outline' || l.style === '3d', strokeColor: '#000000', strokeWidth: 4
+  };
+  if (l.useTitle && segs.length) {
+    return segs.map((s, i) => ({ ...base, id: `tx-${idx}-${i}`, text: s.title, startTime: s.start, endTime: s.end, transition: 'fade', transitionDuration: 0.6 } as any));
+  }
+  return [{ ...base, id: `tx-${idx}`, text: l.text || '', startTime: 0, endTime: total } as any];
+}
+
+// ---------------------------------------------------------------- audio
+let _ctx: OfflineAudioContext | null = null;
+async function decodeFile(path: string): Promise<{ ch: Float32Array[]; sampleRate: number; length: number }> {
+  const buf = await (await fetchBlob(path)).arrayBuffer();
+  _ctx = _ctx || new OfflineAudioContext(2, 44100, 44100);
+  const ab = await _ctx.decodeAudioData(buf);
+  const ch = [0, 1].map((i) => ab.getChannelData(Math.min(i, ab.numberOfChannels - 1)).slice());
+  return { ch, sampleRate: ab.sampleRate, length: ab.length };
+}
+function concat(parts: Array<{ ch: Float32Array[]; length: number }>) {
+  const total = parts.reduce((s, p) => s + p.length, 0);
+  const out = [new Float32Array(total), new Float32Array(total)];
+  let off = 0;
+  for (const p of parts) { out[0].set(p.ch[0], off); out[1].set(p.ch[1], off); off += p.length; }
+  return out;
+}
+const videoSize = (path: string) => new Promise<{ w: number; h: number }>((res, rej) => {
+  const v = document.createElement('video'); v.preload = 'metadata';
+  v.onloadedmetadata = () => { res({ w: v.videoWidth, h: v.videoHeight }); v.src = ''; };
+  v.onerror = () => rej(new Error(`Video tidak terbaca: ${path.split(/[\\/]/).pop()}`));
+  v.src = mediaUrl(path);
+});
+const shuffled = <T,>(a: T[]) => { const b = a.slice(); for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
+
+// ---------------------------------------------------------------- satu job render
+interface JobSpec { songs: any[]; order: number[]; cell: number | null; outName: string; }
+let currentWorker: Worker | null = null;
+let canceled = false;
+
+async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (f: number, speed: number, phase?: string) => void): Promise<string> {
+  const { opts, fx, backdrop, source, videos, layout, mode } = args;
+  const prof = PROFILES[opts.profile] || PROFILES['720'];
+  const parts = spec.order.map((i) => decoded[i]);
+  const chans = concat(parts);
+  const sampleRate = parts[0].sampleRate;
+  const length = chans[0].length, duration = length / sampleRate;
+
+  onProgress(0, 0, 'Menganalisis audio…');
+  const pseudo: any = { sampleRate, length, duration, numberOfChannels: 2, getChannelData: (i: number) => chans[Math.min(i, 1)] };
+  const analysis = await AudioAnalyzer.extractBeatMap(pseudo as AudioBuffer, 1.2, (p) => onProgress(p * 0.02, 0, 'Menganalisis audio…'));
+  if (canceled) throw new Error('Dibatalkan');
+
+  // posisi tiap lagu (untuk teks judul otomatis)
+  const segs: Array<{ title: string; start: number; end: number }> = [];
+  { let t = 0; spec.order.forEach((i, k) => { const d = parts[k].length / sampleRate; segs.push({ title: spec.songs[i].title || '', start: t, end: t + d }); t += d; }); }
+
+  const region: Region = spec.cell == null ? FX.FULL : FX.REGIONS[spec.cell];
+  const layers = (FX.sanitizeLayers((fx && fx.sets && fx.sets[spec.cell == null ? 4 : spec.cell]) || []) as any[]).filter((l) => l.on !== false);
+  const act = FX.activeLayers(layers, region) as any[];
+
+  const spectrums = act.filter((l) => l.type === 'spectrum').map((l, i) => spectrumConfig(l, region, i));
+  const particles = act.filter((l) => l.type === 'particles').map(particleConfig);
+  const texts: TextOverlayItem[] = act.filter((l) => l.type === 'text').flatMap((l, i) => textItems(l, region, i, segs, duration));
+
+  // ---- backdrop (gambar) + overlay (video)
+  const bd = backdrop && backdrop.on ? backdrop : null;
+  const ov = OV.sanitize(backdrop && backdrop.overlay);
+  const items: BackgroundItem[] = [];
+  const imageBlobs: Record<string, Blob> = {};
+  if (bd) {
+    const files: string[] = bd.shuffle ? shuffled<string>(bd.files) : bd.files.slice();
+    const z = clamp(Number(bd.zoom) || 0, 0, 0.15);
+    for (let i = 0; i < files.length; i++) {
+      const id = `bd${i}`;
+      imageBlobs[id] = await fetchBlob(files[i]);
+      items.push({
+        id, name: files[i].split(/[\\/]/).pop() || id, type: 'image', url: '', duration: bd.sec || 8,
+        crop: z > 0.0005 ? { x: z / 2, y: z / 2, width: 1 - z, height: 1 - z } : undefined
+      } as any);
+      (items[i] as any).blob = imageBlobs[id];
+      if (canceled) throw new Error('Dibatalkan');
+    }
+  }
+  const background: any = {
+    type: items.length > 1 ? 'multi-image' : 'single-image', items,
+    transition: (BG_TRANSITION[bd?.transition] || 'crossfade'), transitionDuration: bd ? Math.min(bd.fade || 1, (bd.sec || 8) / 2) : 1,
+    scaleMode: bd?.scale || 'cover', brightness: bd?.bright ?? 1, followBeat: false, beatSensitivity: 1,
+    motionEffect: (BG_MOTION[bd?.motion] || 'random'), motionIntensity: bd?.motionI ?? 1
+  };
+
+  const videoBlobs: Record<string, Blob> = {};
+  const overlayVideos: VideoOverlayItem[] = [];
+  const useVideo = bd ? ov.on : true;
+  const overlayCommon = (id: string, over: any) => ({
+    id, name: id, url: '', x: ov.full ? 0.5 : ov.x, y: ov.full ? 0.5 : ov.y, scale: 1, opacity: ov.op, isFullScreen: !!(ov.full || !bd) && !over.noFull, fitMode: 'cover',
+    blendMode: (BLEND[ov.blend] || 'source-over') as any,
+    chromaKey: { enabled: ov.chroma.on, color: ov.chroma.color, similarity: ov.chroma.sim, smoothness: ov.chroma.smooth },
+    animation: 'none', followBeat: false, beatSensitivity: 1, startTime: 0, endTime: 0, transition: 'none',
+    playbackRate: ov.speed, mirrorEnabled: ov.mirror.mode !== 'off', mirrorMode: (MIRROR[ov.mirror.mode] || 'off') as any,
+    mirrorAfterMinutes: ov.mirror.min, mirrorInterval: ov.mirror.iv, ...over
+  });
+  if (useVideo) {
+    if (mode === 'split') {
+      const cell = spec.cell as number, id = 'ov0';
+      videoBlobs[id] = args._srcBlob;
+      const sz = args._srcSize;
+      const crop = { x: (cell % 2) * 0.5, y: Math.floor(cell / 2) * 0.5, width: 0.5, height: 0.5 };
+      const cw = sz.w * 0.5;
+      const over: any = { crop };
+      if (!(ov.full || !bd)) over.scale = (ov.scale * prof.w) / cw;
+      overlayVideos.push(overlayCommon(id, over) as any);
+    } else {
+      // Susun 4 video -> satu grid (layout: grid 2x2 | cols 4 | rows 4)
+      const L = ({ grid: [2, 2], cols: [4, 1], rows: [1, 4] } as any)[layout] || [2, 2];
+      const [cols, rows] = L, cw = prof.w / cols, ch = prof.h / rows;
+      for (let i = 0; i < 4; i++) {
+        const p = videos[i]; if (!p) continue;
+        const id = `ov${i}`; videoBlobs[id] = args._vidBlobs[i];
+        const sz = args._vidSizes[i], ar = cw / ch, sar = sz.w / sz.h;
+        const crop = sar > ar ? { x: (1 - ar / sar) / 2, y: 0, width: ar / sar, height: 1 } : { x: 0, y: (1 - sar / ar) / 2, width: 1, height: sar / ar };
+        const cropW = sz.w * crop.width;
+        overlayVideos.push(overlayCommon(id, {
+          noFull: true, isFullScreen: false, crop, x: ((i % cols) + 0.5) / cols, y: (Math.floor(i / cols) + 0.5) / rows, scale: cw / cropW, blendMode: 'source-over'
+        }) as any);
+      }
+    }
+  }
+
+  const project: any = {
+    id: 'slagu', title: spec.outName, createdAt: 0, updatedAt: 0,
+    audio: { fileName: spec.outName, fileSize: 0, duration, beatSensitivity: 1.2, tracks: [] },
+    background,
+    overlays: {
+      particle: particles[0] || { enabled: false, preset: 'Floating Particles', count: 0, size: 1, speed: 1, color: '#fff', opacity: 0, gravity: 'float', followBeat: false, beatSensitivity: 1 },
+      particles,
+      spectrum: spectrums[0] || { enabled: false, style: 'Classic Spectrum Visualizer', barCount: 64, color: '#fff', secondaryColor: '#fff', height: 100, radius: 100, opacity: 1, mirror: false, followBeat: false, beatSensitivity: 1, x: 0.5, y: 0.5, scale: 1 },
+      spectrums, images: [], videos: overlayVideos, texts,
+      layerOrder: ['background', 'videos', 'images', 'texts', 'spectrum', 'particle']
+    },
+    lyrics: { segments: [], config: { enabled: false } },
+    exportSettings: {
+      resolution: '1280x720', width: prof.w, height: prof.h, fps: prof.fps, format: 'mp4', videoBitrate: prof.kbps * 1000,
+      bitrateMode: 'constant', keyframeIntervalSeconds: opts.kf || 2, audioBitrate: 160_000
+    }
+  };
+
+  const hasAudio = opts.audio !== false;
+  const raw = hasAudio ? chans : undefined;
+  const flat = analysis.flatFrequencyBuffer;
+  const transfer: Transferable[] = [flat.buffer];
+  if (raw) raw.forEach((c) => transfer.push(c.buffer));
+
+  const worker = new Worker('render/worker.bundle.js');
+  currentWorker = worker;
+  const blob: Blob = await new Promise((resolve, reject) => {
+    worker.onmessage = (e: MessageEvent) => {
+      const d = e.data;
+      if (d.type === 'PROGRESS') onProgress(0.02 + 0.97 * d.progress, d.speedMultiplier, 'Merender video…');
+      else if (d.type === 'STAGE_CHANGE') onProgress(0.99, 0, 'Menyelesaikan file…');
+      else if (d.type === 'WARNING') console.warn('[render]', d.message);
+      else if (d.type === 'COMPLETE') resolve(d.blob);
+      else if (d.type === 'CANCELLED') reject(new Error('Dibatalkan'));
+      else if (d.type === 'ERROR') reject(new Error(d.message || 'Render gagal'));
+    };
+    worker.onerror = (e) => reject(new Error(e.message || 'Worker render error'));
+    worker.postMessage({
+      type: 'START_RENDER', project, flatFrequencyBuffer: flat, beats: Array.from(analysis.beatMap.beats), frameDuration: analysis.frameDuration,
+      audioRawData: raw, sampleRate, videoBlobs
+    }, transfer);
+  }).finally(() => { try { worker.terminate(); } catch { /* sudah berhenti */ } currentWorker = null; });
+
+  // simpan ke disk per potongan 4 MB (tidak ada payload IPC raksasa)
+  const out = await W.composer.outOpen({ dir: opts.dir, name: spec.outName });
+  try {
+    const CH = 4 * 1024 * 1024;
+    for (let off = 0; off < blob.size; off += CH) {
+      await W.composer.outChunk(out.id, new Uint8Array(await blob.slice(off, off + CH).arrayBuffer()));
+    }
+    await W.composer.outClose(out.id, true);
+  } catch (e) { await W.composer.outClose(out.id, false); throw e; }
+  return out.path;
+}
+
+// ---------------------------------------------------------------- API publik
+async function run(args: any, onProgress: (d: { phase: string; pct: number }) => void) {
+  canceled = false;
+  const { mode, opts } = args;
+  const names = (s: string) => s.replace(/[\\/:*?"<>|]+/g, '_').trim() || 'video';
+  const base = names(opts.name || 'poncomodslagu');
+  const send = (phase: string, f: number, speed = 0) => onProgress({ phase: phase + (speed ? ` · ${speed.toFixed(1)}×` : ''), pct: Math.round(clamp(f, 0, 1) * 100) });
+
+  send('Menyiapkan lagu…', 0);
+  const paths: string[] = await W.composer.prepareSongs(args.songs);
+  const decoded: any[] = [];
+  for (let i = 0; i < paths.length; i++) {
+    send(`Membaca lagu ${i + 1}/${paths.length}…`, 0);
+    decoded.push(await decodeFile(paths[i]));
+    if (canceled) throw new Error('Dibatalkan');
+  }
+
+  const files: string[] = [];
+  try {
+    if (mode === 'split') {
+      const bdOnly = args.backdrop && args.backdrop.on && !OV.sanitize(args.backdrop.overlay).on;
+      if (!bdOnly) { args._srcBlob = await fetchBlob(args.source); args._srcSize = await videoSize(args.source); }
+      const jobs: Array<{ cell: number; order: number[] }> = args.jobs;
+      for (let k = 0; k < jobs.length; k++) {
+        const cellName = (['kiri-atas', 'kanan-atas', 'kiri-bawah', 'kanan-bawah'])[jobs[k].cell];
+        const f = await renderOne(args, { songs: args.songs, order: jobs[k].order, cell: jobs[k].cell, outName: `${base}-${jobs[k].cell + 1}-${cellName}` },
+          decoded, (p, sp, ph) => send(`Video ${k + 1}/${jobs.length} · ${ph || 'Merender'}`, (k + p) / jobs.length, sp));
+        files.push(f);
+      }
+    } else {
+      args._vidBlobs = []; args._vidSizes = [];
+      for (let i = 0; i < 4; i++) {
+        if (args.videos[i]) { args._vidBlobs[i] = await fetchBlob(args.videos[i]); args._vidSizes[i] = await videoSize(args.videos[i]); }
+      }
+      files.push(await renderOne(args, { songs: args.songs, order: args.songs.map((_: any, i: number) => i), cell: null, outName: base },
+        decoded, (p, sp, ph) => send(ph || 'Merender video…', p, sp)));
+    }
+  } catch (e) {
+    if (canceled) { for (const f of files) { try { await W.composer.removeFile(f); } catch { /* sudah hilang */ } } return { canceled: true, files: [] };
+    }
+    throw e;
+  } finally { await W.composer.prepareCleanup(); }
+  send('Selesai', 1);
+  return { canceled: false, files, dir: opts.dir };
+}
+function cancel() { canceled = true; if (currentWorker) { try { currentWorker.postMessage({ type: 'CANCEL' }); currentWorker.terminate(); } catch { /* sudah berhenti */ } } }
+
+// ---------------------------------------------------------------- preview kotak efek (memakai renderer yang sama dengan render akhir)
+const pv = new Map<string, { sp: SpectrumRenderer; ps: ParticleSystem; fw: number; off: OffscreenCanvas | HTMLCanvasElement }>();
+const FREQ = new Uint8Array(128);
+function fakeFreq(t: number) {
+  for (let i = 0; i < 128; i++) {
+    const env = (1 - i / 160) * (0.35 + 0.65 * Math.abs(Math.sin(t * 2.1 + i * 0.21) * Math.sin(t * 1.3 + i * 0.07 + 1)));
+    FREQ[i] = Math.min(255, Math.floor(255 * env));
+  }
+  return FREQ;
+}
+function drawPreview(c: CanvasRenderingContext2D, w: number, h: number, l: any, t: number) {
+  const region: Region = FX.FULL, g = loc(l, region);
+  const fw = clamp(Math.round(w / Math.max(0.08, g.w)), 160, 1920), fh = Math.round(fw * 9 / 16);
+  let st = pv.get(l.id);
+  if (!st || st.fw !== fw) {
+    const off = document.createElement('canvas'); off.width = fw; off.height = fh;
+    st = { sp: new SpectrumRenderer(), ps: new ParticleSystem(fw, fh), fw, off }; pv.set(l.id, st);
+  }
+  const oc = (st.off as HTMLCanvasElement).getContext('2d')!;
+  oc.clearRect(0, 0, fw, fh);
+  const beat = 1 + 0.25 * Math.pow(Math.max(0, Math.sin(t * 7)), 3);
+  if (l.type === 'spectrum') st.sp.render(oc, fw, fh, spectrumConfig(l, region, 0), fakeFreq(t), beat, t);
+  else if (l.type === 'particles') st.ps.updateAndRender(oc, particleConfig(l), beat, true, fakeFreq(t));
+  const sx = g.x * fw - w / 2, sy = g.y * fh - h / 2;
+  c.drawImage(st.off as HTMLCanvasElement, sx, sy, w, h, 0, 0, w, h);
+}
+W.PonoRender = { run, cancel, drawPreview, forget: (id: string) => pv.delete(id) };

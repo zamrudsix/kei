@@ -553,6 +553,15 @@
   // ---------- validasi layer dari renderer ----------
   const clamp = (v, a, b, d) => { v = Number(v); return Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d; };
   const oneOf = (v, list, d) => list.includes(v) ? v : d;
+  // Daftar efek = daftar poncomod (render/presets.js). Daftar lama (ffmpeg) diganti isinya supaya UI, validasi, dan render memakai preset yang sama.
+  (function usePoncoPresets() {
+    let PP = null;
+    try { PP = (typeof module === 'object' && module.exports) ? require('./render/presets.js') : (typeof PONCO_PRESETS !== 'undefined' ? PONCO_PRESETS : null); } catch { PP = null; }
+    if (!PP) return;
+    SPECTRUMS.length = 0; PP.spectrums.forEach((p) => SPECTRUMS.push({ id: p.id, name: p.name, cat: p.cat, ar: 16 / 9, color: 'auto', natural: true }));
+    PARTICLES.length = 0; PP.particles.forEach((p) => PARTICLES.push({ id: p.id, name: p.name, cat: p.cat, color: 'auto', natural: true }));
+  })();
+
   function sanitizeLayers(arr) {
     if (!Array.isArray(arr)) return [];
     return arr.slice(0, 12).map((l) => {

@@ -69,7 +69,7 @@ function applyFx({ fx, region, W, H, fps, total, audio, baseLabel, hasAudioGraph
   // loop particles pra-render (TURBO): fx.loops = Map(layer -> file). Label diganti indeks input asli oleh pemanggil (lihat addLoops).
   const loopFiles = [], loops = act.map(l => { const fl = fx.loops && fx.loops.get(l); return fl ? `@@LOOP${loopFiles.push(fl) - 1}@@:v` : null; });
   // kualitas efek SELALU sama di semua mode (Adem/Cepat/Brutal): tanpa kualitas Hemat paksa, tanpa setengah resolusi/15 fps
-  const g = FX.buildFxGraph({ layers: act, region, W, H, fps, vin: baseLabel, ains: taps, segs: fx.segs || [], total, fontFile: fx.fontFile, textFile: fx.textFile, fast: false, turbo: 0, loops: loopFiles.length ? loops : null });   // loop (bila ada) dirender dengan kualitas layer yang sama persis
+  const g = FX.buildFxGraph({ layers: act, region, W, H, fps, vin: baseLabel, ains: taps, segs: fx.segs || [], total, fontFile: fx.fontFile, textFile: fx.textFile, fast: false, turbo, loops: loopFiles.length ? loops : null });   // loop (bila ada) dirender dengan kualitas layer yang sama persis
   // mode brutal: FFT spectrum lebih ringan (jendela 2048, overlap 0.6) -> separuh beban hitung, tampilan nyaris sama
   filters.push(...g.filters);
   return { active: true, filters, vlabel: g.vout, amap, needAudio: audio || spec > 0, loopFiles };

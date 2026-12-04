@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, safeStorage, shell, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, safeStorage, shell, dialog, protocol, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -13,6 +13,9 @@ const OV = require('./overlay');
 
 // pertahankan folder data lama agar API key & Library dari kampunglaguponco tidak hilang
 app.setPath('userData', path.join(app.getPath('appData'), 'kampunglaguponco'));
+
+// Skema khusus: renderer membaca file lokal (lagu, video, gambar) untuk mesin render poncomod (dengan dukungan Range)
+protocol.registerSchemesAsPrivileged([{ scheme: 'ponco-media', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, bypassCSP: true } }]);
 
 let mainWindow;
 const keysFile = () => path.join(app.getPath('userData'), 'kie-keys.json');
@@ -39,6 +42,13 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  protocol.handle('ponco-media', (req) => {
+    try {
+      const p = decodeURIComponent(new URL(req.url).pathname.slice(1));
+      if (!path.isAbsolute(p) || !fs.existsSync(p) || !fs.statSync(p).isFile()) return new Response('Not found', { status: 404 });
+      return net.fetch(pathToFileURL(p).toString(), { headers: req.headers });
+    } catch { return new Response('Bad request', { status: 400 }); }
+  });
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
@@ -410,16 +420,16 @@ function makeFx(layers, tmp, segs) {
 // ---- TURBO ----
 // Efek dihitung di 1/2 resolusi + 15 fps lalu digabung (lihat fx.js), dan tiap layer PARTICLES dirender SEKALI sebagai loop 16 detik
 // (ujungnya di-crossfade) lalu di-loop sepanjang lagu. Layer yang sama di beberapa bagian grid hanya dirender sekali (cache).
-const TURBO_MIN_SEC = 90;   // lagu lebih pendek dari ini: hitung langsung saja (loop tidak menghemat)
+const TURBO_FPS = 15, TURBO_MIN_SEC = 90;   // lagu lebih pendek dari ini: hitung langsung saja (loop tidak menghemat)
 async function turboFx(fx, total, opts, tmp, send, cache) {
   return fx;   // Turbo DIMATIKAN: menurunkan kualitas efek (setengah resolusi, 15 fps, loop). Render selalu memakai pengaturan penuh.
   // eslint-disable-next-line no-unreachable
-  if (!fx || !opts.loop || total < TURBO_MIN_SEC) return fx;   // loop particles: tiap frame IDENTIK dengan render langsung (resolusi, fps, glow, warna); hanya pola diulang tiap 16 dtk
+  if (!fx || !(opts.loop || opts.turbo) || total < TURBO_MIN_SEC) return fx;   // loop particles: tiap frame IDENTIK dengan render langsung (resolusi, fps, glow, warna); hanya pola diulang tiap 16 dtk
   const { w: W, h: H, fps } = PROFILES[opts.profile] || PROFILES['720'];
   fx.loops = new Map();
   for (const l of fx.layers) {
     if (l.type !== 'particles') continue;
-    const job = FX.particleLoopJob(l, { W, H, fps, fast: false, turbo: 0 });
+    const job = FX.particleLoopJob(l, { W, H, fps, fast: false, turbo: opts.turbo ? TURBO_FPS : 0 });
     if (!cache.has(job.key)) {
       const out = path.join(tmp, `loop${cache.size}.mkv`);
       send({ phase: 'Menyiapkan loop particles (sekali saja)…', pct: 0 });
@@ -493,6 +503,7 @@ function checkOpts(o) {
   o.load = ['adem', 'cepat', 'brutal'].includes(o.load) ? o.load : 'adem';
   o.seq = !!o.seq;
   o.loop = o.loop !== false;
+  o.turbo = !!o.turbo;
   return o;
 }
 
@@ -538,6 +549,51 @@ ipcMain.handle('fx:preview', async (e, { mode, source, videos, layout, cell, son
 });
 app.on('quit', () => { if (previewFile) { try { fs.unlinkSync(previewFile); } catch { /* sudah hilang */ } } });
 
+
+// ---- Mesin render poncomod (OffscreenCanvas + WebCodecs di renderer): bantuan sisi main ----
+let songTmp = null;
+ipcMain.handle('media:prepareSongs', async (e, songs) => {
+  if (!Array.isArray(songs) || !songs.length) throw new Error('Tambahkan minimal 1 lagu.');
+  if (songTmp) { try { fs.rmSync(songTmp, { recursive: true, force: true }); } catch { /* sudah hilang */ } }
+  songTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ponco-songs-'));
+  const out = [];
+  for (let i = 0; i < songs.length; i++) {
+    if (songs[i].path) {
+      const f = String(songs[i].path);
+      if (!fs.existsSync(f)) throw new Error(`File lagu tidak ditemukan: ${path.basename(f)}`);
+      out.push(f);
+    } else {
+      try { e.sender.send('video:progress', { phase: `Mengunduh lagu ${i + 1}/${songs.length}…`, pct: 0 }); } catch { /* jendela ditutup */ }
+      const f = path.join(songTmp, `a${i}.audio`);
+      await fetchToFile(songs[i].url, f);
+      out.push(f);
+    }
+  }
+  return out;
+});
+ipcMain.handle('media:cleanup', async () => { if (songTmp) { try { fs.rmSync(songTmp, { recursive: true, force: true }); } catch { /* sudah hilang */ } songTmp = null; } return true; });
+const outFiles = new Map();
+let outSeq = 0;
+ipcMain.handle('out:open', async (_e, { dir, name }) => {
+  if (!dir || !fs.existsSync(dir)) throw new Error('Folder simpan tidak ditemukan.');
+  const file = uniquePath(dir, `${safeName(name)}.mp4`), id = ++outSeq;
+  outFiles.set(id, { fd: fs.openSync(file, 'w'), file });
+  return { id, path: file };
+});
+ipcMain.handle('out:chunk', async (_e, id, chunk) => {
+  const o = outFiles.get(id); if (!o) throw new Error('Berkas keluaran tidak terbuka.');
+  fs.writeSync(o.fd, Buffer.from(chunk.buffer ? chunk : new Uint8Array(chunk)));
+  return true;
+});
+ipcMain.handle('out:close', async (_e, id, keep) => {
+  const o = outFiles.get(id); if (!o) return false;
+  try { fs.closeSync(o.fd); } catch { /* sudah tertutup */ }
+  outFiles.delete(id);
+  if (!keep) { try { fs.unlinkSync(o.file); } catch { /* belum ada */ } }
+  return true;
+});
+ipcMain.handle('file:remove', async (_e, f) => { try { if (typeof f === 'string' && /\.mp4$/i.test(f)) fs.unlinkSync(f); } catch { /* sudah hilang */ } return true; });
+
 ipcMain.handle('video:cancel', async () => { renderCanceled = true; killAll(); return true; });
 ipcMain.handle('video:reveal', async (_e, file) => { if (typeof file === 'string' && fs.existsSync(file)) shell.showItemInFolder(file); });
 
@@ -579,7 +635,7 @@ ipcMain.handle('video:renderSplit', async (e, { source, jobs, songs, opts, fx: f
       }
       const fxc = await turboFx(makeFx(fxLayers?.sets?.[cell], tmp, makeSegs(picked, songs, order)), total, opts, tmp, send, loopCache);
       await renderJob({
-        makeArgs: (enc, fast) => buildSplitArgs({ source, cell, audios: picked.map(x => x.file), total, profile: opts.profile, enc, audio: opts.audio, out, fast, bd: bdc, fx: fxc, turbo: 0 }).args,
+        makeArgs: (enc, fast) => buildSplitArgs({ source, cell, audios: picked.map(x => x.file), total, profile: opts.profile, enc, audio: opts.audio, out, fast, bd: bdc, fx: fxc, turbo: opts.turbo ? TURBO_FPS : 0 }).args,
         total, opts, state, cores: perJob,
         onProgress: (f, info) => { frac[k] = f; report(label, conc === 1 ? info : null); },
         onFallback: (err) => send({ phase: err.hang ? 'GPU macet di akhir, diulang dengan CPU…' : 'GPU gagal, pindah ke CPU…', pct: Math.round(frac[k] * 100) })
@@ -628,7 +684,7 @@ ipcMain.handle('video:render', async (e, { songs, videos, layout, opts, fx: fxLa
     const bdc = await prepareBackdrop(backdrop, opts.profile, total, tmp, send);
     const fxc = await turboFx(makeFx(fxLayers?.sets?.[4], tmp, makeSegs(prepared, songs, null)), total, opts, tmp, send, new Map());
     await renderJob({
-      makeArgs: (enc, fast) => buildArgs({ videos: videos || [], bd: bdc, audios: prepared.map(x => x.file), total, layout, profile: opts.profile, enc, audio: opts.audio, out, fast, fx: fxc, turbo: 0 }).args,
+      makeArgs: (enc, fast) => buildArgs({ videos: videos || [], bd: bdc, audios: prepared.map(x => x.file), total, layout, profile: opts.profile, enc, audio: opts.audio, out, fast, fx: fxc, turbo: opts.turbo ? TURBO_FPS : 0 }).args,
       total, opts, state,
       onProgress: (f, info) => send({ phase: 'Merender video…' + speedText(f, info), pct: Math.round(f * 100) }),
       onFallback: (err) => send({ phase: err.hang ? 'GPU macet di akhir, diulang dengan CPU…' : 'GPU gagal, pindah ke CPU…', pct: 0 })

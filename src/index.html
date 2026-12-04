@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; media-src https: blob: file:; img-src 'self' https: data: file:; connect-src 'self';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; media-src https: blob: file: ponco-media:; img-src 'self' https: data: blob: file: ponco-media:; connect-src 'self' blob: ponco-media:;">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>poncomodslagu</title>
 <link rel="stylesheet" href="styles.css">
@@ -461,7 +461,7 @@
               <button class="small-btn gold" data-add="spectrum">+ Spectrum</button>
               <button class="small-btn gold" data-add="particles">+ Particles</button>
               <button class="small-btn gold" data-add="text">+ Teks</button>
-              <button class="small-btn gold" id="fxPreview" title="Render 6 detik dengan mesin yang sama seperti render akhir, supaya terlihat 100% sama">▶ Preview hasil asli</button>
+              <button class="small-btn gold" id="fxPreview" style="display:none" data-legacy="ffmpeg" title="Render 6 detik dengan mesin yang sama seperti render akhir, supaya terlihat 100% sama">▶ Preview hasil asli</button>
               <button class="small-btn" id="fxCopy" title="Salin semua efek cell ini ke 3 cell lainnya">Salin ke semua cell</button>
               <label class="fx-snap"><input type="checkbox" id="fxSnap" checked> Tempel ke grid</label>
             </div>
@@ -478,11 +478,12 @@
             <div class="vr"><b>Nama</b><input id="vName" class="vin" spellcheck="false" maxlength="80" placeholder="video-grid"><span class="vext">.mp4</span></div>
             <div class="vr"><b>Folder<i>*</i></b><span id="vDir" class="vdir">Belum dipilih</span><button id="vBrowse" class="vbrowse">Browse</button></div>
             <div class="vr"><label class="vtoggle"><input type="checkbox" id="vAudio" checked><i></i></label><span class="vtxt">Audio AAC 160k</span></div>
-            <div class="vr"><b>Mesin</b><div class="vkf wide" id="vEngine"><button data-v="gpu" class="selected">GPU</button><button data-v="cpu">CPU</button></div></div>
-            <div class="vhint" id="vEngineHint">Mendeteksi GPU…</div>
-            <div class="vr"><b>Beban</b><div class="vkf wide" id="vLoad"><button data-v="adem" class="selected">Adem ★</button><button data-v="cepat">Cepat</button><button data-v="brutal" title="Semua core + prioritas tinggi, beberapa video dirender bersamaan (kualitas tidak berubah)">Brutal 🔥</button></div></div>
-            <div class="vr"><b>Loop</b><label><input type="checkbox" id="vTurbo" checked> ⚡ Loop particles — tiap layer particles dihitung SEKALI (kualitas, resolusi, fps, glow sama persis dengan pengaturanmu) lalu diulang tiap 16 dtk (ujung di-crossfade). Backdrop, overlay, spectrum, teks tidak berubah. Aktif untuk lagu ≥ 90 detik. Matikan bila ingin pola particles tidak pernah berulang.</label></div>
-            <div class="vr"><b>Urutan</b><label><input type="checkbox" id="vSeq"> Berurutan (1 per 1) — khusus Brutal: video 1 selesai dulu, lalu 2, 3, 4. Semua core dipakai satu video.</label></div>
+            <div class="vr"><b>Mesin</b><div style="display:none" data-legacy="ffmpeg" class="vkf wide" id="vEngine"><button data-v="gpu" class="selected">GPU</button><button data-v="cpu">CPU</button></div></div>
+            <div style="display:none" data-legacy="ffmpeg" class="vhint" id="vEngineHint">Mendeteksi GPU…</div>
+            <div class="vr"><b>Beban</b><div style="display:none" data-legacy="ffmpeg" class="vkf wide" id="vLoad"><button data-v="adem" class="selected">Adem ★</button><button data-v="cepat">Cepat</button><button data-v="brutal" title="Semua core + prioritas tinggi, beberapa video dirender bersamaan (kualitas tidak berubah)">Brutal 🔥</button></div></div>
+            <div style="display:none" data-legacy="ffmpeg" class="vr"><b>Turbo</b><label><input type="checkbox" id="vFxTurbo" checked> ⚡ Turbo efek — render jauh lebih cepat (target 7–12× realtime di PC multi-core): spectrum + particles dihitung di setengah resolusi & 15 fps lalu diperbesar sekali. Backdrop, overlay, dan video tetap resolusi penuh 30 fps; semua pengaturan efekmu (warna, posisi, ukuran, jenis, opacity) tidak berubah. Efek sedikit lebih lembut. Matikan untuk kualitas efek penuh (jauh lebih lambat).</label></div>
+            <div style="display:none" data-legacy="ffmpeg" class="vr"><b>Loop</b><label><input type="checkbox" id="vTurbo" checked> ⚡ Loop particles — tiap layer particles dihitung SEKALI (kualitas, resolusi, fps, glow sama persis dengan pengaturanmu) lalu diulang tiap 16 dtk (ujung di-crossfade). Backdrop, overlay, spectrum, teks tidak berubah. Aktif untuk lagu ≥ 90 detik. Matikan bila ingin pola particles tidak pernah berulang.</label></div>
+            <div style="display:none" data-legacy="ffmpeg" class="vr"><b>Urutan</b><label><input type="checkbox" id="vSeq"> Berurutan (1 per 1) — khusus Brutal: video 1 selesai dulu, lalu 2, 3, 4. Semua core dipakai satu video.</label></div>
             <div class="vhint" id="vLoadHint">Adem: prioritas proses diturunkan, thread dibatasi, dan ada jeda 4 detik antar video, jadi PC tetap responsif dan tidak panas. Cepat: tanpa batasan. <b>Brutal</b>: semua core + prioritas tinggi + beberapa video dirender BERSAMAAN, tanpa jeda. Paling cepat, tapi PC bisa panas dan berat dipakai kerja lain; ukuran file sedikit lebih besar. Kualitas hasil SAMA di semua mode: backdrop, overlay, spectrum, particles (kualitas per layer), dan teks tidak pernah diturunkan.</div>
           </div>
         </div>
@@ -581,9 +582,11 @@
   </div>
 </div>
 <script src="promo.js"></script>
+<script src="render/presets.js"></script>
 <script src="fx.js"></script>
 <script src="backdrop.js"></script>
 <script src="overlay.js"></script>
+<script src="render/exporter.bundle.js"></script>
 <script src="renderer.js"></script>
 </body>
 </html>

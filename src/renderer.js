@@ -927,7 +927,7 @@ setTab(1); setType(type); applyLayout(); updateDots(); renderLibrary(); renderDe
    VIDEO GRID
    ==================================================== */
 const VG_KEY = 'klp.vgrid.v1';
-const vg = Object.assign({ mode: 'split', source: null, cells: [true, true, true, true], shuffle: false, songs: [], videos: [null, null, null, null], layout: 'grid', profile: '720', kf: 2, name: '', dir: '', audio: true, engine: 'gpu', load: 'adem', seq: false, turbo: true }, ls.get(VG_KEY, {}));
+const vg = Object.assign({ mode: 'split', source: null, cells: [true, true, true, true], shuffle: false, songs: [], videos: [null, null, null, null], layout: 'grid', profile: '720', kf: 2, name: '', dir: '', audio: true, engine: 'gpu', load: 'adem', seq: false, turbo: true, fxTurbo: true }, ls.get(VG_KEY, {}));
 const CBR = { '720': '720 · 2500 · 30fps', '1080': '1080 · 6500 · 30fps' };
 let vGpu = null;   // {engine, label, cores} hasil deteksi
 if (!Array.isArray(vg.cells) || vg.cells.length !== 4) vg.cells = [true, true, true, true];
@@ -1028,6 +1028,8 @@ document.querySelectorAll('#vProfile button').forEach(b => b.onclick = () => { v
 document.querySelectorAll('#vKf button').forEach(b => b.onclick = () => { vg.kf = Number(b.dataset.v); saveVG(); renderVOpts(); });
 const vTurboEl = document.getElementById('vTurbo');
 if (vTurboEl) { vTurboEl.checked = vg.turbo !== false; vTurboEl.onchange = () => { vg.turbo = vTurboEl.checked; saveVG(); }; }
+const vFxTurboEl = document.getElementById('vFxTurbo');
+if (vFxTurboEl) { vFxTurboEl.checked = vg.fxTurbo !== false; vFxTurboEl.onchange = () => { vg.fxTurbo = vFxTurboEl.checked; saveVG(); }; }
 const vSeqEl = document.getElementById('vSeq');
 if (vSeqEl) { vSeqEl.checked = !!vg.seq; vSeqEl.onchange = () => { vg.seq = vSeqEl.checked; saveVG(); }; }
 document.querySelectorAll('#vLoad button').forEach(b => b.onclick = () => { vg.load = b.dataset.v; saveVG(); renderVOpts(); });
@@ -1115,11 +1117,12 @@ $('vAddLocal').onclick = async () => {
 };
 $('vClear').onclick = () => { if (vg.songs.length && confirm('Kosongkan playlist?')) { vg.songs = []; saveVG(); renderVPlaylist(); } };
 
-window.composer.onRenderProgress(({ phase, pct }) => {
+function vProgress({ phase, pct }) {
   $('vProg').classList.remove('hidden');
   $('vProgText').textContent = phase; $('vProgPct').textContent = `${pct}%`; $('vProgBar').style.width = `${pct}%`;
-});
-$('vCancel').onclick = () => window.composer.cancelRender();
+}
+window.composer.onRenderProgress(vProgress);   // unduhan lagu dari main
+$('vCancel').onclick = () => { try { window.PonoRender.cancel(); } catch { /* belum jalan */ } window.composer.cancelRender(); };
 $('vRender').onclick = async () => {
   const songs = vg.songs.map(vRes).filter(Boolean).map(t => t.path ? { path: t.path, title: t.title } : { url: t.url, title: t.title });
   const split = vg.mode === 'split';
@@ -1129,15 +1132,14 @@ $('vRender').onclick = async () => {
   if (!vg.dir) return vErr('Pilih folder simpan dulu (tombol Browse).');
   vRendering = true; $('vCancel').classList.remove('hidden'); renderVPlaylist();
   try {
-    const opts = { profile: vg.profile, kf: vg.kf, audio: vg.audio, load: vg.load, seq: !!vg.seq, loop: vg.turbo !== false, name: vg.name, dir: vg.dir, engine: useGpu() ? vGpu.engine : 'cpu' };
-    const r = split
-      ? await window.composer.renderSplit({
-          source: vg.source?.path || null, songs, opts, backdrop: bdPayload(),
-          fx: { sets: vg.fx.sets }, jobs: (() => { const act = vg.cells.map((on, cell) => on ? cell : -1).filter(c => c >= 0), ord = vg.shuffle ? distinctOrders(songs.length, act.length) : act.map(() => [...songs.keys()]); return act.map((cell, k) => ({ cell, order: ord[k] })); })()
-        })
-      : await window.composer.renderVideo({ songs, videos: vg.videos.map(v => v?.path || null), layout: vg.layout, opts, fx: { sets: vg.fx.sets }, backdrop: bdPayload() });
+    const opts = { profile: vg.profile, kf: vg.kf, audio: vg.audio, load: vg.load, seq: !!vg.seq, loop: vg.turbo !== false, turbo: vg.fxTurbo !== false, name: vg.name, dir: vg.dir, engine: useGpu() ? vGpu.engine : 'cpu' };
+    // Mesin render = mesin poncomod (canvas + WebCodecs di worker); lihat src/render/
+    const r = await window.PonoRender.run({
+      mode: split ? 'split' : 'stack', songs, source: vg.source?.path || null, videos: vg.videos.map(v => v?.path || null), layout: vg.layout,
+      opts, backdrop: bdPayload(), fx: { sets: vg.fx.sets }, jobs: split ? (() => { const act = vg.cells.map((on, cell) => on ? cell : -1).filter(c => c >= 0), ord = vg.shuffle ? distinctOrders(songs.length, act.length) : act.map(() => [...songs.keys()]); return act.map((cell, k) => ({ cell, order: ord[k] })); })() : null
+    }, vProgress);
     if (r?.canceled) toast('Render dibatalkan');
-    else { toast(r.gpuFailed ? `${r.files.length} video tersimpan (GPU gagal, dirender dengan CPU)` : `${r.files.length} video tersimpan`, r.gpuFailed ? 6000 : 2400); window.composer.revealFile(r.files[0]); }
+    else { toast(`${r.files.length} video tersimpan`, 2400); window.composer.revealFile(r.files[0]); }
   } catch (e) { vErr(e.message || 'Render gagal'); }
   finally { vRendering = false; $('vCancel').classList.add('hidden'); $('vProg').classList.add('hidden'); $('vProgBar').style.width = '0'; renderVPlaylist(); }
 };
@@ -1483,7 +1485,7 @@ function fxRenderInsp() {
   if (l.type === 'spectrum') {
     h += fxPicker(l, FX.SPECTRUMS, (d) => d.cat);
   } else if (l.type === 'particles') {
-    h += fxPicker(l, FX.PARTICLES, (d) => d.n15 ? (d.kind ? 'Atmosfer & 3D (baru)' : 'Bentuk tren (baru)') : d.kind ? 'Atmosfer' : 'Klasik');
+    h += fxPicker(l, FX.PARTICLES, (d) => d.cat);
   } else {
     h += `<div class="fx-r"><b>Teks</b><input class="vin" data-k="text" maxlength="140" spellcheck="false" value="${esc(l.text || '')}" placeholder="Tulis teks…"></div>
     <div class="fx-r"><b>Font</b><select class="vin" data-k="font">${FX.FONTS.map(f => `<option value="${f.id}" ${f.id === l.font ? 'selected' : ''}>${f.name}</option>`).join('')}</select>
@@ -1741,6 +1743,7 @@ function fxColor(l, t) {
 const bandH = (i, n, t) => (0.18 + 0.82 * Math.abs(Math.sin(t * 2.1 + i * 0.55) * Math.sin(t * 1.3 + i * 0.23 + 1))) * (1 - 0.45 * i / n);
 const kick = (t) => Math.pow(0.5 + 0.5 * Math.sin(t * 7), 3);
 function fxMockSpectrum(c, w, h, l, t) {
+  if (window.PonoRender) { try { window.PonoRender.drawPreview(c, w, h, l, t); return; } catch (e) { console.warn('preview', e); } }
   const id = l.fx, col = fxColor(l, t), n = 36;
   c.shadowBlur = 0; c.lineWidth = Math.max(1.5, w / 160);
   { const d = FX.spectrumDef(id); if (FX.SPECTRUMS.indexOf(d) >= 25) return fxMockNew(c, w, h, l, t, d, col); }
@@ -1887,6 +1890,7 @@ function fxMockField(c, w, h, l, t, def) {
   c.globalAlpha = 1;
 }
 function fxMockParticles(c, w, h, l, t, dt) {
+  if (window.PonoRender) { try { window.PonoRender.drawPreview(c, w, h, l, t); return; } catch (e) { console.warn('preview', e); } }
   const def = fxDef(l);
   if (def.kind && !['aurora', 'fog'].includes(def.kind)) return fxMockField(c, w, h, l, t, def);
   if (def.kind) {   // aurora / kabut
