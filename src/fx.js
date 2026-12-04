@@ -65,6 +65,13 @@
   // warna per posisi: r/g/b dihitung dari kecerahan bar (kanal r)
   const edge0 = 'drawbox=x=0:y=0:w=iw:h=ih:c=black:t=3,';   // tepi hitam agar perspective tidak menyeret piksel tepi
   const gradeRGB = (r, g, b) => `,geq=r='${r}':g='${g}':b='${b}'`;
+  // v1.17.6: gradasi warna STATIS (hanya bergantung posisi X/Y) dihitung SEKALI pada satu frame lalu diulang, kemudian dikalikan ke bar
+  // (blend multiply). Hasil identik dengan geq per-frame, tetapi ±8x lebih ringan. fr/fg/fb = faktor 0..1 per kanal (tanpa r(X,Y));
+  // w,h = ukuran frame pada titik itu (harus sama dengan ukuran chain, karena blend butuh ukuran sama).
+  const gradeMul = (o, w, h, fr, fg, fb) => {
+    const A = `${o.p}gma`, B = `${o.p}gmb`, e = (f) => `255*clip(${f},0,1)`;
+    return `,format=gbrp[${A}];color=c=black:s=${even(w)}x${even(h)}:r=${o.fps},trim=end_frame=1,format=gbrp,geq=r='${e(fr)}':g='${e(fg)}':b='${e(fb)}',loop=loop=-1:size=1:start=0,fps=${o.fps},format=gbrp[${B}];[${A}][${B}]blend=all_mode=multiply`;
+  };
   const bandWave = (o, id, filt, vol, rgb) => `[${o.p}s${id}]${filt}volume=${vol},showwaves=s=${o.w}x${o.h}:rate=${o.fps}:mode=p2p:colors=white:n=${Math.max(1, Math.round(44100 / o.fps / (o.w / 4)))},format=gray,format=gbrp,dilation,colorchannelmixer=rr=${rgb[0]}:gg=${rgb[1]}:bb=${rgb[2]}[${o.p}w${id}]`;
 
   // ---------- helper v1.15 (20 spectrum tren baru) ----------
@@ -91,9 +98,9 @@
     { id: 'ring-line', name: 'Ring Line', cat: '3D & Ring', ar: 1, color: 'pink', glow: 6, src: (o) => ring(o, 'line') + thick(1) },
     { id: 'wave-ring', name: 'Wave Ring', cat: '3D & Ring', ar: 1, color: 'cyan', glow: 6,
       src: (o) => `[${o.in}]volume=0.3,showwaves=s=${even(o.w * 2)}x${o.h}:rate=${o.fps}:mode=p2p:colors=white:n=${Math.max(1, Math.round(44100 / o.fps / (o.w / 2)))},format=gbrp${thick(1)},v360=input=equirect:output=sg:pitch=-90:d_fov=${RING_FOV}:w=${o.w}:h=${o.h}` },
-    { id: 'bass-ring', name: 'Bass Pulse Ring', cat: 'Pulse', ar: 1, color: 'orange', glow: 7, bass: true,
+    { id: 'bass-ring', heavy: 1, name: 'Bass Pulse Ring', cat: 'Pulse', ar: 1, color: 'orange', glow: 7, bass: true,
       src: (o) => pulseCircle(o, 'bass', `255*clip(1-abs(hypot(X-W/2,Y-H/2)-(0.14+0.3*${PULSE})*H)/2.2,0,1)`) },
-    { id: 'bass-orb', name: 'Bass Orb', cat: 'Pulse', ar: 1, color: 'violet', glow: 8, bass: true,
+    { id: 'bass-orb', heavy: 1, name: 'Bass Orb', cat: 'Pulse', ar: 1, color: 'violet', glow: 8, bass: true,
       src: (o) => pulseCircle(o, 'bass', `255*pow(clip(1-hypot(X-W/2,Y-H/2)/((0.1+0.36*${PULSE})*H),0,1),0.7)`) },
     { id: 'circle-ring', name: 'Circle Ring', cat: '3D & Ring', ar: 1, color: 'cyan', glow: 6, src: (o) => ring(o, 'bar') },
     { id: 'floor-3d', name: '3D Floor Bars', cat: '3D & Ring', ar: 16 / 9, color: 'violet', glow: 5,
@@ -125,15 +132,15 @@
     ,
     // ===== v1.12: 20 spectrum baru =====
     { id: 'rainbow-bars', name: 'Rainbow Bars', cat: 'Warna', mk: 'bars', mc: 'rainbow', ar: 16 / 9, color: 'auto', glow: 5, natural: true,
-      src: (o) => `${BARS(o, 48, 3)}${gradeRGB('r(X,Y)*(0.55+0.45*sin(X/W*6.2832))', 'r(X,Y)*(0.55+0.45*sin(X/W*6.2832+2.094))', 'r(X,Y)*(0.55+0.45*sin(X/W*6.2832+4.189))')}` },
+      src: (o) => `${BARS(o, 48, 3)}${gradeMul(o, o.w, o.h, '0.55+0.45*sin(X/W*6.2832)', '0.55+0.45*sin(X/W*6.2832+2.094)', '0.55+0.45*sin(X/W*6.2832+4.189)')}` },
     { id: 'fire-bars', name: 'Fire Bars', cat: 'Warna', mk: 'bars', mc: 'fire', ar: 16 / 9, color: 'auto', glow: 6, natural: true,
-      src: (o) => `${BARS(o, 56, 3)}${gradeRGB('r(X,Y)', 'r(X,Y)*clip((1-Y/H)*2.4,0,1)', 'r(X,Y)*0.18*pow(clip((1-Y/H)*1.6,0,1),3)')}` },
+      src: (o) => `${BARS(o, 56, 3)}${gradeMul(o, o.w, o.h, '1', 'clip((1-Y/H)*2.4,0,1)', '0.18*pow(clip((1-Y/H)*1.6,0,1),3)')}` },
     { id: 'stack-led', name: 'Stack LED Warna', cat: 'Warna', mk: 'led', mc: 'led', ar: 16 / 9, color: 'auto', glow: 4, natural: true,
-      src: (o) => `${BARS(o, 24, 5)},drawgrid=w=iw+8:h=${Math.max(6, Math.round(o.h / 16))}:t=3:c=black${gradeRGB('r(X,Y)*clip((1-Y/H)*2.2,0,1)', 'r(X,Y)*clip(2.2-(1-Y/H)*2.2,0,1)', '0')}` },
+      src: (o) => `${BARS(o, 24, 5)},drawgrid=w=iw+8:h=${Math.max(6, Math.round(o.h / 16))}:t=3:c=black${gradeMul(o, o.w, o.h, 'clip((1-Y/H)*2.2,0,1)', 'clip(2.2-(1-Y/H)*2.2,0,1)', '0')}` },
     { id: 'wings', name: 'Mirror Wings', cat: 'Bars', mk: 'wings', ar: 16 / 9, color: 'cyan', glow: 5,
       src: (o) => hmirror(o, BARS({ ...o, w: even(o.w / 2) }, 30, 3)) },
     { id: 'reflect-bars', name: 'Reflection Bars', cat: 'Bars', mk: 'reflect', ar: 16 / 9, color: 'pink', glow: 5,
-      src: (o) => { const ht = even(o.h * 0.64), hb = even(o.h - ht); return `${BARS({ ...o, h: ht }, 44, 3)},split=2[${o.p}f1][${o.p}f2];[${o.p}f2]vflip,crop=iw:${hb}:0:0${gradeRGB('r(X,Y)*0.5*(1-Y/H)', 'g(X,Y)*0.5*(1-Y/H)', 'b(X,Y)*0.5*(1-Y/H)')}[${o.p}f3];[${o.p}f1][${o.p}f3]vstack`; } },
+      src: (o) => { const ht = even(o.h * 0.64), hb = even(o.h - ht); return `${BARS({ ...o, h: ht }, 44, 3)},split=2[${o.p}f1][${o.p}f2];[${o.p}f2]vflip,crop=iw:${hb}:0:0${gradeMul(o, o.w, hb, '0.5*(1-Y/H)', '0.5*(1-Y/H)', '0.5*(1-Y/H)')}[${o.p}f3];[${o.p}f1][${o.p}f3]vstack`; } },
     { id: 'mountain', name: 'Smooth Mountain', cat: 'Bars', mk: 'mountain', ar: 16 / 9, color: 'violet', glow: 7,
       src: (o) => `${FQ(o, 'bar')},gblur=sigma=5:sigmaV=0.6,lutrgb=r=val*2.6:g=val*2.6:b=val*2.6` },
     { id: 'needles', name: 'Needle Mirror', cat: 'Bars', mk: 'needles', ar: 16 / 9, color: 'white', glow: 6,
@@ -150,7 +157,7 @@
       src: (o) => `${SPGO(o, o.w / 2, o.h / 2, 'mode=combined:slide=scroll:color=rainbow:orientation=horizontal')},scale=${even(o.w * 2)}:${o.h}:flags=bilinear,v360=input=equirect:output=sg:pitch=-90:w=${o.w}:h=${o.h}` },
     { id: 'radial-spec', name: 'Radial Spectrogram', cat: 'Spectrogram', mk: 'ring', ar: 1, color: 'auto', glow: 4, natural: true,
       src: (o) => `${SPGO(o, o.w / 2, o.h / 2, 'mode=combined:slide=scroll:color=magma')},scale=${even(o.w * 2)}:${o.h}:flags=bilinear,v360=input=equirect:output=sg:pitch=-90:w=${o.w}:h=${o.h}` },
-    { id: 'dot-ring', name: 'Dot Ring', cat: '3D & Ring', mk: 'ring', ar: 1, color: 'gold', glow: 6,
+    { id: 'dot-ring', heavy: 1, name: 'Dot Ring', cat: '3D & Ring', mk: 'ring', ar: 1, color: 'gold', glow: 6,
       src: (o) => ringFrom(o, ringFQ(o, 'dot') + thick(2), false) },
     { id: 'inner-ring', name: 'Inner Ring', cat: '3D & Ring', mk: 'ring', ar: 1, color: 'green', glow: 6,
       src: (o) => ringFrom(o, ringFQ(o, 'bar'), true) },
@@ -183,19 +190,19 @@
     { id: 'radar', name: 'Radar Sweep', cat: 'Retro', v15: 1, mk: 'radar', bass: true, ar: 1, color: 'green', glow: 5,
       src: (o) => pulseGeq(o, 'bass', `${POLAR};st(0,ld(0)/H);st(2,mod(T*1.9-ld(1)+6.2832,6.2832));255*clip(pow(clip(1-ld(2)/2.4,0,1),2)*lt(ld(0),0.45)*0.85+(clip(1-abs(ld(0)-0.15)/0.008,0,1)+clip(1-abs(ld(0)-0.3)/0.008,0,1)+clip(1-abs(ld(0)-0.45)/0.008,0,1)+max(clip(1-abs(X-W/2)/1.2,0,1),clip(1-abs(Y-H/2)/1.2,0,1))*lt(ld(0),0.45))*0.35+${RADAR_BLIPS.map(([a, r]) => `clip(1-hypot(X-W/2-${f3(Math.cos(a) * r)}*H,Y-H/2-${f3(Math.sin(a) * r)}*H)/(0.025*H*(0.7+0.8*${P_})),0,1)*pow(clip(1-mod(T*1.9-${f3(a)}+12.5664,6.2832)/4.5,0,1),1.2)`).join('+')},0,1)`) },
     { id: 'hang-bars', name: 'Curtain Lights', cat: 'Bars', v15: 1, mk: 'hang', ar: 16 / 9, color: 'cyan', glow: 5,
-      src: (o) => `${BARS(o, 60, 3)},vflip${gradeRGB('r(X,Y)*(1-0.6*Y/H)', 'r(X,Y)*(1-0.6*Y/H)', 'r(X,Y)*(1-0.6*Y/H)')}` },
+      src: (o) => `${BARS(o, 60, 3)},vflip${gradeMul(o, o.w, o.h, '1-0.6*Y/H', '1-0.6*Y/H', '1-0.6*Y/H')}` },
     { id: 'ghost-bars', name: 'Gravity Ghost Bars', cat: 'Bars', v15: 1, mk: 'ghost', ar: 16 / 9, color: 'violet', glow: 5,
       src: (o) => `${BARS(o, 40, 4)},lagfun=decay=0.94` },
     { id: 'ridges', name: 'Ridge Lines (Unknown Pleasures)', cat: 'Wave', v15: 1, mk: 'ridges', ar: 16 / 9, color: 'white', glow: 3,
-      src: (o) => { const N = 16, lh = even(Math.max(8, Math.floor(o.h / N))); return `[${o.in}]showfreqs=s=${o.w}x${lh}:rate=15:mode=line:fscale=log:ascale=sqrt:win_size=4096:overlap=0.8:averaging=3:colors=white,format=gbrp${thick(1)},tile=layout=1x${N}:overlap=${N - 1}:init_padding=${N - 1},fps=${o.fps},scale=${o.w}:${o.h}${gradeRGB('r(X,Y)*(0.3+0.7*Y/H)', 'r(X,Y)*(0.3+0.7*Y/H)', 'r(X,Y)*(0.3+0.7*Y/H)')}`; } },
+      src: (o) => { const N = 16, lh = even(Math.max(8, Math.floor(o.h / N))); return `[${o.in}]showfreqs=s=${o.w}x${lh}:rate=15:mode=line:fscale=log:ascale=sqrt:win_size=4096:overlap=0.8:averaging=3:colors=white,format=gbrp${thick(1)},tile=layout=1x${N}:overlap=${N - 1}:init_padding=${N - 1},fps=${o.fps},scale=${o.w}:${o.h}${gradeMul(o, o.w, o.h, '0.3+0.7*Y/H', '0.3+0.7*Y/H', '0.3+0.7*Y/H')}`; } },
     { id: 'liquid-blob', name: 'Liquid Blob', cat: 'Pulse', v15: 1, mk: 'blob', bass: true, ar: 1, color: 'violet', glow: 8,
       src: (o) => pulseGeq(o, 'bass', `${POLAR};st(2,H*(0.17+0.13*${P_})*(1+(0.06+0.1*${P_})*sin(3*ld(1)+T*2.3)+(0.05+0.07*${P_})*sin(5*ld(1)-T*1.7)+0.04*sin(2*ld(1)+T*3.1)));255*clip((ld(2)-ld(0))/(0.03*H),0,1)*(0.55+0.45*clip(ld(0)/ld(2),0,1))`) },
     { id: 'mandala', name: 'Mandala Pulse', cat: 'Pulse', v15: 1, mk: 'mandala', bass: true, ar: 1, color: 'orange', glow: 6,
       src: (o) => pulseGeq(o, 'bass', `st(0,hypot(X-W/2,Y-H/2)/H);st(1,atan2(Y-H/2,X-W/2));st(2,0.8+0.2*${P_});255*clip(clip(1-abs(ld(0)-ld(2)*0.46*(0.3+0.7*abs(cos(3*ld(1)+T*0.4))))/0.016,0,1)+clip(1-abs(ld(0)-ld(2)*0.36*(0.3+0.7*abs(cos(2*ld(1)-T*0.5))))/0.016,0,1)+clip(1-abs(ld(0)-ld(2)*0.26*(0.25+0.75*abs(cos(4*ld(1)+T*0.7))))/0.016,0,1)+clip(1-abs(ld(0)-0.05*(1+${P_}))/0.014,0,1),0,1)`) },
     { id: 'synth-sun', name: 'Synthwave Sun', cat: 'Retro', v15: 1, mk: 'sun', bass: true, ar: 1, color: 'auto', glow: 7, natural: true,
-      src: (o) => `${pulseGeq(o, 'bass', `st(0,hypot(X-W/2,Y-H/2));st(1,(0.36+0.05*${P_})*H);st(2,Y/H-0.5);st(3,gt(ld(2),0)*lt(mod(Y/H*13-mod(T*0.35,1)+1,1),clip(ld(2)*2.4,0,0.85)));255*clip((ld(1)-ld(0))/(0.02*H),0,1)*(1-ld(3))`)}${gradeRGB('r(X,Y)', 'r(X,Y)*(0.9-0.75*clip((Y/H-0.2)/0.6,0,1))', 'r(X,Y)*(0.15+0.55*clip((Y/H-0.2)/0.6,0,1))')}` },
+      src: (o) => `${pulseGeq(o, 'bass', `st(0,hypot(X-W/2,Y-H/2));st(1,(0.36+0.05*${P_})*H);st(2,Y/H-0.5);st(3,gt(ld(2),0)*lt(mod(Y/H*13-mod(T*0.35,1)+1,1),clip(ld(2)*2.4,0,0.85)));255*clip((ld(1)-ld(0))/(0.02*H),0,1)*(1-ld(3))`)}${gradeMul(o, o.w, o.h, '1', '0.9-0.75*clip((Y/H-0.2)/0.6,0,1)', '0.15+0.55*clip((Y/H-0.2)/0.6,0,1)')}` },
     { id: 'side-meters', name: 'Horizontal Meters', cat: 'Bars', v15: 1, mk: 'side', ar: 16 / 9, color: 'auto', glow: 5, natural: true,
-      src: (o) => `${BARS({ ...o, w: o.h, h: o.w }, 26, 3)},transpose=1${gradeRGB('r(X,Y)*(0.25+0.75*X/W)', 'r(X,Y)*(0.95-0.7*X/W)', 'r(X,Y)*(1-0.2*X/W)')}` },
+      src: (o) => `${BARS({ ...o, w: o.h, h: o.w }, 26, 3)},transpose=1${gradeMul(o, o.w, o.h, '0.25+0.75*X/W', '0.95-0.7*X/W', '1-0.2*X/W')}` },
     { id: 'dna-helix', name: '3D DNA Helix', cat: '3D & Ring', v15: 1, mk: 'dna', bass: true, ar: 16 / 9, color: 'cyan', glow: 6,
       src: (o) => pulseGeq(o, 'bass', `st(0,X/W*6.2832*2.4+T*2.6);st(1,H*0.3*(0.5+0.5*${P_}));st(2,H/2+ld(1)*sin(ld(0)));st(3,H/2-ld(1)*sin(ld(0)));st(4,0.5+0.5*cos(ld(0)));st(5,clip(1-abs(Y-ld(2))/(H*0.034*(0.6+0.7*ld(4))),0,1)*(0.35+0.65*ld(4)));st(6,clip(1-abs(Y-ld(3))/(H*0.034*(1.3-0.7*ld(4))),0,1)*(0.35+0.65*(1-ld(4))));st(7,between(Y,min(ld(2),ld(3)),max(ld(2),ld(3)))*clip(1-abs(mod(X+W/48,W/24)-W/48)/1.1,0,1)*0.45);255*clip(max(ld(5),ld(6))+ld(7),0,1)`) },
     { id: 'globe-3d', name: '3D Wireframe Globe', cat: '3D & Ring', v15: 1, mk: 'globe', bass: true, ar: 1, color: 'cyan', glow: 6,
@@ -233,23 +240,23 @@
     ,{ id: 'notes', n15: 1, name: 'Nada Musik ♪', color: 'gold', shape: 'note', S: 64, d: 0.5, v: 22, r: 10, sw: 18, dir: -1, tw: 0.15, blur: 0.6, glow: 1 }
     ,{ id: 'confetti', n15: 1, name: 'Konfeti Pesta', color: 'rainbow', shape: 'confetti', S: 30, d: 0.35, v: 70, r: 5.5, sw: 16, dir: 1, tw: 0.1, blur: 0.4 }
     ,{ id: 'star5', n15: 1, name: 'Bintang Emas Jatuh', color: 'gold', shape: 'star5', S: 52, d: 0.3, v: 28, r: 8, sw: 8, dir: 1, tw: 0.55, tws: 4, blur: 0.5, glow: 1 }
-    ,{ id: 'flake', n15: 1, name: 'Kristal Salju', color: 'white', shape: 'flake', S: 56, d: 0.28, v: 20, r: 9, sw: 14, dir: 1, tw: 0.1, blur: 0.5, glow: 1 }
-    ,{ id: 'leaf', n15: 1, name: 'Daun Gugur', color: 'orange', shape: 'leaf', S: 56, d: 0.35, v: 30, r: 11, sw: 26, dir: 1, tw: 0.05, blur: 0.6 }
+    ,{ id: 'flake', heavy: 1, n15: 1, name: 'Kristal Salju', color: 'white', shape: 'flake', S: 56, d: 0.28, v: 20, r: 9, sw: 14, dir: 1, tw: 0.1, blur: 0.5, glow: 1 }
+    ,{ id: 'leaf', heavy: 1, n15: 1, name: 'Daun Gugur', color: 'orange', shape: 'leaf', S: 56, d: 0.35, v: 30, r: 11, sw: 26, dir: 1, tw: 0.05, blur: 0.6 }
     ,{ id: 'crystal', n15: 1, name: 'Berlian Berputar', color: 'cyan', shape: 'crystal', S: 44, d: 0.22, v: 14, r: 7, sw: 6, dir: -1, tw: 0.7, tws: 2.5, blur: 0.5, glow: 1 }
-    ,{ id: 'lantern', n15: 1, name: 'Lampion Langit', color: 'orange', shape: 'lantern', S: 80, d: 0.45, v: 15, r: 12, sw: 8, dir: -1, tw: 0.25, blur: 1.1, glow: 1 }
+    ,{ id: 'lantern', heavy: 1, n15: 1, name: 'Lampion Langit', color: 'orange', shape: 'lantern', S: 80, d: 0.45, v: 15, r: 12, sw: 8, dir: -1, tw: 0.25, blur: 1.1, glow: 1 }
     ,{ id: 'triangle', n15: 1, name: 'Segitiga Neon', color: 'pink', shape: 'poly', n: 3, S: 64, d: 0.3, v: 14, r: 14, sw: 10, dir: -1, tw: 0.2, blur: 0.6, glow: 1 }
     ,{ id: 'hexagon', n15: 1, name: 'Heksagon Neon', color: 'violet', shape: 'poly', n: 6, S: 60, d: 0.22, v: 12, r: 12, sw: 10, dir: 1, tw: 0.2, blur: 0.6, glow: 1 }
     ,{ id: 'crescent', n15: 1, name: 'Bulan Sabit', color: 'gold', shape: 'crescent', S: 90, d: 0.3, v: 9, r: 16, sw: 10, dir: -1, tw: 0.2, blur: 0.8, glow: 1 }
     ,{ id: 'pixel', n15: 1, name: 'Piksel 8-bit', color: 'green', shape: 'pixel', S: 26, d: 0.28, v: 55, r: 4, sw: 0, dir: 1, tw: 0.3, blur: 0.3 }
-    ,{ id: 'butterfly', n15: 1, name: 'Kupu-kupu', color: 'pink', shape: 'butterfly', S: 80, d: 0.32, v: 18, r: 15, sw: 32, dir: -1, tw: 0.1, blur: 0.6 }
+    ,{ id: 'butterfly', heavy: 1, n15: 1, name: 'Kupu-kupu', color: 'pink', shape: 'butterfly', S: 80, d: 0.32, v: 18, r: 15, sw: 32, dir: -1, tw: 0.1, blur: 0.6 }
     ,{ id: 'balloon', n15: 1, name: 'Balon Terbang', color: 'red', shape: 'balloon', S: 90, d: 0.4, v: 24, r: 14, sw: 10, dir: -1, tw: 0.05, blur: 0.6 }
-    ,{ id: 'fireworks', n15: 1, name: 'Kembang Api', color: 'rainbow', shape: 'burst', S: 120, d: 0.95, v: 0, r: 29, sw: 0, dir: 1, tw: 0.05, blur: 0.7, glow: 1 }
-    ,{ id: 'warp', n15: 1, name: '3D Warp Speed', color: 'white', kind: 'warp', blur: 0.8, glow: 1 }
+    ,{ id: 'fireworks', heavy: 1, n15: 1, name: 'Kembang Api', color: 'rainbow', shape: 'burst', S: 120, d: 0.95, v: 0, r: 29, sw: 0, dir: 1, tw: 0.05, blur: 0.7, glow: 1 }
+    ,{ id: 'warp', heavy: 1, n15: 1, name: '3D Warp Speed', color: 'white', kind: 'warp', blur: 0.8, glow: 1 }
     ,{ id: 'synth-grid', n15: 1, name: '3D Grid Synthwave', color: 'pink', kind: 'grid', blur: 0.8, glow: 1 }
     ,{ id: 'lava', n15: 1, name: 'Lava Lamp', color: 'orange', kind: 'lava', blur: 2 }
     ,{ id: 'godrays', n15: 1, name: 'Sinar Surya', color: 'gold', kind: 'rays', blur: 2.5 }
     ,{ id: 'galaxy', n15: 1, name: 'Galaksi Spiral', color: 'violet', kind: 'galaxy', blur: 0.8 }
-    ,{ id: 'lasers', n15: 1, name: 'Laser Konser', color: 'green', kind: 'laser', blur: 1.2, glow: 1 }
+    ,{ id: 'lasers', heavy: 1, n15: 1, name: 'Laser Konser', color: 'green', kind: 'laser', blur: 1.2, glow: 1 }
   ];
 
   // kualitas particles: resolusi & fps internal (diperbesar ke ukuran layer) -> makin kecil makin ringan
@@ -411,6 +418,35 @@
   const escPath = (p) => String(p).replace(/\\/g, '/').replace(/:/g, '\\:').replace(/'/g, "\\'");
   const hex6 = (h) => '0x' + String(h || '#FFFFFF').replace('#', '').slice(0, 6).toUpperCase();
 
+  // geometri satu layer pada kanvas W×H (dipakai graf utama dan pembuat loop particles agar hasilnya identik)
+  function layerGeom(l, region, W, H) {
+    const ar = layerAr(l), kx = W / region.w;
+    const wPx = even(Math.min(Math.max(l.w * kx, 64), W * 2)), hPx = even(wPx / ar);
+    const cx = (l.x - region.x) / region.w * W, cy = (l.y - region.y) / region.h * H;
+    const x = Math.round(cx - wPx / 2), y = Math.round(cy - hPx / 2);
+    const x0 = Math.max(0, x), y0 = Math.max(0, y), x1 = Math.min(W, x + wPx), y1 = Math.min(H, y + hPx);
+    return { wPx, hPx, x, y, x0, y0, x1, y1, vw: x1 - x0, vh: y1 - y0 };
+  }
+  // rantai filter mentah particles (sumber -> geq -> blur -> warna -> glow), resolusi rendah. p = awalan label.
+  function particleChain(l, region, W, H, fps, fast, p) {
+    const g = layerGeom(l, region, W, H), { wPx, hPx, x, y, x0, y0, vw, vh } = g;
+    const def = particleDef(l.fx), Q = fast ? QUALITY[1] : (QUALITY[l.q] || QUALITY[2]), pf = Math.min(Q.fps, fps);
+    const m = W / Q.w, k = Q.w / 480;
+    const LW = Math.max(8, even(vw / m)), LH = Math.max(8, even(vh / m));
+    const expr = particleExpr(def, k, l.den || 1, l.spd == null ? 1 : l.spd, (x0 - x) / m, (y0 - y) / m, wPx / m, hPx / m);
+    let chain = `color=c=black:s=${LW}x${LH}:r=${pf},format=gray,geq=lum='${expr}',format=gbrp,gblur=sigma=${def.blur || 0.7}` + tint(l.color, def.color, false);
+    if (def.glow || ['spark', 'bokeh', 'meteor', 'streak'].includes(def.shape)) chain += glow(p, f3(Math.max(0.4, 4 / m)));
+    return { chain, LW, LH, pf, vw, vh };
+  }
+  // Pekerjaan pra-render loop particles (TURBO): rantai yang sama, durasi loop+tumpang-tindih, ujungnya di-crossfade supaya loop menyambung.
+  const LOOP_SEC = 16, LOOP_X = 2;
+  function particleLoopJob(l, { region = FULL, W, H, fps, fast = false, turbo = 0 }) {
+    if (turbo > 0) { W = even(W / 2); H = even(H / 2); fps = Math.min(turbo, fps); }
+    const pc = particleChain(l, region, W, H, fps, fast, 'LP'), L = LOOP_SEC, X = LOOP_X;
+    const graph = `${pc.chain.replace(/^color=c=black:s=(\d+x\d+):r=(\d+)/, `color=c=black:s=$1:r=$2:d=${L + X}`)},split=2[sa][sb];[sa]trim=start=${L}:end=${L + X},setpts=PTS-STARTPTS[a];[sb]trim=start=0:end=${L},setpts=PTS-STARTPTS[b];[a][b]xfade=transition=fade:duration=${X}:offset=0,format=gbrp[o]`;
+    return { graph, seconds: L, key: JSON.stringify([l.fx, l.color, l.w, l.q, l.den, l.spd, l.x, l.y, region, W, H, fps, fast]) };
+  }
+
   /**
    * Susun filtergraph efek di atas video dasar.
    * @param {object} a
@@ -424,8 +460,12 @@
    *  fontFile(font): path font (sudah escape-ready) ; textFile(str): path file teks
    * @returns {{filters:string[], vout:string, audioTaps:number}}
    */
-  function buildFxGraph({ layers, region, W, H, fps, vin, ains = [], segs = [], total = 0, fontFile, textFile, fast = false }) {
-    const f = [`[${vin}]format=gbrp[b0]`];
+  function buildFxGraph({ layers, region, W, H, fps, vin, ains = [], segs = [], total = 0, fontFile, textFile, fast = false, turbo = 0, loops = null }) {
+    // TURBO: spectrum + particles dihitung & di-blend di 1/2 resolusi + fps rendah (turbo = fps efek), digabung jadi 1 bidang efek,
+    // lalu diperbesar SEKALI dan di-screen ke video penuh. Video dasar tetap tajam 30 fps; hanya efeknya yang lebih lembut/15 fps.
+    const T = turbo > 0, W0 = W, H0 = H, fps0 = fps;
+    if (T) { W = even(W0 / 2); H = even(H0 / 2); fps = Math.min(turbo, fps0); }
+    const f = [T ? `color=c=black:s=${W}x${H}:r=${fps},format=gbrp[b0]` : `[${vin}]format=gbrp[b0]`];
     let cur = 'b0', n = 0, ai = 0;
     const texts = [];
     layers.forEach((l, i) => {
@@ -436,11 +476,7 @@
         if (tap && l.sens && Math.abs(l.sens - 1) > 0.01) { f.push(`[${tap}]volume=${f3(l.sens)}[${p}v]`); tap = `${p}v`; }
       }
       if (l.type === 'text') { texts.push({ l, tap, p }); return; }
-      const ar = layerAr(l), kx = W / region.w;
-      const wPx = even(Math.min(Math.max(l.w * kx, 64), W * 2)), hPx = even(wPx / ar);
-      const cx = (l.x - region.x) / region.w * W, cy = (l.y - region.y) / region.h * H;
-      const x = Math.round(cx - wPx / 2), y = Math.round(cy - hPx / 2);
-      const x0 = Math.max(0, x), y0 = Math.max(0, y), x1 = Math.min(W, x + wPx), y1 = Math.min(H, y + hPx);
+      const gm = layerGeom(l, region, W, H), { wPx, hPx, x, y, x0, y0, x1, y1 } = gm;
       if (x1 - x0 < 2 || y1 - y0 < 2) { if (tap) f.push(`[${tap}]anullsink`); return; }
       const out = `${p}o`, vw = x1 - x0, vh = y1 - y0;
       let chain, visibleOnly = false;
@@ -450,16 +486,10 @@
         const gl = l.glow === false ? 0 : (def.glow || 0);
         if (gl) chain += glow(p, gl);
       } else {
-        // ukuran partikel mengikuti video hasil (bukan kotak layer); hanya bagian yang terlihat yang dihitung
-        // v1.17.5: SEMUA langkah (blur, warna, glow, kali energi lagu) dikerjakan di resolusi rendah (LW×LH, fps internal Q.fps);
-        // baru di akhir diperbesar ke ukuran layer + disamakan ke fps video. Hasil sama, jauh lebih ringan di CPU.
-        const def = particleDef(l.fx), Q = fast ? QUALITY[1] : (QUALITY[l.q] || QUALITY[2]), pf = Math.min(Q.fps, fps);   // mode Brutal (fast): particles selalu kualitas Hemat
-        const m = W / Q.w, k = Q.w / 480;
-        const LW = Math.max(8, even(vw / m)), LH = Math.max(8, even(vh / m));
-        const expr = particleExpr(def, k, l.den || 1, l.spd == null ? 1 : l.spd, (x0 - x) / m, (y0 - y) / m, wPx / m, hPx / m);
-        chain = `color=c=black:s=${LW}x${LH}:r=${pf},format=gray,geq=lum='${expr}',format=gbrp,gblur=sigma=${def.blur || 0.7}` + tint(l.color, def.color, false);
+        // v1.17.5: SEMUA langkah dikerjakan di resolusi rendah, diperbesar di akhir. v1.18 (turbo): sumbernya bisa loop pra-render.
+        const pc = particleChain(l, region, W, H, fps, fast, p), LW = pc.LW, LH = pc.LH, pf = pc.pf;
+        chain = loops && loops[i] ? `[${loops[i]}]null` : pc.chain;
         visibleOnly = true;
-        if (def.glow || ['spark', 'bokeh', 'meteor', 'streak'].includes(def.shape)) chain += glow(p, f3(Math.max(0.4, 4 / m)));
         if (l.react && tap) {   // berdenyut mengikuti energi lagu (juga di resolusi rendah)
           f.push(`${chain}[${p}x]`); f.push(`${ENERGY(tap, LW, LH, pf, 'full', true)}[${p}e]`);
           chain = `[${p}x][${p}e]blend=all_mode=multiply`;
@@ -473,6 +503,12 @@
       cur = `b${n}`;
     });
 
+    if (T) {   // bidang efek low-res -> 1x scale + 1x blend di resolusi penuh
+      W = W0; H = H0; fps = fps0;
+      // blend langsung di YUV (tanpa konversi RGB 720p/1080p penuh): luma = screen, chroma = grainmerge (A+B-128); bidang efek full-range (hitam = 0/128/128)
+      f.push(`[${cur}]scale=${W}:${H}:flags=bilinear:out_range=full,format=yuv420p,fps=${fps}[fxp]`, `[${vin}]format=yuv420p[bfull]`, `[bfull][fxp]blend=c0_mode=screen:c1_mode=grainmerge:c2_mode=grainmerge[bm]`);
+      cur = 'bm';
+    }
     // ---- teks ----
     const drawList = (l) => {
       const fsz = Math.max(12, Math.round(l.size * H / region.h));
@@ -533,5 +569,5 @@
     }).filter(Boolean);
   }
 
-  return { tapNeeded, tapCount, sanitizeLayers, QUALITY, FRAME_AR, PALETTES, SPECTRUMS, PARTICLES, FONTS, TEXT_STYLES, TEXT_ANIMS, REGIONS, FULL, even, layerAr, layerH, bbox, textBox, activeLayers, needsAudio, buildFxGraph, spectrumDef, particleDef };
+  return { tapNeeded, tapCount, sanitizeLayers, QUALITY, FRAME_AR, PALETTES, SPECTRUMS, PARTICLES, FONTS, TEXT_STYLES, TEXT_ANIMS, REGIONS, FULL, even, layerAr, layerH, bbox, textBox, activeLayers, needsAudio, buildFxGraph, spectrumDef, particleDef, particleLoopJob };
 });

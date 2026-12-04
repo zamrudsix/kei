@@ -927,7 +927,7 @@ setTab(1); setType(type); applyLayout(); updateDots(); renderLibrary(); renderDe
    VIDEO GRID
    ==================================================== */
 const VG_KEY = 'klp.vgrid.v1';
-const vg = Object.assign({ mode: 'split', source: null, cells: [true, true, true, true], shuffle: false, songs: [], videos: [null, null, null, null], layout: 'grid', profile: '720', kf: 2, name: '', dir: '', audio: true, engine: 'gpu', load: 'adem' }, ls.get(VG_KEY, {}));
+const vg = Object.assign({ mode: 'split', source: null, cells: [true, true, true, true], shuffle: false, songs: [], videos: [null, null, null, null], layout: 'grid', profile: '720', kf: 2, name: '', dir: '', audio: true, engine: 'gpu', load: 'adem', seq: false, turbo: false }, ls.get(VG_KEY, {}));
 const CBR = { '720': '720 · 2500 · 30fps', '1080': '1080 · 6500 · 30fps' };
 let vGpu = null;   // {engine, label, cores} hasil deteksi
 if (!Array.isArray(vg.cells) || vg.cells.length !== 4) vg.cells = [true, true, true, true];
@@ -1026,6 +1026,10 @@ var renderVideoView = function () { renderVSongs(); renderVMode(); renderVSplit(
 async function detectGpuOnce() { if (vGpu) return; try { vGpu = await window.composer.detectGpu(); } catch { vGpu = { engine: null, label: null, cores: 4 }; } renderVOpts(); }
 document.querySelectorAll('#vProfile button').forEach(b => b.onclick = () => { vg.profile = b.dataset.v; saveVG(); renderVOpts(); });
 document.querySelectorAll('#vKf button').forEach(b => b.onclick = () => { vg.kf = Number(b.dataset.v); saveVG(); renderVOpts(); });
+const vTurboEl = document.getElementById('vTurbo');
+if (vTurboEl) { vTurboEl.checked = !!vg.turbo; vTurboEl.onchange = () => { vg.turbo = vTurboEl.checked; saveVG(); }; }
+const vSeqEl = document.getElementById('vSeq');
+if (vSeqEl) { vSeqEl.checked = !!vg.seq; vSeqEl.onchange = () => { vg.seq = vSeqEl.checked; saveVG(); }; }
 document.querySelectorAll('#vLoad button').forEach(b => b.onclick = () => { vg.load = b.dataset.v; saveVG(); renderVOpts(); });
 document.querySelectorAll('#vEngine button').forEach(b => b.onclick = () => { if (b.disabled) return; vg.engine = b.dataset.v; saveVG(); renderVOpts(); });
 $('vName').addEventListener('input', e => { vg.name = e.target.value.replace(/[<>:"/\\|?*]/g, ''); saveVG(); });
@@ -1125,7 +1129,7 @@ $('vRender').onclick = async () => {
   if (!vg.dir) return vErr('Pilih folder simpan dulu (tombol Browse).');
   vRendering = true; $('vCancel').classList.remove('hidden'); renderVPlaylist();
   try {
-    const opts = { profile: vg.profile, kf: vg.kf, audio: vg.audio, load: vg.load, name: vg.name, dir: vg.dir, engine: useGpu() ? vGpu.engine : 'cpu' };
+    const opts = { profile: vg.profile, kf: vg.kf, audio: vg.audio, load: vg.load, seq: !!vg.seq, turbo: false, name: vg.name, dir: vg.dir, engine: useGpu() ? vGpu.engine : 'cpu' };
     const r = split
       ? await window.composer.renderSplit({
           source: vg.source?.path || null, songs, opts, backdrop: bdPayload(),
@@ -1466,8 +1470,8 @@ function fxRenderChips() {
 /* dropdown pilihan efek: dikelompokkan per kategori (optgroup) + tombol ◀ ▶ untuk lompat ke efek sebelum/sesudahnya */
 function fxPicker(l, list, catOf) {
   const groups = new Map(); list.forEach(d => { const c = catOf(d); if (!groups.has(c)) groups.set(c, []); groups.get(c).push(d); });
-  const opts = [...groups].map(([c, ds]) => `<optgroup label="${esc(c)} (${ds.length})">${ds.map(d => `<option value="${d.id}" ${d.id === l.fx ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</optgroup>`).join('');
-  return `<div class="fx-r"><b>Efek</b><button class="small-btn" data-step="-1" title="Efek sebelumnya">◀</button><select class="vin fx-sel" data-k="fx">${opts}</select><button class="small-btn" data-step="1" title="Efek berikutnya">▶</button></div><div class="hint fx-count">${list.length} pilihan · gunakan ◀ ▶ untuk menjelajah cepat</div>`;
+  const opts = [...groups].map(([c, ds]) => `<optgroup label="${esc(c)} (${ds.length})">${ds.map(d => `<option value="${d.id}" ${d.id === l.fx ? 'selected' : ''}>${esc(d.name)}${d.heavy ? ' ⚡berat' : ''}</option>`).join('')}</optgroup>`).join('');
+  return `<div class="fx-r"><b>Efek</b><button class="small-btn" data-step="-1" title="Efek sebelumnya">◀</button><select class="vin fx-sel" data-k="fx">${opts}</select><button class="small-btn" data-step="1" title="Efek berikutnya">▶</button></div><div class="hint fx-count">${list.length} pilihan · gunakan ◀ ▶ untuk menjelajah cepat · ⚡berat = render jauh lebih lambat (±2–3×)</div>`;
 }
 function fxRenderInsp() {
   const l = fxLayer(fxSel), el = $('fxInsp');

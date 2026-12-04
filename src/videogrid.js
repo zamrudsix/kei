@@ -55,7 +55,7 @@ function audioGraph(audios, firstIdx) {
  * fx = {layers, segs, fontFile, textFile}; region = bagian frame penuh yang dirender.
  * Mengembalikan label video akhir, label audio yang di-map, dan filter tambahan.
  */
-function applyFx({ fx, region, W, H, fps, total, audio, baseLabel, hasAudioGraph, fast = false }) {
+function applyFx({ fx, region, W, H, fps, total, audio, baseLabel, hasAudioGraph, fast = false, turbo = 0 }) {
   const act = fx ? FX.activeLayers(fx.layers, region) : [];
   if (!act.length) return { active: false, filters: [], vlabel: baseLabel, amap: audio ? '[aout]' : null, needAudio: audio };
   const spec = FX.tapCount(act), filters = [];
@@ -66,10 +66,18 @@ function applyFx({ fx, region, W, H, fps, total, audio, baseLabel, hasAudioGraph
     filters.push(outs.length === 1 ? `[aout]anull[${outs[0]}]` : `[aout]asplit=${outs.length}${outs.map(x => `[${x}]`).join('')}`);
     if (audio) amap = '[aout2]';
   }
-  const g = FX.buildFxGraph({ layers: act, region, W, H, fps, vin: baseLabel, ains: taps, segs: fx.segs || [], total, fontFile: fx.fontFile, textFile: fx.textFile, fast });
+  // loop particles pra-render (TURBO): fx.loops = Map(layer -> file). Label diganti indeks input asli oleh pemanggil (lihat addLoops).
+  const loopFiles = [], loops = act.map(l => { const fl = fx.loops && fx.loops.get(l); return fl ? `@@LOOP${loopFiles.push(fl) - 1}@@:v` : null; });
+  const g = FX.buildFxGraph({ layers: act, region, W, H, fps, vin: baseLabel, ains: taps, segs: fx.segs || [], total, fontFile: fx.fontFile, textFile: fx.textFile, fast, turbo, loops: loopFiles.length ? loops : null });
   // mode brutal: FFT spectrum lebih ringan (jendela 2048, overlap 0.6) -> separuh beban hitung, tampilan nyaris sama
   filters.push(...(fast ? g.filters.map(x => x.replace(/win_size=4096/g, 'win_size=2048').replace(/overlap=0\.8/g, 'overlap=0.6')) : g.filters));
-  return { active: true, filters, vlabel: g.vout, amap, needAudio: audio || spec > 0 };
+  return { active: true, filters, vlabel: g.vout, amap, needAudio: audio || spec > 0, loopFiles };
+}
+
+// pasang input loop (di akhir daftar -i) dan ganti penanda @@LOOPn@@ dengan indeks input sebenarnya
+function addLoops(args, n, fxo, graph) {
+  (fxo.loopFiles || []).forEach((file, i) => { args.push('-stream_loop', '-1', '-i', file); graph = graph.split(`@@LOOP${i}@@`).join(String(n++)); });
+  return graph;
 }
 
 const head = ['-y', '-hide_banner', '-loglevel', 'error', '-progress', 'pipe:1', '-nostats'];
@@ -91,9 +99,9 @@ function backdropFilters({ bd, bIdx, hasTop, W, H, fps, base }) {
 }
 
 /** Mode "Susun": 4 video berbeda → 1 video grid. bd = {file, ov}: backdrop gambar sebagai latar, video grid sebagai overlay di atasnya. */
-function buildArgs({ videos, audios, total, layout, profile, enc, audio = true, out, fx = null, fast = false, bd = null }) {
+function buildArgs({ videos, audios, total, layout, profile, enc, audio = true, out, fx = null, fast = false, bd = null, turbo = 0 }) {
   const { w: W, h: H, fps } = prof(profile), L = LAYOUTS[layout] || LAYOUTS.grid, w = W / L.cols, h = H / L.rows;
-  const fxo = applyFx({ fx, region: FX.FULL, W, H, fps, total, audio, baseLabel: 'vbase', fast });
+  const fxo = applyFx({ fx, region: FX.FULL, W, H, fps, total, audio, baseLabel: 'vbase', fast, turbo });
   const hasTop = !bd || bd.ov.on;     // tanpa backdrop video selalu jadi dasar; dengan backdrop, video = overlay (boleh dimatikan)
   const args = [...head];
   let n = 0;
@@ -115,16 +123,16 @@ function buildArgs({ videos, audios, total, layout, profile, enc, audio = true, 
   if (bd) f.push(...backdropFilters({ bd, bIdx, hasTop, W, H, fps, base }));
   if (fxo.needAudio) f.push(...audioGraph(audios, aIdx));
   f.push(...fxo.filters);
-  args.push('-filter_complex', f.join(';'), '-map', `[${fxo.active ? fxo.vlabel : 'vout'}]`);
+  args.push('-filter_complex', addLoops(args, n, fxo, f.join(';')), '-map', `[${fxo.active ? fxo.vlabel : 'vout'}]`);
   if (audio) args.push('-map', fxo.amap);
   args.push(...enc, '-t', total.toFixed(3), out);
   return { args };
 }
 
 /** Mode "Bagi": 1 video 16:9 dibagi 2×2 → ambil 1 bagian (cell 0..3), perbesar ke 16:9, loop sepanjang lagu. bd = {file, ov} (opsional). */
-function buildSplitArgs({ source, cell, audios, total, profile, enc, audio = true, out, fx = null, fast = false, bd = null }) {
+function buildSplitArgs({ source, cell, audios, total, profile, enc, audio = true, out, fx = null, fast = false, bd = null, turbo = 0 }) {
   const { w: W, h: H, fps } = prof(profile), col = cell % 2, row = Math.floor(cell / 2);
-  const fxo = applyFx({ fx, region: FX.FULL, W, H, fps, total, audio, baseLabel: 'vbase', fast });
+  const fxo = applyFx({ fx, region: FX.FULL, W, H, fps, total, audio, baseLabel: 'vbase', fast, turbo });
   const hasTop = !bd || bd.ov.on;
   const args = [...head];
   let n = 0, sIdx = -1;
@@ -138,7 +146,7 @@ function buildSplitArgs({ source, cell, audios, total, profile, enc, audio = tru
   if (bd) f.push(...backdropFilters({ bd, bIdx, hasTop, W, H, fps, base }));
   if (fxo.needAudio) f.push(...audioGraph(audios, aIdx));
   f.push(...fxo.filters);
-  args.push('-filter_complex', f.join(';'), '-map', `[${fxo.active ? fxo.vlabel : 'vout'}]`);
+  args.push('-filter_complex', addLoops(args, n, fxo, f.join(';')), '-map', `[${fxo.active ? fxo.vlabel : 'vout'}]`);
   if (audio) args.push('-map', fxo.amap);
   args.push(...enc, '-t', total.toFixed(3), out);
   return { args };

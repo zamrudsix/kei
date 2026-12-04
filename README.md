@@ -1,7 +1,31 @@
-# poncomodslagu v1.17.5
+# poncomodslagu v1.18.1 (Kualitas asli)
+
+## v1.18.1 — Render tidak lagi mengubah kualitas pengaturan
+Render sekarang memakai pengaturan persis seperti yang kamu set (backdrop, overlay, spectrum, particles, teks):
+- **Mode Brutal tidak lagi memaksa particles ke kualitas Hemat** dan tidak lagi meringankan FFT spectrum. Kualitas particles mengikuti pilihan per layer (Hemat/Normal/Halus). Brutal tetap mempercepat lewat preset encoder, semua core, dan render paralel/berurutan.
+- **⚡ Turbo efek dihapus** (efek setengah resolusi 15 fps + particles loop 16 detik tidak dipakai lagi).
+- **File sementara backdrop kembali ke crf 17** (sebelumnya 20) supaya detail gambar backdrop tidak turun.
+- Overlay, blend, mirror, zoom, dan ukuran tidak disentuh.
+
+## v1.18.0 — ⚡ Turbo efek + render Berurutan
+Video Grid → kotak **Beban** punya dua opsi baru:
+- **⚡ Turbo efek** (khusus pengguna yang efeknya banyak): (1) tiap layer **Particles dirender SEKALI sebagai loop 16 detik** (ujung di-crossfade, sambungan mulus) lalu di-loop sepanjang lagu, dan layer yang sama di 4 bagian grid hanya dirender sekali; (2) **spectrum + particles digabung dan dihitung di ½ resolusi & 15 fps**, lalu diperbesar sekali dan di-blend langsung di YUV (tanpa konversi RGB 720p/1080p penuh). Video/backdrop tetap 30 fps tajam. Aktif untuk lagu ≥ 90 detik.
+  - Ukur di sandbox 2 core, 720p, mode Brutal, 40 dtk: 1 spectrum + 5 particles **0,44× → 2,54× realtime (±5,8× lebih cepat)**; 1 spectrum + 3 particles **0,64× → 3,1× (±4,9×)**. Makin banyak layer particles, makin besar pengaliknya (biaya particles ≈ 0); loop dirender sekali di awal (±5–6 detik CPU per layer) sehingga makin panjang lagunya makin menguntungkan.
+  - Batas bawah: encode+scale dasar ±6,6× realtime pada 2 core; di PC multi-core/GPU angkanya lebih tinggi.
+- **Berurutan (1 per 1)**: di Brutal, video 1 selesai dulu, lalu 2, 3, 4 (semua core untuk 1 video), bukan 4 sekaligus.
+
+
 
 Aplikasi desktop (Electron) untuk membuat lagu dengan Kie.ai Music API. Tema hitam-emas, layout 3 panel
 (Komposer · Library · Detail) dengan pemutar di bawah.
+
+## v1.17.6 — Render lebih cepat lagi (spectrum berwarna) + penanda efek berat
+Hasil pengecekan ulang dengan render ffmpeg sungguhan (pengukuran 1 core, bandingkan rasionya):
+- **Spectrum berwarna 2,4–3,7× lebih cepat**: Rainbow Bars, Fire Bars, Stack LED, Reflection Bars, Curtain Lights, Ridge Lines, Synth Sun, Side Meters. Sebelumnya warna gradasinya dihitung dengan `geq` di SETIAP frame pada resolusi penuh; padahal gradasi itu statis. Sekarang dihitung sekali lalu dikalikan ke bar (hasil identik piksel demi piksel, selisih rata-rata ≤ 0,02 dari 255).
+- Skenario 1080p, mode Brutal: **Rainbow Bars + Salju 0,14× → 0,43× realtime (3,1× lebih cepat)**; Neon Bars + Salju 0,32× → 0,43× (1,35×). Gabungan dengan perbaikan v1.17.5 (particles).
+- **Penanda ⚡berat** di daftar efek untuk yang paling mahal di CPU: particles Kembang Api, Laser Konser, Hyperspace/Warp, Kupu-kupu, Lentera, Serpihan Salju, Daun; spectrum Bass Pulse Ring, Bass Orb, Dot Ring (±2–3× lebih berat dari efek biasa). Tetap bisa dipakai; render saja lebih lama.
+- File sementara backdrop ±30% lebih kecil (crf 17 → 20; hasil akhir di-encode ulang jadi tidak terlihat).
+- Perhitungan: biaya render terbesar tetap di (1) jumlah layer particles, (2) resolusi 1080p (konversi warna + blend layar penuh dikerjakan tiap frame di semua layer efek), (3) video sumber beresolusi sangat besar (4K) yang di-decode ulang oleh tiap bagian grid.
 
 ## v1.17.5 — Render lebih cepat (particles jauh lebih ringan)
 Diukur dengan render ffmpeg sungguhan: penyebab render lambat (termasuk mode Brutal) ternyata **efek Particles**, bukan encoder. Perhitungan posisi partikel (`geq`) memakan ±0,7–1,8 detik CPU untuk tiap 1 detik video, jauh di atas spectrum (±0,3) atau backdrop + overlay (±0,1).
