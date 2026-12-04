@@ -28,13 +28,13 @@ const prof = (k) => PROFILES[k] || PROFILES['720'];
 function encodeArgs({ engine = 'cpu', profile = '720', kf = 2, audio = true, load = 'adem', cores = 4 }) {
   const { kbps, fps } = prof(profile), k = `${kbps}k`, buf = `${kbps * 2}k`, gop = String(Math.round(fps * kf)), adem = load === 'adem', brutal = load === 'brutal';
   const a = [];
-  if (engine === 'nvenc') a.push('-c:v', 'h264_nvenc', '-preset', brutal ? 'p1' : adem ? 'p2' : 'p4', '-rc', 'cbr', '-b:v', k, '-maxrate', k, '-bufsize', buf, '-g', gop, '-forced-idr', '1', ...(brutal ? ['-bf', '0'] : []));
-  else if (engine === 'amf') a.push('-c:v', 'h264_amf', '-usage', 'transcoding', '-quality', adem || brutal ? 'speed' : 'balanced', '-rc', 'cbr', '-b:v', k, '-maxrate', k, '-bufsize', buf, '-g', gop, ...(brutal ? ['-bf', '0'] : []));
-  else if (engine === 'qsv') a.push('-c:v', 'h264_qsv', '-preset', brutal || adem ? 'veryfast' : 'medium', '-b:v', k, '-maxrate', k, '-bufsize', buf, '-g', gop, ...(brutal ? ['-look_ahead', '0', '-bf', '0'] : []));
+  if (engine === 'nvenc') a.push('-c:v', 'h264_nvenc', '-preset', adem ? 'p2' : 'p4', '-rc', 'cbr', '-b:v', k, '-maxrate', k, '-bufsize', buf, '-g', gop, '-forced-idr', '1');
+  else if (engine === 'amf') a.push('-c:v', 'h264_amf', '-usage', 'transcoding', '-quality', adem ? 'speed' : 'balanced', '-rc', 'cbr', '-b:v', k, '-maxrate', k, '-bufsize', buf, '-g', gop);
+  else if (engine === 'qsv') a.push('-c:v', 'h264_qsv', '-preset', adem ? 'veryfast' : 'medium', '-b:v', k, '-maxrate', k, '-bufsize', buf, '-g', gop);
   else {
     // adem = setengah core · cepat = semua core · brutal = semua core (atau jatahnya kalau render paralel) + preset ultrafast
     const threads = adem ? Math.max(1, Math.floor(cores / 2)) : brutal ? Math.max(1, cores) : 0;
-    a.push('-c:v', 'libx264', '-preset', brutal ? 'ultrafast' : 'veryfast', '-b:v', k, '-minrate', k, '-maxrate', k, '-bufsize', buf, '-x264-params', 'nal-hrd=cbr:force-cfr=1', '-g', gop, '-sc_threshold', '0', '-threads', String(threads));
+    a.push('-c:v', 'libx264', '-preset', 'veryfast', '-b:v', k, '-minrate', k, '-maxrate', k, '-bufsize', buf, '-x264-params', 'nal-hrd=cbr:force-cfr=1', '-g', gop, '-sc_threshold', '0', '-threads', String(threads));
   }
   a.push('-force_key_frames', `expr:gte(t,n_forced*${kf})`, '-pix_fmt', 'yuv420p', '-r', String(fps));
   if (adem) a.push('-filter_threads', '2', '-filter_complex_threads', '2');
@@ -68,9 +68,10 @@ function applyFx({ fx, region, W, H, fps, total, audio, baseLabel, hasAudioGraph
   }
   // loop particles pra-render (TURBO): fx.loops = Map(layer -> file). Label diganti indeks input asli oleh pemanggil (lihat addLoops).
   const loopFiles = [], loops = act.map(l => { const fl = fx.loops && fx.loops.get(l); return fl ? `@@LOOP${loopFiles.push(fl) - 1}@@:v` : null; });
-  const g = FX.buildFxGraph({ layers: act, region, W, H, fps, vin: baseLabel, ains: taps, segs: fx.segs || [], total, fontFile: fx.fontFile, textFile: fx.textFile, fast, turbo, loops: loopFiles.length ? loops : null });
+  // kualitas efek SELALU sama di semua mode (Adem/Cepat/Brutal): tanpa kualitas Hemat paksa, tanpa setengah resolusi/15 fps
+  const g = FX.buildFxGraph({ layers: act, region, W, H, fps, vin: baseLabel, ains: taps, segs: fx.segs || [], total, fontFile: fx.fontFile, textFile: fx.textFile, fast: false, turbo: 0, loops: loopFiles.length ? loops : null });   // loop (bila ada) dirender dengan kualitas layer yang sama persis
   // mode brutal: FFT spectrum lebih ringan (jendela 2048, overlap 0.6) -> separuh beban hitung, tampilan nyaris sama
-  filters.push(...(fast ? g.filters.map(x => x.replace(/win_size=4096/g, 'win_size=2048').replace(/overlap=0\.8/g, 'overlap=0.6')) : g.filters));
+  filters.push(...g.filters);
   return { active: true, filters, vlabel: g.vout, amap, needAudio: audio || spec > 0, loopFiles };
 }
 
@@ -117,7 +118,7 @@ function buildArgs({ videos, audios, total, layout, profile, enc, audio = true, 
   const base = fxo.active ? 'vbase' : 'vout', f = [];
   if (hasTop) {
     const slow = bd ? OV.slowPrefix(bd.ov) : '';   // overlay diperlambat: setpts sebelum scale/fps
-    for (let i = 0; i < 4; i++) f.push(`[${i}:v]${slow}scale=${w}:${h}:force_original_aspect_ratio=increase${fast ? ':flags=bilinear' : ''},crop=${w}:${h},setsar=1,fps=${fps},format=yuv420p[v${i}]`);
+    for (let i = 0; i < 4; i++) f.push(`[${i}:v]${slow}scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},setsar=1,fps=${fps},format=yuv420p[v${i}]`);
     f.push(`[v0][v1][v2][v3]xstack=inputs=4:layout=${xstackLayout(layout, w, h, L.cols)}[${bd ? 'vtop' : base}]`);
   }
   if (bd) f.push(...backdropFilters({ bd, bIdx, hasTop, W, H, fps, base }));
@@ -142,7 +143,7 @@ function buildSplitArgs({ source, cell, audios, total, profile, enc, audio = tru
   const bIdx = n;
   if (bd) { args.push('-stream_loop', '-1', '-i', bd.file); n++; }
   const base = fxo.active ? 'vbase' : 'vout', f = [];
-  if (hasTop) f.push(`[${sIdx}:v]${bd ? OV.slowPrefix(bd.ov) : ''}crop=w=trunc(iw/4)*2:h=trunc(ih/4)*2:x=${col}*trunc(iw/4)*2:y=${row}*trunc(ih/4)*2,scale=${W}:${H}:force_original_aspect_ratio=increase:flags=${fast ? 'bilinear' : 'lanczos'},crop=${W}:${H},setsar=1,fps=${fps},format=yuv420p[${bd ? 'vtop' : base}]`);
+  if (hasTop) f.push(`[${sIdx}:v]${bd ? OV.slowPrefix(bd.ov) : ''}crop=w=trunc(iw/4)*2:h=trunc(ih/4)*2:x=${col}*trunc(iw/4)*2:y=${row}*trunc(ih/4)*2,scale=${W}:${H}:force_original_aspect_ratio=increase:flags=lanczos,crop=${W}:${H},setsar=1,fps=${fps},format=yuv420p[${bd ? 'vtop' : base}]`);
   if (bd) f.push(...backdropFilters({ bd, bIdx, hasTop, W, H, fps, base }));
   if (fxo.needAudio) f.push(...audioGraph(audios, aIdx));
   f.push(...fxo.filters);

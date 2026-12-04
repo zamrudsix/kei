@@ -1,13 +1,12 @@
-# poncomodslagu v1.18.1 (Kualitas asli)
+# poncomodslagu v1.18.0 (Turbo)
 
-## v1.18.1 — Render tidak lagi mengubah kualitas pengaturan
-Render sekarang memakai pengaturan persis seperti yang kamu set (backdrop, overlay, spectrum, particles, teks):
-- **Mode Brutal tidak lagi memaksa particles ke kualitas Hemat** dan tidak lagi meringankan FFT spectrum. Kualitas particles mengikuti pilihan per layer (Hemat/Normal/Halus). Brutal tetap mempercepat lewat preset encoder, semua core, dan render paralel/berurutan.
-- **⚡ Turbo efek dihapus** (efek setengah resolusi 15 fps + particles loop 16 detik tidak dipakai lagi).
-- **File sementara backdrop kembali ke crf 17** (sebelumnya 20) supaya detail gambar backdrop tidak turun.
-- Overlay, blend, mirror, zoom, dan ukuran tidak disentuh.
+## v1.18.2 — Loop particles dengan kualitas SAMA
+Turbo lama (setengah resolusi, 15 fps) tetap mati. Gantinya kotak **Loop**: tiap layer particles dihitung sekali dengan kualitas layer yang persis sama dengan render langsung (frame identik, PSNR 58 dB), lalu diulang tiap 16 dtk. Layer yang sama di beberapa bagian dirender sekali. Aktif untuk lagu ≥ 90 dtk, default hidup, bisa dimatikan. Uji 2 core, 720p, spectrum + 3 particles: 0,33× → 1,08× (bagian utama), ±0,76× termasuk persiapan loop pada lagu 100 dtk; makin panjang lagu makin untung.
 
-## v1.18.0 — ⚡ Turbo efek + render Berurutan
+## v1.18.1 — Kualitas render tidak pernah diturunkan
+Render di mode Adem/Cepat/Brutal kini memakai filtergraph IDENTIK: backdrop, overlay, spectrum (FFT penuh), particles (kualitas per layer, tanpa Hemat paksa), teks. Turbo efek dinonaktifkan (setengah resolusi, 15 fps, loop). Brutal tetap memakai semua core, prioritas tinggi, dan render paralel/berurutan; preset encoder sama dengan Cepat. File sementara backdrop kembali crf 17.
+
+## v1.18.0 — ⚡ Turbo efek + render Berurutan (dinonaktifkan di v1.18.1)
 Video Grid → kotak **Beban** punya dua opsi baru:
 - **⚡ Turbo efek** (khusus pengguna yang efeknya banyak): (1) tiap layer **Particles dirender SEKALI sebagai loop 16 detik** (ujung di-crossfade, sambungan mulus) lalu di-loop sepanjang lagu, dan layer yang sama di 4 bagian grid hanya dirender sekali; (2) **spectrum + particles digabung dan dihitung di ½ resolusi & 15 fps**, lalu diperbesar sekali dan di-blend langsung di YUV (tanpa konversi RGB 720p/1080p penuh). Video/backdrop tetap 30 fps tajam. Aktif untuk lagu ≥ 90 detik.
   - Ukur di sandbox 2 core, 720p, mode Brutal, 40 dtk: 1 spectrum + 5 particles **0,44× → 2,54× realtime (±5,8× lebih cepat)**; 1 spectrum + 3 particles **0,64× → 3,1× (±4,9×)**. Makin banyak layer particles, makin besar pengaliknya (biaya particles ≈ 0); loop dirender sekali di awal (±5–6 detik CPU per layer) sehingga makin panjang lagunya makin menguntungkan.

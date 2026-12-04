@@ -927,7 +927,7 @@ setTab(1); setType(type); applyLayout(); updateDots(); renderLibrary(); renderDe
    VIDEO GRID
    ==================================================== */
 const VG_KEY = 'klp.vgrid.v1';
-const vg = Object.assign({ mode: 'split', source: null, cells: [true, true, true, true], shuffle: false, songs: [], videos: [null, null, null, null], layout: 'grid', profile: '720', kf: 2, name: '', dir: '', audio: true, engine: 'gpu', load: 'adem', seq: false, turbo: false }, ls.get(VG_KEY, {}));
+const vg = Object.assign({ mode: 'split', source: null, cells: [true, true, true, true], shuffle: false, songs: [], videos: [null, null, null, null], layout: 'grid', profile: '720', kf: 2, name: '', dir: '', audio: true, engine: 'gpu', load: 'adem', seq: false, turbo: true }, ls.get(VG_KEY, {}));
 const CBR = { '720': '720 · 2500 · 30fps', '1080': '1080 · 6500 · 30fps' };
 let vGpu = null;   // {engine, label, cores} hasil deteksi
 if (!Array.isArray(vg.cells) || vg.cells.length !== 4) vg.cells = [true, true, true, true];
@@ -1027,7 +1027,7 @@ async function detectGpuOnce() { if (vGpu) return; try { vGpu = await window.com
 document.querySelectorAll('#vProfile button').forEach(b => b.onclick = () => { vg.profile = b.dataset.v; saveVG(); renderVOpts(); });
 document.querySelectorAll('#vKf button').forEach(b => b.onclick = () => { vg.kf = Number(b.dataset.v); saveVG(); renderVOpts(); });
 const vTurboEl = document.getElementById('vTurbo');
-if (vTurboEl) { vTurboEl.checked = !!vg.turbo; vTurboEl.onchange = () => { vg.turbo = vTurboEl.checked; saveVG(); }; }
+if (vTurboEl) { vTurboEl.checked = vg.turbo !== false; vTurboEl.onchange = () => { vg.turbo = vTurboEl.checked; saveVG(); }; }
 const vSeqEl = document.getElementById('vSeq');
 if (vSeqEl) { vSeqEl.checked = !!vg.seq; vSeqEl.onchange = () => { vg.seq = vSeqEl.checked; saveVG(); }; }
 document.querySelectorAll('#vLoad button').forEach(b => b.onclick = () => { vg.load = b.dataset.v; saveVG(); renderVOpts(); });
@@ -1129,7 +1129,7 @@ $('vRender').onclick = async () => {
   if (!vg.dir) return vErr('Pilih folder simpan dulu (tombol Browse).');
   vRendering = true; $('vCancel').classList.remove('hidden'); renderVPlaylist();
   try {
-    const opts = { profile: vg.profile, kf: vg.kf, audio: vg.audio, load: vg.load, seq: !!vg.seq, turbo: false, name: vg.name, dir: vg.dir, engine: useGpu() ? vGpu.engine : 'cpu' };
+    const opts = { profile: vg.profile, kf: vg.kf, audio: vg.audio, load: vg.load, seq: !!vg.seq, loop: vg.turbo !== false, name: vg.name, dir: vg.dir, engine: useGpu() ? vGpu.engine : 'cpu' };
     const r = split
       ? await window.composer.renderSplit({
           source: vg.source?.path || null, songs, opts, backdrop: bdPayload(),

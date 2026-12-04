@@ -410,18 +410,20 @@ function makeFx(layers, tmp, segs) {
 // ---- TURBO ----
 // Efek dihitung di 1/2 resolusi + 15 fps lalu digabung (lihat fx.js), dan tiap layer PARTICLES dirender SEKALI sebagai loop 16 detik
 // (ujungnya di-crossfade) lalu di-loop sepanjang lagu. Layer yang sama di beberapa bagian grid hanya dirender sekali (cache).
-const TURBO_FPS = 15, TURBO_MIN_SEC = 90;   // lagu lebih pendek dari ini: hitung langsung saja (loop tidak menghemat)
+const TURBO_MIN_SEC = 90;   // lagu lebih pendek dari ini: hitung langsung saja (loop tidak menghemat)
 async function turboFx(fx, total, opts, tmp, send, cache) {
-  if (!fx || !opts.turbo || total < TURBO_MIN_SEC) return fx;
+  return fx;   // Turbo DIMATIKAN: menurunkan kualitas efek (setengah resolusi, 15 fps, loop). Render selalu memakai pengaturan penuh.
+  // eslint-disable-next-line no-unreachable
+  if (!fx || !opts.loop || total < TURBO_MIN_SEC) return fx;   // loop particles: tiap frame IDENTIK dengan render langsung (resolusi, fps, glow, warna); hanya pola diulang tiap 16 dtk
   const { w: W, h: H, fps } = PROFILES[opts.profile] || PROFILES['720'];
   fx.loops = new Map();
   for (const l of fx.layers) {
     if (l.type !== 'particles') continue;
-    const job = FX.particleLoopJob(l, { W, H, fps, fast: opts.load === 'brutal', turbo: TURBO_FPS });
+    const job = FX.particleLoopJob(l, { W, H, fps, fast: false, turbo: 0 });
     if (!cache.has(job.key)) {
       const out = path.join(tmp, `loop${cache.size}.mkv`);
-      send({ phase: 'Turbo: menyiapkan loop efek particles…', pct: 0 });
-      cache.set(job.key, runFfmpeg(['-y', '-hide_banner', '-loglevel', 'error', '-progress', 'pipe:1', '-nostats', '-filter_complex', job.graph, '-map', '[o]', '-c:v', 'ffv1', '-pix_fmt', 'gbrp', out], job.seconds, (f) => send({ phase: 'Turbo: menyiapkan loop efek particles…', pct: Math.round(f * 100) }), 'cepat').then(() => out));
+      send({ phase: 'Menyiapkan loop particles (sekali saja)…', pct: 0 });
+      cache.set(job.key, runFfmpeg(['-y', '-hide_banner', '-loglevel', 'error', '-progress', 'pipe:1', '-nostats', '-filter_complex', job.graph, '-map', '[o]', '-c:v', 'ffv1', '-pix_fmt', 'gbrp', out], job.seconds, (f) => send({ phase: 'Menyiapkan loop particles (sekali saja)…', pct: Math.round(f * 100) }), 'cepat').then(() => out));
     }
     try { fx.loops.set(l, await cache.get(job.key)); }
     catch (err) { if (renderCanceled) throw err; /* loop gagal: layer ini dihitung langsung (lebih lambat, tetap benar) */ }
@@ -462,10 +464,9 @@ const safeName = (s) => String(s || '').replace(/\.mp4$/i, '').replace(/[<>:"/\\
 // Satu pekerjaan render dengan GPU; kalau GPU gagal (driver/sesi penuh) otomatis ulang dengan CPU
 // onProgress(f, info) dipanggil pemanggil -> bisa digabung kalau beberapa job jalan paralel; cores = jatah core CPU job ini
 async function renderJob({ makeArgs, total, onProgress, opts, state, cores = os.cpus().length, onFallback }) {
-  const brutal = opts.load === 'brutal';
   const attempt = async (engine) => {
     const enc = encodeArgs({ engine, profile: opts.profile, kf: opts.kf, audio: opts.audio, load: opts.load, cores });
-    await runFfmpeg(makeArgs(enc, false), total, onProgress, opts.load);   // v1.18.1: fast SELALU false -> kualitas particles/spectrum persis sesuai pengaturan, tidak diturunkan di mode Brutal
+    await runFfmpeg(makeArgs(enc, false), total, onProgress, opts.load);   // false = filter tidak pernah diturunkan kualitasnya di mode apa pun
   };
   const engine = opts.engine !== 'cpu' && !state.gpuFailed ? opts.engine : 'cpu';
   try { await attempt(engine); }
@@ -491,7 +492,7 @@ function checkOpts(o) {
   o.engine = ['nvenc', 'amf', 'qsv'].includes(o.engine) ? o.engine : 'cpu';
   o.load = ['adem', 'cepat', 'brutal'].includes(o.load) ? o.load : 'adem';
   o.seq = !!o.seq;
-  o.turbo = false;   // v1.18.1: Turbo dimatikan permanen (menurunkan resolusi/fps efek & me-loop particles)
+  o.loop = o.loop !== false;
   return o;
 }
 
@@ -578,7 +579,7 @@ ipcMain.handle('video:renderSplit', async (e, { source, jobs, songs, opts, fx: f
       }
       const fxc = await turboFx(makeFx(fxLayers?.sets?.[cell], tmp, makeSegs(picked, songs, order)), total, opts, tmp, send, loopCache);
       await renderJob({
-        makeArgs: (enc, fast) => buildSplitArgs({ source, cell, audios: picked.map(x => x.file), total, profile: opts.profile, enc, audio: opts.audio, out, fast, bd: bdc, fx: fxc, turbo: opts.turbo ? TURBO_FPS : 0 }).args,
+        makeArgs: (enc, fast) => buildSplitArgs({ source, cell, audios: picked.map(x => x.file), total, profile: opts.profile, enc, audio: opts.audio, out, fast, bd: bdc, fx: fxc, turbo: 0 }).args,
         total, opts, state, cores: perJob,
         onProgress: (f, info) => { frac[k] = f; report(label, conc === 1 ? info : null); },
         onFallback: (err) => send({ phase: err.hang ? 'GPU macet di akhir, diulang dengan CPU…' : 'GPU gagal, pindah ke CPU…', pct: Math.round(frac[k] * 100) })
@@ -627,7 +628,7 @@ ipcMain.handle('video:render', async (e, { songs, videos, layout, opts, fx: fxLa
     const bdc = await prepareBackdrop(backdrop, opts.profile, total, tmp, send);
     const fxc = await turboFx(makeFx(fxLayers?.sets?.[4], tmp, makeSegs(prepared, songs, null)), total, opts, tmp, send, new Map());
     await renderJob({
-      makeArgs: (enc, fast) => buildArgs({ videos: videos || [], bd: bdc, audios: prepared.map(x => x.file), total, layout, profile: opts.profile, enc, audio: opts.audio, out, fast, fx: fxc, turbo: opts.turbo ? TURBO_FPS : 0 }).args,
+      makeArgs: (enc, fast) => buildArgs({ videos: videos || [], bd: bdc, audios: prepared.map(x => x.file), total, layout, profile: opts.profile, enc, audio: opts.audio, out, fast, fx: fxc, turbo: 0 }).args,
       total, opts, state,
       onProgress: (f, info) => send({ phase: 'Merender video…' + speedText(f, info), pct: Math.round(f * 100) }),
       onFallback: (err) => send({ phase: err.hang ? 'GPU macet di akhir, diulang dengan CPU…' : 'GPU gagal, pindah ke CPU…', pct: 0 })
