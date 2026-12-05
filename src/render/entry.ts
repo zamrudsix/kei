@@ -3,7 +3,7 @@
 // proyek poncomod, menjalankan worker (render.worker), lalu menyimpan MP4 ke disk lewat IPC.
 import { AudioAnalyzer } from './analyzer';
 import { SpectrumRenderer } from './features/spectrum/spectrum';
-import { ParticleSystem } from './features/particles/particles';
+import { ParticleSystem, setParticleClock, PARTICLE_STEP_HZ } from './features/particles/particles';
 import type { ProjectConfig, SpectrumConfig, ParticleConfig, TextOverlayItem, VideoOverlayItem, BackgroundItem } from './lib/types/project';
 
 declare const FX: any;
@@ -61,7 +61,8 @@ function particleConfig(l: any): ParticleConfig {
   return {
     enabled: true, preset: l.fx, count: Math.round(60 * (l.den ?? 1) * (l.q === 3 ? 1.5 : l.q === 1 ? 0.6 : 1)), size: 4, speed: l.spd ?? 1,
     color: rainbow ? '#ff3d9a' : palHex(l.color, '#ffffff'), opacity: l.op ?? 1, gravity: 'float',
-    followBeat: l.react !== false, beatSensitivity: l.sens ?? 1, bassSensitivity: 1, trebleSensitivity: 1, glow: true, rainbow
+    followBeat: l.react !== false, beatSensitivity: l.sens ?? 1, bassSensitivity: 1, trebleSensitivity: 1, glow: true, rainbow,
+    area: { x: l.x ?? 0.5, y: l.y ?? 0.5, w: clamp(l.w ?? 1, 0.2, 2) }   // setelan "Area": particles hanya tampil di kotak ini (sama dengan preview)
   } as ParticleConfig;
 }
 function textItems(l: any, r: Region, idx: number, segs: Array<{ title: string; start: number; end: number }>, total: number): TextOverlayItem[] {
@@ -315,20 +316,35 @@ function fakeFreq(t: number) {
   }
   return FREQ;
 }
+const PV_REF_W = 1280, PV_REF_H = 720;   // particles di preview dihitung di resolusi render 720p lalu diperkecil -> ukuran/kecepatan titik sama dengan hasil render
 function drawPreview(c: CanvasRenderingContext2D, w: number, h: number, l: any, t: number) {
   const region: Region = FX.FULL, g = loc(l, region);
-  const fw = clamp(Math.round(w / Math.max(0.08, g.w)), 160, 1920), fh = Math.round(fw * 9 / 16);
-  let st = pv.get(l.id);
+  const isP = l.type === 'particles';
+  const fw = isP ? PV_REF_W : clamp(Math.round(w / Math.max(0.08, g.w)), 160, 1920), fh = isP ? PV_REF_H : Math.round(fw * 9 / 16);
+  let st: any = pv.get(l.id);
   if (!st || st.fw !== fw) {
     const off = document.createElement('canvas'); off.width = fw; off.height = fh;
-    st = { sp: new SpectrumRenderer(), ps: new ParticleSystem(fw, fh), fw, off }; pv.set(l.id, st);
+    st = { sp: new SpectrumRenderer(), ps: new ParticleSystem(fw, fh), fw, off, acc: 0, last: t, primed: false }; pv.set(l.id, st);
   }
   const oc = (st.off as HTMLCanvasElement).getContext('2d')!;
-  oc.clearRect(0, 0, fw, fh);
   const beat = 1 + 0.25 * Math.pow(Math.max(0, Math.sin(t * 7)), 3);
-  if (l.type === 'spectrum') st.sp.render(oc, fw, fh, spectrumConfig(l, region, 0), fakeFreq(t), beat, t);
-  else if (l.type === 'particles') st.ps.updateAndRender(oc, particleConfig(l), beat, true, fakeFreq(t));
-  const sx = g.x * fw - w / 2, sy = g.y * fh - h / 2;
-  c.drawImage(st.off as HTMLCanvasElement, sx, sy, w, h, 0, 0, w, h);
+  if (l.type === 'spectrum') {
+    oc.clearRect(0, 0, fw, fh);
+    st.sp.render(oc, fw, fh, spectrumConfig(l, region, 0), fakeFreq(t), beat, t);
+  } else if (isP) {
+    // langkah simulasi tetap 60/dtk, tidak tergantung refresh rate monitor (dulu tiap frame layar = 1 langkah)
+    const dt = Math.min(0.1, Math.max(0, t - st.last)); st.last = t;
+    st.acc += dt * PARTICLE_STEP_HZ;
+    let n = Math.floor(st.acc); st.acc -= n; if (!st.primed) { n = Math.max(n, 1); st.primed = true; }
+    if (n > 0) {
+      n = Math.min(n, 6);
+      oc.clearRect(0, 0, fw, fh);
+      setParticleClock(t);
+      st.ps.updateAndRender(oc, particleConfig(l), beat, true, fakeFreq(t), n);
+    }
+  }
+  const sx = g.x * fw - (g.w * fw) / 2, sy = g.y * fh - (g.w * fh) / 2;
+  if (isP) c.drawImage(st.off as HTMLCanvasElement, sx, sy, g.w * fw, g.w * fh, 0, 0, w, h);
+  else c.drawImage(st.off as HTMLCanvasElement, g.x * fw - w / 2, g.y * fh - h / 2, w, h, 0, 0, w, h);
 }
 W.PonoRender = { run, cancel, drawPreview, forget: (id: string) => pv.delete(id) };

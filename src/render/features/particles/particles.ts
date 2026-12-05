@@ -22,7 +22,21 @@ const BOKEH_COLORS = ['#67e8f9', '#a78bfa', '#f472b6', '#fde047', '#6ee7b7'];
 
 const PONCO_PARTICLE_PRESET_MAP: Record<string, string> = {"Classic Particle Visualizer": "Bintik (Dust)", "Floating Particles": "floating-dust", "Galaxy Particles": "Galaxy Dust", "Starfield Particles": "Stars", "Firefly Particles": "Ponco Fireflies", "Neon Particle Explosion": "Beat Explosion", "Audio Reactive Particles": "Frequency Swarm", "Circular Particle Ring": "Orbit Pulse", "Particle Waveform": "Waveform Dust", "Particle Spectrum": "Frequency Swarm", "3D Particle Sphere": "Audio Sphere", "Particle Tunnel": "Vortex Particles", "Cosmic Dust Particles": "Galaxy Dust", "Sparkle Particles": "Sparkles", "Snowfall Particles": "Gentle Snow", "Rain Particles": "Hujan Neon", "Fire Particles": "Ponco Fire", "Smoke Particles": "Asap", "Water Bubble Particles": "Rising Bubbles", "Magic Dust Particles": "Ponco Neon Dust", "Glowing Orb Particles": "Audio Sphere", "DNA Particle Animation": "Galaxy Spiral", "Digital Matrix Particles": "Hujan Neon", "Electric Spark Particles": "Ponco Lightning", "Rainbow Particle Flow": "Color Shift Swarm", "Liquid Particle Flow": "Magnetic Flow", "Particle Vortex": "Vortex Particles", "Particle Swarm": "Frequency Swarm", "Meteor Shower Particles": "Meteor Shower", "Holographic Particle Field": "Color Shift Swarm", "Aurora Particle Flow": "Galaxy Spiral", "Plasma Particle Storm": "Beat Explosion", "Golden Dust Particles": "Sparkles", "Cyberpunk Particle Grid": "Ponco Squares", "3D Galaxy Spiral": "Galaxy Spiral", "Magnetic Particle Field": "Magnetic Flow", "Particle Heartbeat": "Bass Pulse", "Neon DNA Helix": "Galaxy Spiral", "Quantum Particle Cloud": "Audio Cloud", "Infinity Particle Loop": "Orbit Pulse"};
 
+// Jam video (detik) untuk efek yang bergantung waktu (mis. pelangi). Dipakai agar render yang lebih cepat dari real-time
+// tetap menghasilkan warna yang sama dengan preview (dulu memakai Date.now()).
+let particleClock = 0;
+export function setParticleClock(sec: number) { particleClock = sec; }
+// Semua mesin particles menghitung gerak PER PANGGILAN dengan asumsi 60 langkah/detik (lihat 1/60 di uniqueParticles).
+export const PARTICLE_STEP_HZ = 60;
+
+let scratchCtx: any = null;
+const getScratch = () => {
+  if (!scratchCtx) scratchCtx = new OffscreenCanvas(1, 1).getContext('2d');
+  return scratchCtx;
+};
+
 export class ParticleSystem {
+  private sig = '';
   particles: Particle[] = [];
   width: number = 1920;
   height: number = 1080;
@@ -151,73 +165,73 @@ export class ParticleSystem {
       vy = (Math.random() - 0.5) * config.speed * scaleFactor;
       color = config.color && config.color !== '#ffffff' ? config.color : '#a855f7';
     } else if (preset === 'Ponco Neon Dust') {
-      p.vx = (Math.random() - 0.5) * 0.4;
-      p.vy = -Math.random() * 0.6;
-      p.size = Math.random() * 2 + 1;
-      p.color = `hsl(${180 + Math.random() * 40}, 100%, 60%)`;
-      (p as any).shape = 'triangle';
+      vx = ((Math.random() - 0.5) * 0.4) * config.speed * scaleFactor;
+      vy = (-Math.random() * 0.6) * config.speed * scaleFactor;
+      size = Math.max(1 * scaleFactor, (Math.random() * 2 + 1) * scaleFactor * (baseSize / (4 * scaleFactor)));
+      color = config.color && config.color !== '#ffffff' ? config.color : `hsl(${180 + Math.random() * 40}, 100%, 60%)`;
+      shape = 'triangle' as any;
     } else if (preset === 'Ponco Fireflies') {
-      p.vx = Math.sin(Math.random() * 6) * 0.3;
-      p.vy = Math.cos(Math.random() * 6) * 0.2;
-      p.size = Math.random() * 3 + 1;
-      p.color = `hsl(${40 + Math.random() * 20}, 100%, 60%)`;
-      (p as any).shape = 'square';
+      vx = (Math.sin(Math.random() * 6) * 0.3) * config.speed * scaleFactor;
+      vy = (Math.cos(Math.random() * 6) * 0.2) * config.speed * scaleFactor;
+      size = Math.max(1 * scaleFactor, (Math.random() * 3 + 1) * scaleFactor * (baseSize / (4 * scaleFactor)));
+      color = config.color && config.color !== '#ffffff' ? config.color : `hsl(${40 + Math.random() * 20}, 100%, 60%)`;
+      shape = 'square' as any;
     } else if (preset === 'Ponco Galaxy Dust') {
-      p.vx = (Math.random() - 0.5) * 0.2;
-      p.vy = (Math.random() - 0.5) * 0.2;
-      p.size = Math.random() * 1.5 + 0.5;
-      p.color = `hsl(${Math.random() * 360}, 80%, 70%)`;
-      (p as any).shape = 'diamond';
+      vx = ((Math.random() - 0.5) * 0.2) * config.speed * scaleFactor;
+      vy = ((Math.random() - 0.5) * 0.2) * config.speed * scaleFactor;
+      size = Math.max(1 * scaleFactor, (Math.random() * 1.5 + 0.5) * scaleFactor * (baseSize / (4 * scaleFactor)));
+      color = config.color && config.color !== '#ffffff' ? config.color : `hsl(${Math.random() * 360}, 80%, 70%)`;
+      shape = 'diamond' as any;
     } else if (preset === 'Ponco Rain Glow') {
-      p.vx = 0;
-      p.vy = Math.random() * 2 + 1;
-      p.size = Math.random() * 1 + 0.5;
-      p.color = `hsl(200, 100%, 60%)`;
-      (p as any).shape = 'line';
+      vx = (0) * config.speed * scaleFactor;
+      vy = (Math.random() * 2 + 1) * config.speed * scaleFactor;
+      size = Math.max(1 * scaleFactor, (Math.random() * 1 + 0.5) * scaleFactor * (baseSize / (4 * scaleFactor)));
+      color = config.color && config.color !== '#ffffff' ? config.color : `hsl(200, 100%, 60%)`;
+      shape = 'line' as any;
     } else if (preset === 'Ponco Spark Burst') {
       const a = Math.random() * Math.PI * 2;
       const s = Math.random() * 2 + 0.5;
-      p.vx = Math.cos(a) * s;
-      p.vy = Math.sin(a) * s;
-      p.size = Math.random() * 2 + 1;
-      p.color = `hsl(${Math.random() * 60}, 100%, 60%)`;
-      (p as any).shape = 'spark';
+      vx = (Math.cos(a) * s) * config.speed * scaleFactor;
+      vy = (Math.sin(a) * s) * config.speed * scaleFactor;
+      size = Math.max(1 * scaleFactor, (Math.random() * 2 + 1) * scaleFactor * (baseSize / (4 * scaleFactor)));
+      color = config.color && config.color !== '#ffffff' ? config.color : `hsl(${Math.random() * 60}, 100%, 60%)`;
+      shape = 'spark' as any;
     } else if (preset === 'Ponco Lightning') {
-      p.vx = (Math.random() - 0.5) * 1;
-      p.vy = Math.random() * 3;
-      p.size = Math.random() * 4 + 2;
-      p.color = `hsl(200, 100%, 80%)`;
-      (p as any).shape = 'lightning';
+      vx = ((Math.random() - 0.5) * 1) * config.speed * scaleFactor;
+      vy = (Math.random() * 3) * config.speed * scaleFactor;
+      size = Math.max(1 * scaleFactor, (Math.random() * 4 + 2) * scaleFactor * (baseSize / (4 * scaleFactor)));
+      color = config.color && config.color !== '#ffffff' ? config.color : `hsl(200, 100%, 80%)`;
+      shape = 'lightning' as any;
     } else if (preset === 'Ponco Snow') {
-      p.vx = (Math.random() - 0.5) * 0.3;
-      p.vy = Math.random() * 0.8 + 0.3;
-      p.size = Math.random() * 3 + 1;
-      p.color = '#ffffff';
-      (p as any).shape = 'snow';
+      vx = ((Math.random() - 0.5) * 0.3) * config.speed * scaleFactor;
+      vy = (Math.random() * 0.8 + 0.3) * config.speed * scaleFactor;
+      size = Math.max(1 * scaleFactor, (Math.random() * 3 + 1) * scaleFactor * (baseSize / (4 * scaleFactor)));
+      color = config.color && config.color !== '#ffffff' ? config.color : '#ffffff';
+      shape = 'snow' as any;
     } else if (preset === 'Ponco Fire') {
-      p.vx = (Math.random() - 0.5) * 0.5;
-      p.vy = -Math.random() * 1.5 - 0.5;
-      p.size = Math.random() * 4 + 2;
-      p.color = `hsl(${Math.random() * 30}, 100%, 50%)`;
-      (p as any).shape = 'fire';
+      vx = ((Math.random() - 0.5) * 0.5) * config.speed * scaleFactor;
+      vy = (-Math.random() * 1.5 - 0.5) * config.speed * scaleFactor;
+      size = Math.max(1 * scaleFactor, (Math.random() * 4 + 2) * scaleFactor * (baseSize / (4 * scaleFactor)));
+      color = config.color && config.color !== '#ffffff' ? config.color : `hsl(${Math.random() * 30}, 100%, 50%)`;
+      shape = 'fire' as any;
     } else if (preset === 'Ponco Triangles') {
-      p.vx = (Math.random() - 0.5) * 0.5;
-      p.vy = -Math.random() * 0.8;
-      p.size = Math.random() * 6 + 3;
-      p.color = `hsl(${Math.random() * 60}, 100%, 55%)`;
-      (p as any).shape = 'triangle';
+      vx = ((Math.random() - 0.5) * 0.5) * config.speed * scaleFactor;
+      vy = (-Math.random() * 0.8) * config.speed * scaleFactor;
+      size = Math.max(1 * scaleFactor, (Math.random() * 6 + 3) * scaleFactor * (baseSize / (4 * scaleFactor)));
+      color = config.color && config.color !== '#ffffff' ? config.color : `hsl(${Math.random() * 60}, 100%, 55%)`;
+      shape = 'triangle' as any;
     } else if (preset === 'Ponco Squares') {
-      p.vx = (Math.random() - 0.5) * 0.4;
-      p.vy = Math.random() * 0.6;
-      p.size = Math.random() * 5 + 2;
-      p.color = `hsl(${180 + Math.random() * 40}, 100%, 55%)`;
-      (p as any).shape = 'square';
+      vx = ((Math.random() - 0.5) * 0.4) * config.speed * scaleFactor;
+      vy = (Math.random() * 0.6) * config.speed * scaleFactor;
+      size = Math.max(1 * scaleFactor, (Math.random() * 5 + 2) * scaleFactor * (baseSize / (4 * scaleFactor)));
+      color = config.color && config.color !== '#ffffff' ? config.color : `hsl(${180 + Math.random() * 40}, 100%, 55%)`;
+      shape = 'square' as any;
     } else if (preset === 'Ponco Diamonds') {
-      p.vx = (Math.random() - 0.5) * 0.3;
-      p.vy = (Math.random() - 0.5) * 0.3;
-      p.size = Math.random() * 5 + 2;
-      p.color = `hsl(${280 + Math.random() * 40}, 100%, 60%)`;
-      (p as any).shape = 'diamond';
+      vx = ((Math.random() - 0.5) * 0.3) * config.speed * scaleFactor;
+      vy = ((Math.random() - 0.5) * 0.3) * config.speed * scaleFactor;
+      size = Math.max(1 * scaleFactor, (Math.random() * 5 + 2) * scaleFactor * (baseSize / (4 * scaleFactor)));
+      color = config.color && config.color !== '#ffffff' ? config.color : `hsl(${280 + Math.random() * 40}, 100%, 60%)`;
+      shape = 'diamond' as any;
     } else if (preset === 'Meteor Shower') {
       size = Math.max(2 * scaleFactor, (Math.random() * 0.7 + 0.3) * baseSize);
       vx = -Math.abs((Math.random() * 2.5 + 2) * config.speed * scaleFactor);
@@ -286,7 +300,7 @@ export class ParticleSystem {
     p.vy = vy;
     p.size = size;
     p.baseSize = size;
-    p.alpha = Math.random() * (config.opacity ?? 0.8) + 0.2;
+    p.alpha = Math.random() * 0.8 + 0.2;   // opasitas diterapkan sekali saat menggambar (dulu terhitung 2x & basi)
     p.color = color;
     p.rotation = rotation;
     p.vRot = vRot;
@@ -312,7 +326,35 @@ export class ParticleSystem {
   }
 
 
+  /**
+   * steps = berapa langkah simulasi per frame yang digambar (60 / fps video). Langkah awal digambar ke kanvas 1×1
+   * (terpotong, murah) sehingga hanya hasil akhir yang tampil, tetapi kecepatan gerak sama dengan preview 60 Hz.
+   * config.area = kotak "Area" layer (pusat x,y dan lebar w dalam pecahan frame; tinggi = w × tinggi frame): particles dipotong ke kotak itu.
+   */
   updateAndRender(
+    ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+    config: ParticleConfig,
+    rawBeatFactor: number = 1.0,
+    isMoving: boolean = true,
+    audioBands?: Uint8Array,
+    steps: number = 1
+  ) {
+    if (!config.enabled) return;
+    for (let i = 1; i < steps; i++) this.renderStep(getScratch(), config, rawBeatFactor, isMoving, audioBands);
+    const a = (config as any).area as { x: number; y: number; w: number } | undefined;
+    if (a && a.w < 0.999) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect((a.x - a.w / 2) * this.width, (a.y - a.w / 2) * this.height, a.w * this.width, a.w * this.height);
+      ctx.clip();
+      this.renderStep(ctx, config, rawBeatFactor, isMoving, audioBands);
+      ctx.restore();
+    } else {
+      this.renderStep(ctx, config, rawBeatFactor, isMoving, audioBands);
+    }
+  }
+
+  private renderStep(
     ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
     config: ParticleConfig,
     rawBeatFactor: number = 1.0,
@@ -331,7 +373,9 @@ export class ParticleSystem {
       return;
     }
 
-    if (this.particles.length !== config.count || this.currentPreset !== config.preset) {
+    const sig = `${config.preset}|${config.count}|${config.speed}|${config.size}|${config.color}|${config.gravity}`;
+    if (this.particles.length !== config.count || this.currentPreset !== config.preset || this.sig !== sig) {
+      this.sig = sig;
       this.init(config);
     }
 
@@ -354,7 +398,7 @@ export class ParticleSystem {
 
     ctx.save();
     if (config.glow) { ctx.shadowBlur = 10 * scaleFactor; ctx.shadowColor = config.color || '#38bdf8'; }
-    if (config.rainbow) { ctx.filter = `hue-rotate(${Math.floor(Date.now() / 30) % 360}deg)`; }
+    if (config.rainbow) { ctx.filter = `hue-rotate(${Math.floor(particleClock * 1000 / 30) % 360}deg)`; }
 
     // When paused, temporarily zero out velocities so NO particles advance their coordinates!
     let savedVelocities: Float32Array | null = null;

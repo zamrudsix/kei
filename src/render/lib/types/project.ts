@@ -213,6 +213,7 @@ export interface ParticleConfig {
   trebleSensitivity?: number;
   glow?: boolean;
   rainbow?: boolean;
+  area?: { x: number; y: number; w: number };
 }
 
 export type SpectrumStyle = 

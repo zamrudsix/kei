@@ -14,7 +14,7 @@ import {
   InputVideoTrack,
 } from 'mediabunny';
 import { registerAacEncoder } from '@mediabunny/aac-encoder';
-import { ParticleSystem } from './features/particles/particles';
+import { ParticleSystem, setParticleClock, PARTICLE_STEP_HZ } from './features/particles/particles';
 import { SpectrumRenderer } from './features/spectrum/spectrum';
 import { textOverlayManager } from './features/texts/textOverlay';
 import { computeOverlayTransition } from './lib/utils/transition';
@@ -794,8 +794,12 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
         }
 
         // 6. Render Layers (Particles, Spectrum)
+        // Mesin particles bergerak 60 langkah/dtk (sama dengan preview); video 30 fps -> 2 langkah per frame supaya
+        // kecepatan hasil render = kecepatan di preview. Area layer memotong particles (config.area).
+        setParticleClock(currentTime);
+        const pSteps = Math.max(1, Math.round(PARTICLE_STEP_HZ / fps));
         for (let pIdx = 0; pIdx < particleSystems.length; pIdx++) {
-          particleSystems[pIdx].updateAndRender(ctx, particleList[pIdx], rawBeatFactor, true, currentFreq);
+          particleSystems[pIdx].updateAndRender(ctx, particleList[pIdx], rawBeatFactor, true, currentFreq, pSteps);
         }
         if (project.overlays.spectrums && project.overlays.spectrums.length > 0) {
           for (let sIdx = 0; sIdx < project.overlays.spectrums.length; sIdx++) {

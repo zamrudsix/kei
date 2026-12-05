@@ -1,3 +1,15 @@
+# poncomodslagu v1.19.5
+
+## v1.19.5 — Particles (bintik) di hasil render = setelan & preview
+- **Area diabaikan di render → diperbaiki.** Slider *Area* kini memotong particles ke kotak layer, sama seperti preview (dulu bintik tersebar di seluruh frame).
+- **Kecepatan setengah di render → diperbaiki.** Mesin particles bergerak 60 langkah/detik, tetapi video 30 fps hanya memanggilnya 1× per frame. Kini render menjalankan langkah sesuai 60/fps, jadi kecepatan = preview. Preview juga tidak lagi tergantung refresh rate monitor.
+- **Ukuran titik** di preview dihitung di resolusi render (720p) lalu diperkecil, jadi ukuran relatif sama dengan hasil akhir.
+- **Slider Kecepatan / Warna** kini langsung berlaku (dulu hanya saat partikel dibuat ulang).
+- **Opasitas** kini linear (dulu terhitung 2× sehingga hasil lebih pucat dari setelan).
+- **Preset Ponco** (Fire, Snow, Lightning, dst.) tidak lagi tertimpa nilai default; ukuran, kecepatan, dan warna mengikuti setelan.
+- **Pelangi** memakai jam video, bukan jam sistem, sehingga warnanya sama walau render lebih cepat dari real-time.
+- Diuji di Chromium: Area memotong 100%, rasio kecepatan 2,00×, opasitas 0,5 → alpha 128/255, tanpa error di 14 preset.
+
 # poncomodslagu v1.19.4
 
 ## v1.19.4 — Spectrum benar-benar tampil di video + hasil render = setingan
