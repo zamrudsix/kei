@@ -601,8 +601,9 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
             height,
             bitrate: videoBitrate || (width <= 1280 ? 8_000_000 : 14_000_000),
             framerate: fps,
-            hardwareAcceleration: 'prefer-hardware',
-          });
+            bitrateMode: project.exportSettings.bitrateMode === 'constant' ? 'constant' : 'variable',
+            hardwareAcceleration: 'prefer-software',   // sama dengan configure() di bawah, supaya profil yang dipilih benar-benar didukung
+          } as any);
           if (support.supported) {
             configuredCodec = codec;
             break;
@@ -731,6 +732,16 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
         ctx.fillStyle = '#0a0a0c';
         ctx.fillRect(0, 0, width, height);
 
+        // Mirror otomatis backdrop (hanya latar yang dibalik; overlay/teks/efek tidak): off | immediate | after-minutes | alternating
+        const bgMir: any = (project.background as any)?.mirror;
+        let bgFlip = false;
+        if (bgMir && bgMir.mode && bgMir.mode !== 'off') {
+          if (bgMir.mode === 'immediate') bgFlip = true;
+          else if (bgMir.mode === 'after-minutes') bgFlip = currentTime >= (bgMir.min ?? 1) * 60;
+          else if (bgMir.mode === 'alternating') bgFlip = Math.floor(currentTime / Math.max(1, bgMir.iv ?? 30)) % 2 === 1;
+        }
+        ctx.save();
+        if (bgFlip) { ctx.translate(width, 0); ctx.scale(-1, 1); }
         await drawBackground(
           ctx,
           width,
@@ -744,6 +755,7 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
           videoDurationsMap,
           videoDecoders
         );
+        ctx.restore();
 
         // 4. Render Video Overlays
         await drawVideoOverlays(

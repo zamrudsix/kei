@@ -26,7 +26,7 @@ const BG_TRANSITION: Record<string, string> = {
   wipeleft: 'slide-left', circleopen: 'zoom', zoomin: 'zoom', pixelize: 'crossfade', radial: 'crossfade', random: 'crossfade', cut: 'cut'
 };
 const BG_MOTION: Record<string, string> = {
-  random: 'random', kenburns: 'ken-burns', zoomin: 'zoom-in', zoomout: 'zoom-out', panleft: 'pan-left', panright: 'pan-right', panup: 'pan-up', pandown: 'pan-down', float: 'random', none: 'none', still: 'none'
+  random: 'random', kenburns: 'ken-burns', zoomin: 'zoom-in', zoomout: 'zoom-out', panleft: 'pan-left', panright: 'pan-right', panup: 'pan-up', pandown: 'pan-down', float: 'wobble', none: 'none', still: 'none'
 };
 
 const mediaUrl = (p: string) => 'ponco-media://f/' + encodeURIComponent(String(p).replace(/\\/g, '/'));
@@ -126,7 +126,9 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
   const segs: Array<{ title: string; start: number; end: number }> = [];
   { let t = 0; spec.order.forEach((i, k) => { const d = parts[k].length / sampleRate; segs.push({ title: spec.songs[i].title || '', start: t, end: t + d }); t += d; }); }
 
-  const region: Region = spec.cell == null ? FX.FULL : FX.REGIONS[spec.cell];
+  // Koordinat layer di UI = koordinat stage (mode Bagi 2×2: stage = 1 cell penuh, video sudah di-crop ke cell itu),
+  // jadi TIDAK ada konversi region 2×2. (Bug lama: memakai FX.REGIONS[cell] -> spectrum/teks/particles bergeser & keluar layar.)
+  const region: Region = FX.FULL;
   const layers = (FX.sanitizeLayers((fx && fx.sets && fx.sets[spec.cell == null ? 4 : spec.cell]) || []) as any[]).filter((l) => l.on !== false);
   const act = FX.activeLayers(layers, region) as any[];
 
@@ -157,7 +159,8 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
     type: items.length > 1 ? 'multi-image' : 'single-image', items,
     transition: (BG_TRANSITION[bd?.transition] || 'crossfade'), transitionDuration: bd ? Math.min(bd.fade || 1, (bd.sec || 8) / 2) : 1,
     scaleMode: bd?.scale || 'cover', brightness: bd?.bright ?? 1, followBeat: false, beatSensitivity: 1,
-    motionEffect: (BG_MOTION[bd?.motion] || 'random'), motionIntensity: bd?.motionI ?? 1
+    motionEffect: (BG_MOTION[bd?.motion] || 'random'), motionIntensity: bd?.motionI ?? 1,
+    mirror: bd && bd.mirror && MIRROR[bd.mirror.mode] ? { mode: MIRROR[bd.mirror.mode], min: clamp(Number(bd.mirror.min) || 1, 0.5, 60), iv: clamp(Number(bd.mirror.iv) || 30, 5, 600) } : { mode: 'off', min: 1, iv: 30 }
   };
 
   const videoBlobs: Record<string, Blob> = {};

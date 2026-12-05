@@ -1,3 +1,12 @@
+# poncomodslagu v1.19.4
+
+## v1.19.4 — Spectrum benar-benar tampil di video + hasil render = setingan
+- **Spectrum tidak terlihat di hasil video → diperbaiki (akar masalah sebenarnya).** Di mode **Bagi 2×2**, preview menampilkan 1 cell penuh, jadi posisi/ukuran semua layer efek (Spectrum, Particles, Teks) adalah koordinat *per-cell*. `entry.ts` keliru mengubahnya seolah koordinat seluruh grid 2×2 (`FX.REGIONS[cell]`): layer default Spectrum (y = 0,82) jatuh di y = 1,64 pada Cell 1/2 (di luar layar), di Cell 3/4 bergeser ke tepi, ukurannya 2× lebih besar, dan Teks/Particles ikut meleset. Kini render memakai koordinat yang sama dengan preview (`FX.FULL`) untuk semua cell dan mode Susun 4 video. Diuji dengan menjalankan worker render asli di Chromium: spectrum, teks, particles, dan crawling tampil di posisi & ukuran yang diset.
+- **Mirror otomatis backdrop sekarang ikut ke render** (Mati / Bolak-balik tiap N detik / Dibalik setelah N menit / Langsung dibalik). Dulu hanya terlihat di preview. Hanya latar yang dibalik; overlay video, teks, spectrum, particles tidak.
+- **Gerak backdrop "Melayang"** kini memakai gerak *wobble* (sebelumnya jatuh ke Acak).
+- **Encoder**: pengecekan dukungan codec memakai mode yang sama dengan encoder sebenarnya (software + CBR/VBR sesuai pengaturan), sehingga profil H.264 yang dipilih pasti bisa dipakai pada resolusi/bitrate yang diset.
+- Layer Spectrum/Particles baru kini langsung memakai preset pertama yang valid (bukan id lama `neon-bars` / `snow`).
+
 # poncomodslagu v1.19.3
 
 ## v1.19.3 — Teks tanpa batas, warna bebas, potong durasi lagu

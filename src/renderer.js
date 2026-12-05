@@ -1436,8 +1436,8 @@ const fxStageEl = () => $('fxStage');
 function fxNew(type) {
   const base = { id: uid(), type, on: true, color: 'auto', op: 1, sens: 1 };
   const n = fxSet().length;
-  if (type === 'spectrum') return { ...base, fx: 'neon-bars', x: 0.5, y: 0.82, w: 0.5, glow: true };
-  if (type === 'particles') return { ...base, fx: 'snow', x: 0.5, y: 0.5, w: 1, q: 2, den: 1, spd: 1, react: true };
+  if (type === 'spectrum') return { ...base, fx: FX.SPECTRUMS[0].id, x: 0.5, y: 0.82, w: 0.5, glow: true };
+  if (type === 'particles') return { ...base, fx: FX.PARTICLES[0].id, x: 0.5, y: 0.5, w: 1, q: 2, den: 1, spd: 1, react: true };
   return { ...base, type: 'text', text: 'PONCO', font: 'impact', size: 0.1, color: 'gold', style: 'neon', anim: 'static', useTitle: false, react: false, x: 0.5, y: 0.2 + (n % 3) * 0.1, w: 0.3 };
 }
 
