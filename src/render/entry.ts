@@ -139,7 +139,8 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
 
   // ---- backdrop (gambar) + overlay (video)
   const bd = backdrop && backdrop.on ? backdrop : null;
-  const ov = OV.sanitize(backdrop && backdrop.overlay);
+  // Panel & preview overlay hanya aktif bila backdrop gambar hidup; tanpa backdrop, setelan overlay lama (chroma/mirror/kecepatan/blend) TIDAK boleh ikut ke render.
+  const ov = bd ? OV.sanitize(backdrop && backdrop.overlay) : OV.sanitize({ on: true });
   const items: BackgroundItem[] = [];
   const imageBlobs: Record<string, Blob> = {};
   if (bd) {
@@ -180,8 +181,10 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
       const cell = spec.cell as number, id = 'ov0';
       videoBlobs[id] = args._srcBlob;
       const sz = args._srcSize;
-      const crop = { x: (cell % 2) * 0.5, y: Math.floor(cell / 2) * 0.5, width: 0.5, height: 0.5 };
-      const cw = sz.w * 0.5;
+      // Sama dengan preview: video di-cover dulu ke bingkai 16:9, baru dibagi 2×2 (untuk video non-16:9 hasilnya beda bila dibalik urutannya)
+      const sa = sz.w / sz.h, ta = prof.w / prof.h;
+      const vw = sa > ta ? ta / sa : 1, vh = sa > ta ? 1 : sa / ta, x0 = (1 - vw) / 2, y0 = (1 - vh) / 2;
+      const crop = { x: x0 + (cell % 2) * 0.5 * vw, y: y0 + Math.floor(cell / 2) * 0.5 * vh, width: 0.5 * vw, height: 0.5 * vh };
       const over: any = { crop };
       if (!(ov.full || !bd)) over.box = { w: ov.scale, h: ov.scale };   // sama dengan preview: kotak scale × scale dari frame
       overlayVideos.push(overlayCommon(id, over) as any);

@@ -1139,8 +1139,11 @@ function renderWorkerChromaKey(
   const targetG = parseInt(chroma.color.slice(3, 5), 16) || 255;
   const targetB = parseInt(chroma.color.slice(5, 7), 16) || 0;
 
-  const simThreshold = (chroma.similarity || 0.4) * 255;
-  const smooth = (chroma.smoothness || 0.1) * 255;
+  // Toleransi & kehalusan = pecahan jarak RGB maksimum (255·√3), sama dengan colorkey ffmpeg yang dulu dipakai
+  // (dulu ×255 saja -> 30% hanya setara ±17%, jauh lebih lemah dari setelan).
+  const MAXD = 255 * Math.sqrt(3);
+  const simThreshold = (chroma.similarity ?? 0.3) * MAXD;
+  const smooth = Math.max(1e-6, (chroma.smoothness ?? 0.1) * MAXD);
 
   for (let i = 0; i < data.length; i += 4) {
     const r = data[i];

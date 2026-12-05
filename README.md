@@ -1,3 +1,11 @@
+# poncomodslagu v1.19.6
+
+## v1.19.6 — Overlay video di render = setelan
+- **Tanpa backdrop, setelan overlay lama tidak lagi ikut render.** Panel Overlay hanya aktif bila backdrop gambar hidup; dulu chroma key / mirror / kecepatan / blend / opacity yang tersisa di penyimpanan tetap dipakai render walau tidak terlihat di UI.
+- **Chroma key: Toleransi & Kehalusan kini sesuai persen yang diset.** Dulu jarak warna dibagi 255 (bukan 255·√3), jadi Toleransi 30% hanya bekerja ±17%. Diuji: warna berjarak 101 dari kunci → tidak terhapus di 20%, terhapus di 30%.
+- **Bagi 2×2 untuk video non-16:9**: urutan potong disamakan dengan preview (cover ke 16:9 dulu, baru dibagi 4).
+- Diuji di Chromium memakai fungsi gambar overlay asli: posisi/ukuran kotak, opacity 50% → 128, blend Screen, mirror langsung & bolak-balik, chroma, dan crop cell semuanya sesuai.
+
 # poncomodslagu v1.19.5
 
 ## v1.19.5 — Particles (bintik) di hasil render = setelan & preview

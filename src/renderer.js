@@ -1312,7 +1312,7 @@ function renderOv() {
   fx('ovY', Math.round(o.y * 100)); $('ovYVal').textContent = Math.round(o.y * 100) + '%';
   fx('ovSc', Math.round(o.scale * 100)); $('ovScVal').textContent = Math.round(o.scale * 100) + '%';
   $('ovHint').textContent = (ck ? 'Chroma key aktif: blend dikunci “Normal” (chroma memakai transparansi). ' : 'Screen menyembunyikan hitam, Multiply menyembunyikan putih. ') +
-    'Di preview: seret bingkai emas untuk menggeser, tarik sudutnya (atau scroll) untuk mengubah ukuran, klik 2× untuk layar penuh. Preview memperlihatkan blend, opacity, ukuran/posisi, dan mirror “langsung”; chroma key serta mirror terjadwal hanya terlihat di render — cek lewat “Preview hasil asli”.';
+    'Di preview: seret bingkai emas untuk menggeser, tarik sudutnya (atau scroll) untuk mengubah ukuran, klik 2× untuk layar penuh. Preview memperlihatkan blend, opacity, ukuran/posisi, dan mirror “langsung”; chroma key serta mirror terjadwal hanya terlihat di hasil render (tidak ada di preview kotak); nilainya sama persis dengan yang diset di sini.';
 }
 /* masukkan video OVERLAY langsung dari kotak Overlay (backdrop = gambar, overlay = video) */
 function renderOvSrc() {
