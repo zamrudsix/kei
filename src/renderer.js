@@ -208,7 +208,7 @@ function applyLayout() {
 }
 document.querySelectorAll('#methodSwitch button').forEach(b => b.onclick = () => { method = b.dataset.method; applyLayout(); saveDraft(); });
 function setMode(m) {
-  m = 'create';   // fitur Cover Lagu dinonaktifkan
+  m = 'create';   // v1.19.7: fitur Cover Lagu dinonaktifkan
   if (view !== 'compose') showView('compose');
   if (m !== mode) { forms[mode] = captureForm(); mode = m; applyForm(forms[m]); }   // tiap mode punya isian sendiri
   applyLayout(); renderSource(); saveDraft();
@@ -822,8 +822,8 @@ $('libList').addEventListener('click', async (e) => {
   select(t.id);
 });
 function loadIntoForm(t) {
-  const cover = t.kind === 'cover';
-  const target = cover ? 'cover' : 'create';
+  const cover = false;   // v1.19.7: Cover Lagu dinonaktifkan -> riwayat cover dibuka sebagai lagu biasa
+  const target = 'create';
   if (target !== mode) { forms[mode] = captureForm(); mode = target; applyForm(forms[target]); }
   if (cover) method = t.method === 'cover' ? 'cover' : 'vocals';
   setGender(t.gender || 'm'); setType(t.instrumental ? 'instrumental' : 'vocal');
@@ -1146,8 +1146,8 @@ $('vRender').onclick = async () => {
   const songs = vg.songs.filter(vRes).map(e => { const t = vRes(e), lim = e.limit > 0 ? { limit: e.limit } : {}; return t.path ? { path: t.path, title: t.title, ...lim } : { url: t.url, title: t.title, ...lim }; });
   const split = vg.mode === 'split';
   if (!songs.length) return vErr('Tambahkan minimal 1 lagu ke playlist.');
-  if (split && !vg.source && !bdNoVideo()) return vErr('Pilih video sumber dulu (atau aktifkan backdrop gambar dan matikan overlay video).');
-  if (!split && !vg.videos.some(Boolean) && !bdNoVideo()) return vErr('Pilih minimal 1 video (atau aktifkan backdrop gambar dan matikan overlay video).');
+  if (split && !vg.source && !bdNoVideo()) return vErr('Pilih video sumber dulu.');
+  if (!split && !vg.videos.some(Boolean) && !bdNoVideo()) return vErr('Pilih minimal 1 video.');
   if (!vg.dir) return vErr('Pilih folder simpan dulu (tombol Browse).');
   vRendering = true; $('vCancel').classList.remove('hidden'); renderVPlaylist();
   try {
@@ -1174,7 +1174,7 @@ vg.bd.mirror = Object.assign({ mode: 'off', min: 1, iv: 30 }, vg.bd.mirror && ty
 if (!vg.bd.ov || typeof vg.bd.ov !== 'object') vg.bd.ov = vg.bd.mode === 'mix' ? { on: true, op: Math.max(0.05, 1 - (Number(vg.bd.mix) || 0.5)) } : { on: false };
 vg.bd.ov = OV.sanitize(vg.bd.ov); delete vg.bd.mode; delete vg.bd.mix;
 const bdIsQuad = (f) => !!(f && (f.quad || /· (kiri|kanan) (atas|bawah)$/.test(f.name || '')));
-function bdActive() { return false; }   // backdrop gambar dinonaktifkan (panel Backdrop & Overlay disembunyikan)
+function bdActive() { return false; }   // v1.19.7: Backdrop gambar dinonaktifkan (video sumber kembali jadi dasar)
 function bdNoVideo() { return bdActive() && !vg.bd.ov.on; }   // hanya backdrop: video sumber tidak dipakai
 function bdPayload() { const b = vg.bd; return bdActive() ? { on: true, files: b.files.map(f => f.path), sec: b.sec, fade: b.fade, transition: b.transition, shuffle: b.shuffle, motion: b.motion, motionI: b.motionI, bright: b.bright, scale: b.scale, zoom: b.zoom, mirror: b.mirror, overlay: b.ov } : null; }
 let bdTimer = null;
