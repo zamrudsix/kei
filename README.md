@@ -1,10 +1,16 @@
-# poncomodslagu v1.19.8
+# poncomodslagu v1.19.9
 
-## v1.19.8 — Rilis ulang (tag v1.19.7 sudah terpakai)
-- Isi sama dengan v1.19.7: Backdrop/Overlay dan menu Cover Lagu dihilangkan; hanya nomor versi yang dinaikkan.
+## v1.19.9 — Render lebih tahan error (anti-menggantung, chroma, audio)
+- **Tombol Batal tidak lagi membuat render menggantung.** Worker render dihentikan tetapi promise penantian di jendela utama tidak pernah selesai, sehingga status "merender" tersangkut dan tombol tidak kembali normal. Kini Batal langsung menyelesaikan proses, file setengah jadi dibuang, dan worker juga berhenti sendiri di tengah loop frame.
+- **Encoder error tidak lagi membuat render macet di tengah jalan.** Saat antrean encoder penuh, render menunggu antrean turun; kalau encoder error di saat itu, penantian tidak pernah dibangunkan. Kini penantian dibangunkan dan pesan error asli encoder ditampilkan.
+- **Error audio tidak lagi ditelan.** Dulu bila encode audio gagal, video tetap selesai tanpa suara atau file tidak tertutup rapi. Kini render berhenti segera (tidak menunggu sampai frame terakhir) dengan pesan "Gagal meng-encode audio".
+- **Chroma key warna biru / merah / hitam salah terbaca.** Komponen hijau bernilai 0 dibaca sebagai 255 (mis. #0000ff menjadi cyan). Kini warna dibaca benar, termasuk format #rgb.
+- **Analisis audio tidak lagi membekukan jendela** pada lagu panjang; progres kini bergerak.
+- **Penulisan file hasil render** menulis ulang sampai seluruh potongan tuntas (writeSync boleh menulis sebagian).
+- Kanvas render tidak lagi memakai mode `desynchronized` (tidak berguna untuk render offline dan bisa membuat frame sobek di sebagian GPU).
+- Catatan: nomor 1.19.7 dan 1.19.8 dilewati; versi ini melanjutkan langsung dari 1.19.6.
 
-## v1.19.7 — Backdrop & Cover Lagu dihilangkan
-- Panel **Backdrop · latar gambar** (beserta **Overlay**, yang hanya berguna di atas backdrop) dan menu **Cover Lagu** disembunyikan dari tampilan. Backdrop dipaksa mati di render walau pengaturan lama masih tersimpan; video sumber kembali menjadi dasar video seperti biasa. Menu Buat Lagu tetap ada; riwayat lagu cover lama dibuka sebagai lagu biasa.
+# poncomodslagu v1.19.6
 
 ## v1.19.6 — Overlay video di render = setelan
 - **Tanpa backdrop, setelan overlay lama tidak lagi ikut render.** Panel Overlay hanya aktif bila backdrop gambar hidup; dulu chroma key / mirror / kecepatan / blend / opacity yang tersisa di penyimpanan tetap dipakai render walau tidak terlihat di UI.

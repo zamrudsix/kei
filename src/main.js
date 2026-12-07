@@ -582,7 +582,8 @@ ipcMain.handle('out:open', async (_e, { dir, name }) => {
 });
 ipcMain.handle('out:chunk', async (_e, id, chunk) => {
   const o = outFiles.get(id); if (!o) throw new Error('Berkas keluaran tidak terbuka.');
-  fs.writeSync(o.fd, Buffer.from(chunk.buffer ? chunk : new Uint8Array(chunk)));
+  const buf = Buffer.from(chunk.buffer ? chunk : new Uint8Array(chunk));
+  for (let off = 0; off < buf.length;) off += fs.writeSync(o.fd, buf, off, buf.length - off);   // writeSync boleh menulis sebagian: ulangi sampai tuntas
   return true;
 });
 ipcMain.handle('out:close', async (_e, id, keep) => {

@@ -421,13 +421,18 @@ interface RenderRequest {
 }
 
 
+let cancelRequested = false;
+
 self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => {
   if (e.data.type === 'CANCEL') {
+    // Dulu hanya membalas CANCELLED tanpa menghentikan apa pun; kini loop render memeriksa flag ini tiap frame.
+    cancelRequested = true;
     self.postMessage({ type: 'CANCELLED' });
     return;
   }
 
   if (e.data.type === 'START_RENDER') {
+    cancelRequested = false;
     const { 
       project, 
       frequencyFrames: passedFrequencyFrames, 
@@ -482,7 +487,7 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
 
     // Hardware-accelerated OffscreenCanvas
     const canvas = new OffscreenCanvas(width, height);
-    const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
+    const ctx = canvas.getContext('2d', { alpha: false });   // tanpa 'desynchronized': render offline tidak butuh latensi rendah, dan mode itu bisa membuat frame sobek di beberapa GPU
     if (!ctx) {
       self.postMessage({ type: 'ERROR', message: 'Failed to get OffscreenCanvas 2D context' });
       return;
@@ -564,6 +569,7 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
 
     let encoderError: any = null;
     let encodedVideoPacketsCount = 0;
+    let queueDrainResolver: (() => void) | null = null;
 
     // WebCodecs VideoEncoder with Hardware Acceleration & low-latency mode
     const videoEncoder = new VideoEncoder({
@@ -583,6 +589,8 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
       },
       error: (e) => {
         encoderError = e;
+        // Bangunkan loop yang menunggu antrean encoder; encoder yang error tidak akan pernah memicu ondequeue lagi (dulu: render menggantung selamanya).
+        if (queueDrainResolver) { const r = queueDrainResolver; queueDrainResolver = null; r(); }
       },
     });
 
@@ -636,7 +644,6 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
     console.log(`[Encoder] mode=${useCBR ? 'CBR' : 'VBR'} bitrate=${((videoBitrate || defaultBitrate)/1_000_000).toFixed(1)}Mbps`);
 
     // Setup zero-latency ondequeue backpressure to prevent VRAM overflow while keeping pipeline saturated
-    let queueDrainResolver: (() => void) | null = null;
     videoEncoder.ondequeue = () => {
       const threshold = isMac ? 6 : 4;
       if (queueDrainResolver && videoEncoder.encodeQueueSize <= threshold) {
@@ -649,6 +656,7 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
     // Start concurrent audio encoding in background while video frames render
     // Since audioRawData is already available, AAC compression runs concurrently without blocking video loop
     let audioEncodingPromise: Promise<void> | null = null;
+    let audioError: any = null;
     if (hasAudio && audioSource && e.data.audioRawData) {
       let channelsToEncode = e.data.audioRawData;
       if (isRangeEnabled) {
@@ -664,6 +672,7 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
         channelsToEncode,
         sampleRate || 44100
       );
+      audioEncodingPromise.catch((err) => { audioError = err; });   // loop render memeriksa ini tiap frame, jadi tidak membuang waktu merender video tanpa audio
     }
 
     const fallbackFreq = new Uint8Array(128);
@@ -685,6 +694,8 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
     try {
       for (let frameIdx = 0; frameIdx < totalFrames; frameIdx++) {
         if (encoderError) throw encoderError;
+        if (audioError) throw audioError;
+        if (cancelRequested) throw new Error('Dibatalkan');
 
         const outputTime = frameIdx / fps;
         const currentTime = renderStart + outputTime;
@@ -823,6 +834,11 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
           await new Promise<void>((resolve) => {
             queueDrainResolver = resolve;
           });
+        }
+        if (encoderError || cancelRequested || videoEncoder.state === 'closed') {
+          frame.close();
+          if (cancelRequested) throw new Error('Dibatalkan');
+          throw encoderError || new Error('Video encoder berhenti tiba-tiba.');
         }
 
         videoEncoder.encode(frame, { keyFrame: isKeyFrame });
@@ -1100,8 +1116,10 @@ async function encodeAudioTrack(
 
     audioSource.close();
     console.log('Audio track encoded successfully via @mediabunny/aac-encoder!');
-  } catch (audioErr) {
+  } catch (audioErr: any) {
     console.error('Audio encoding failed:', audioErr);
+    // Dulu error ditelan: video selesai tanpa suara / file tidak tertutup rapi. Kini render dihentikan dengan pesan jelas.
+    throw new Error(`Gagal meng-encode audio: ${audioErr?.message || audioErr}`);
   }
 }
 
@@ -1135,9 +1153,13 @@ function renderWorkerChromaKey(
   const imgData = workerChromaCtx.getImageData(0, 0, w, h);
   const data = imgData.data;
 
-  const targetR = parseInt(chroma.color.slice(1, 3), 16) || 0;
-  const targetG = parseInt(chroma.color.slice(3, 5), 16) || 255;
-  const targetB = parseInt(chroma.color.slice(5, 7), 16) || 0;
+  // Dulu `parseInt(...) || 255` untuk hijau: kunci biru (#0000ff) / merah (#ff0000) / hitam salah terbaca G=255.
+  let hex = String(chroma.color || '').replace('#', '');
+  if (hex.length === 3) hex = hex.split('').map((c) => c + c).join('');
+  const rgbN = /^[0-9a-f]{6}$/i.test(hex) ? parseInt(hex, 16) : 0x00ff00;   // tidak valid -> hijau (default green screen)
+  const targetR = (rgbN >> 16) & 255;
+  const targetG = (rgbN >> 8) & 255;
+  const targetB = rgbN & 255;
 
   // Toleransi & kehalusan = pecahan jarak RGB maksimum (255·√3), sama dengan colorkey ffmpeg yang dulu dipakai
   // (dulu ×255 saja -> 30% hanya setara ±17%, jauh lebih lemah dari setelan).

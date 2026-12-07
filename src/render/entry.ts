@@ -108,6 +108,7 @@ const shuffled = <T,>(a: T[]) => { const b = a.slice(); for (let i = b.length - 
 // ---------------------------------------------------------------- satu job render
 interface JobSpec { songs: any[]; order: number[]; cell: number | null; outName: string; }
 let currentWorker: Worker | null = null;
+let abortWorker: ((e: Error) => void) | null = null;   // membatalkan promise penantian worker (worker yang di-terminate tidak mengirim pesan apa pun)
 let canceled = false;
 
 async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (f: number, speed: number, phase?: string) => void): Promise<string> {
@@ -230,7 +231,9 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
 
   const worker = new Worker('render/worker.bundle.js');
   currentWorker = worker;
-  const blob: Blob = await new Promise((resolve, reject) => {
+  const blob: Blob = await new Promise<Blob>((resolve, reject) => {
+    abortWorker = reject;
+    if (canceled) { reject(new Error('Dibatalkan')); return; }
     worker.onmessage = (e: MessageEvent) => {
       const d = e.data;
       if (d.type === 'PROGRESS') onProgress(0.02 + 0.97 * d.progress, d.speedMultiplier, 'Merender video…');
@@ -241,11 +244,12 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
       else if (d.type === 'ERROR') reject(new Error(d.message || 'Render gagal'));
     };
     worker.onerror = (e) => reject(new Error(e.message || 'Worker render error'));
+    worker.onmessageerror = () => reject(new Error('Data render tidak bisa dikirim ke worker (memori tidak cukup?)'));
     worker.postMessage({
       type: 'START_RENDER', project, flatFrequencyBuffer: flat, beats: Array.from(analysis.beatMap.beats), frameDuration: analysis.frameDuration,
       audioRawData: raw, sampleRate, videoBlobs
     }, transfer);
-  }).finally(() => { try { worker.terminate(); } catch { /* sudah berhenti */ } currentWorker = null; });
+  }).finally(() => { abortWorker = null; try { worker.terminate(); } catch { /* sudah berhenti */ } currentWorker = null; });
 
   // simpan ke disk per potongan 4 MB (tidak ada payload IPC raksasa)
   const out = await W.composer.outOpen({ dir: opts.dir, name: spec.outName });
@@ -307,7 +311,12 @@ async function run(args: any, onProgress: (d: { phase: string; pct: number }) =>
   send('Selesai', 1);
   return { canceled: false, files, dir: opts.dir };
 }
-function cancel() { canceled = true; if (currentWorker) { try { currentWorker.postMessage({ type: 'CANCEL' }); currentWorker.terminate(); } catch { /* sudah berhenti */ } } }
+function cancel() {
+  canceled = true;
+  if (currentWorker) { try { currentWorker.postMessage({ type: 'CANCEL' }); currentWorker.terminate(); } catch { /* sudah berhenti */ } }
+  // Dulu: worker di-terminate tapi promise penantian tidak pernah selesai -> render menggantung selamanya setelah Batal.
+  if (abortWorker) abortWorker(new Error('Dibatalkan'));
+}
 
 // ---------------------------------------------------------------- preview kotak efek (memakai renderer yang sama dengan render akhir)
 const pv = new Map<string, { sp: SpectrumRenderer; ps: ParticleSystem; fw: number; off: OffscreenCanvas | HTMLCanvasElement }>();

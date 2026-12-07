@@ -206,7 +206,10 @@ export class AudioAnalyzer {
       for (let k = 0; k < LOW_BANDS; k++) { const d = lowAmp[k] - prevLow[k]; if (d > 0) flux += d; prevLow[k] = lowAmp[k]; }
       spectralFlux[f] = flux;
 
-      if (onProgress && f % 1000 === 0) onProgress(f / frameCount);
+      if (f % 1000 === 0) {
+        if (onProgress) onProgress(f / frameCount);
+        await new Promise<void>((r) => setTimeout(r, 0));   // beri napas ke UI: tanpa ini jendela beku & bar progres tidak bergerak saat analisis lagu panjang
+      }
     }
 
     // normalisasi otomatis: puncak keras (persentil 98 dari puncak tiap frame) = tinggi penuh, rentang 55 dB
