@@ -1,4 +1,7 @@
-# poncomodslagu v1.19.7
+# poncomodslagu v1.19.8
+
+## v1.19.8 — Rilis ulang (tag v1.19.7 sudah terpakai)
+- Isi sama dengan v1.19.7: Backdrop/Overlay dan menu Cover Lagu dihilangkan; hanya nomor versi yang dinaikkan.
 
 ## v1.19.7 — Backdrop & Cover Lagu dihilangkan
 - Panel **Backdrop · latar gambar** (beserta **Overlay**, yang hanya berguna di atas backdrop) dan menu **Cover Lagu** disembunyikan dari tampilan. Backdrop dipaksa mati di render walau pengaturan lama masih tersimpan; video sumber kembali menjadi dasar video seperti biasa. Menu Buat Lagu tetap ada; riwayat lagu cover lama dibuka sebagai lagu biasa.
