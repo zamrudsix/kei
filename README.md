@@ -1,3 +1,10 @@
+# poncomodslagu v1.19.7
+
+## v1.19.7 — Tanpa Backdrop & Cover Lagu
+
+- Panel **Backdrop · latar gambar** dan panel **Overlay** (bergantung pada backdrop) disembunyikan & dimatikan; video sumber menjadi dasar render.
+- Menu **Cover Lagu** disembunyikan; aplikasi selalu di mode Buat Lagu.
+
 # poncomodslagu v1.19.6
 
 ## v1.19.6 — Overlay video di render = setelan

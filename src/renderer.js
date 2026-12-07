@@ -208,6 +208,7 @@ function applyLayout() {
 }
 document.querySelectorAll('#methodSwitch button').forEach(b => b.onclick = () => { method = b.dataset.method; applyLayout(); saveDraft(); });
 function setMode(m) {
+  m = 'create';   // fitur Cover Lagu dinonaktifkan
   if (view !== 'compose') showView('compose');
   if (m !== mode) { forms[mode] = captureForm(); mode = m; applyForm(forms[m]); }   // tiap mode punya isian sendiri
   applyLayout(); renderSource(); saveDraft();
@@ -509,7 +510,7 @@ function saveDraft() {
 }
 function loadDraft() {
   const d = ls.get(DRAFT, null);
-  if (d?.v === 2) { forms = d.forms || {}; mode = d.mode === 'cover' ? 'cover' : 'create'; method = d.method === 'cover' ? 'cover' : 'vocals'; }
+  if (d?.v === 2) { forms = d.forms || {}; mode = 'create'; method = d.method === 'cover' ? 'cover' : 'vocals'; }
   else if (d) { forms.create = { type: d.type, gender: d.gender, model: d.model, title: d.title, l1: d.l1, style: d.style, neg: d.neg, variety: d.variety, persona: d.persona, personaModel: d.personaModel, lab: d.lab }; }
   applyForm(forms[mode]);
 }
@@ -1173,7 +1174,7 @@ vg.bd.mirror = Object.assign({ mode: 'off', min: 1, iv: 30 }, vg.bd.mirror && ty
 if (!vg.bd.ov || typeof vg.bd.ov !== 'object') vg.bd.ov = vg.bd.mode === 'mix' ? { on: true, op: Math.max(0.05, 1 - (Number(vg.bd.mix) || 0.5)) } : { on: false };
 vg.bd.ov = OV.sanitize(vg.bd.ov); delete vg.bd.mode; delete vg.bd.mix;
 const bdIsQuad = (f) => !!(f && (f.quad || /· (kiri|kanan) (atas|bawah)$/.test(f.name || '')));
-function bdActive() { return !!(vg.bd && vg.bd.on && Array.isArray(vg.bd.files) && vg.bd.files.length); }
+function bdActive() { return false; }   // backdrop gambar dinonaktifkan (panel Backdrop & Overlay disembunyikan)
 function bdNoVideo() { return bdActive() && !vg.bd.ov.on; }   // hanya backdrop: video sumber tidak dipakai
 function bdPayload() { const b = vg.bd; return bdActive() ? { on: true, files: b.files.map(f => f.path), sec: b.sec, fade: b.fade, transition: b.transition, shuffle: b.shuffle, motion: b.motion, motionI: b.motionI, bright: b.bright, scale: b.scale, zoom: b.zoom, mirror: b.mirror, overlay: b.ov } : null; }
 let bdTimer = null;

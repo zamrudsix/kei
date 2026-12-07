@@ -73,7 +73,7 @@
     <nav class="side-nav">
       <div class="nav-label">Studio</div>
       <button class="nav active" id="navCompose"><svg class="ic"><use href="#i-note"/></svg><span>Buat Lagu</span></button>
-      <button class="nav" id="navCover"><svg class="ic"><use href="#i-disc"/></svg><span>Cover Lagu</span></button>
+      <button class="nav hidden" id="navCover"><svg class="ic"><use href="#i-disc"/></svg><span>Cover Lagu</span></button>
       <button class="nav" id="navVideo"><svg class="ic"><use href="#i-layers"/></svg><span>Video Grid</span><em class="nav-new">BARU</em></button>
       <div class="nav-label">Akun</div>
       <button class="nav" id="navSettings"><svg class="ic"><use href="#i-sliders"/></svg><span>Pengaturan</span></button>
@@ -391,7 +391,7 @@
             <div class="hint">Video dipotong otomatis agar pas (crop tengah) dan diulang (loop) selama lagu masih berjalan. Suara bawaan video dibuang.</div>
           </div>
 
-          <div class="fxbox" id="bdBox">
+          <div class="fxbox hidden" id="bdBox">
             <div class="vcbr-head"><b>Backdrop · latar gambar</b><label class="vtoggle"><input type="checkbox" id="bdOn"><i></i></label></div>
             <div class="hint" id="bdIntro">Lapisan paling bawah. Masukkan banyak gambar (mis. 20) — bergulir otomatis dengan gerak sinematik, diulang sepanjang lagu. Video sumber menjadi overlay di atasnya.</div>
             <div id="bdBody" class="hidden">
@@ -422,7 +422,7 @@
             </div>
           </div>
 
-          <div class="fxbox" id="ovBox">
+          <div class="fxbox hidden" id="ovBox">
             <div class="vcbr-head"><b>Overlay · video di atas backdrop</b><label class="vtoggle"><input type="checkbox" id="ovOn"><i></i></label></div>
             <div class="hint" id="ovIntro"></div>
             <div class="ov-src" id="ovSrc"></div>
