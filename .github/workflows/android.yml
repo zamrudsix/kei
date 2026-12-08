@@ -1,6 +1,6 @@
 name: Android APK
 
-# Jalankan manual (tab Actions → Android APK → Run workflow) atau otomatis saat tag versi (mis. v1.19.13) di-push.
+# Jalankan manual (tab Actions → Android APK → Run workflow) atau otomatis saat tag versi (mis. v1.19.14) di-push.
 on:
   workflow_dispatch:
   push:

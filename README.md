@@ -1,4 +1,9 @@
-# poncomodslagu v1.19.13
+# poncomodslagu v1.19.14
+
+## v1.19.14 — Perbaikan "Encoder creation error" di Android
+- **Pemilihan encoder diuji sungguhan**: tiap kandidat (codec/level H.264, hardware/software, CBR/VBR, latency) dicoba dengan meng-encode 1 frame sebelum render dimulai, karena `isConfigSupported()` di Android sering bilang "didukung" padahal pembuatan encoder gagal.
+- **Level H.264 disesuaikan resolusi & fps** (mis. 1080p30 → level 4.0/4.1, bukan 5.1/3.1 yang ditolak MediaCodec). Urutan kandidat desktop tidak berubah.
+- **Cadangan VP9 (tetap .mp4)** bila WebView HP tidak punya encoder H.264 yang bisa dipakai; muncul peringatan di log. Bila semua gagal, pesan error menyebut resolusi & penyebab tiap percobaan.
 
 ## v1.19.13 — Perbaikan build APK Android
 - **Perbaikan syntax error di `src/render/worker.ts`** (pemilihan encoder H.264): komentar yang terselip di tengah baris `for` menelan `) {` sehingga `npm run build:render` gagal dan workflow **Android APK** berhenti di langkah pertama. Logika encoder tidak berubah.

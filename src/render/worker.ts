@@ -424,6 +424,103 @@ interface RenderRequest {
 }
 
 
+
+// ---------------------------------------------------------------------------------------------
+// Pemilihan encoder video yang tahan banting (penting di Android / WebView).
+// isConfigSupported() sering bilang "didukung" padahal pembuatan encoder sungguhan gagal belakangan
+// ("Encoder creation error"), jadi setiap kandidat diuji dengan benar-benar meng-encode 1 frame.
+// Urutan: H.264 (mode yang diminta dulu) -> H.264 (mode lain) -> VP9 (software, ada di semua Chromium/WebView).
+// ---------------------------------------------------------------------------------------------
+type EncChoice = {
+  codec: string;
+  mbCodec: 'avc' | 'vp9';
+  hw: 'prefer-hardware' | 'prefer-software';
+  bitrateMode: 'constant' | 'variable';
+  latencyMode: 'realtime' | 'quality';
+};
+
+function avcCandidates(width: number, height: number, fps: number): string[] {
+  // daftar asli (urutan desktop tidak berubah) + level yang pas dengan resolusi/fps (Android sering menolak level 5.1 / 3.1 yang salah)
+  const base = width > 1280 || height > 720
+    ? ['avc1.640033', 'avc1.4d002a', 'avc1.42e01f']
+    : ['avc1.4d0020', 'avc1.42e01e', 'avc1.64001f'];
+  const mbs = Math.ceil(width / 16) * Math.ceil(height / 16);
+  const mbps = mbs * fps;
+  // [kode level, maks MB/frame, maks MB/detik]
+  const levels: Array<[number, number, number]> = [
+    [0x1f, 3600, 108000], [0x20, 5120, 216000], [0x28, 8192, 245760], [0x29, 8192, 245760], [0x2a, 8704, 522240], [0x32, 22080, 589824], [0x33, 36864, 983040],
+  ];
+  const ok = levels.filter(([, f, r]) => mbs <= f && mbps <= r).map(([c]) => c);
+  const hex = (n: number) => n.toString(16).padStart(2, '0');
+  const extra: string[] = [];
+  for (const lv of ok.slice(0, 3)) {
+    for (const prof of ['640000', '4d0000', '42e000', '420000']) extra.push(`avc1.${prof.slice(0, 4)}${hex(lv)}`);
+  }
+  return Array.from(new Set([...base, ...extra]));
+}
+
+async function probeEncoder(c: EncChoice, width: number, height: number, bitrate: number, fps: number): Promise<{ ok: boolean; err?: string }> {
+  let enc: VideoEncoder | null = null;
+  let frame: VideoFrame | null = null;
+  let cbErr: any = null;
+  try {
+    enc = new VideoEncoder({ output: () => { /* hasil probe dibuang */ }, error: (er) => { cbErr = er; } });
+    enc.configure({
+      codec: c.codec, width, height, bitrate, framerate: fps,
+      bitrateMode: c.bitrateMode, latencyMode: c.latencyMode, hardwareAcceleration: c.hw,
+    } as any);
+    frame = new VideoFrame(new Uint8Array(width * height * 4), { format: 'RGBA', codedWidth: width, codedHeight: height, timestamp: 0 });
+    enc.encode(frame, { keyFrame: true });
+    frame.close(); frame = null;
+    await Promise.race([
+      enc.flush(),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout (encoder tidak merespons)')), 10000)),
+    ]);
+    if (cbErr) throw cbErr;
+    if (enc.state === 'closed') throw new Error('encoder tertutup');
+    return { ok: true };
+  } catch (er: any) {
+    return { ok: false, err: String((cbErr && (cbErr.message || cbErr)) || er?.message || er) };
+  } finally {
+    try { frame?.close(); } catch { /* sudah ditutup */ }
+    try { if (enc && enc.state !== 'closed') enc.close(); } catch { /* sudah ditutup */ }
+    await new Promise((r) => setTimeout(r, 40));   // beri waktu MediaCodec melepas encoder sebelum yang asli dibuat
+  }
+}
+
+async function pickEncoder(width: number, height: number, bitrate: number, fps: number, hwWanted: boolean, wantCbr: boolean): Promise<{ choice: EncChoice; tried: string[] }> {
+  const tried: string[] = [];
+  const hwOrder: Array<'prefer-hardware' | 'prefer-software'> = hwWanted ? ['prefer-hardware', 'prefer-software'] : ['prefer-software', 'prefer-hardware'];
+  const brModes: Array<'constant' | 'variable'> = wantCbr ? ['constant', 'variable'] : ['variable', 'constant'];
+  const lats: Array<'realtime' | 'quality'> = ['realtime', 'quality'];
+  const t0 = performance.now();
+  const support = async (c: EncChoice) => {
+    try {
+      if (typeof (VideoEncoder as any).isConfigSupported !== 'function') return true;
+      const r = await (VideoEncoder as any).isConfigSupported({ codec: c.codec, width, height, bitrate, framerate: fps, bitrateMode: c.bitrateMode, latencyMode: c.latencyMode, hardwareAcceleration: c.hw });
+      return !!(r && r.supported);
+    } catch { return false; }
+  };
+  const attempt = async (c: EncChoice): Promise<boolean> => {
+    if (performance.now() - t0 > 30000) return false;   // batas total supaya tidak menunggu lama
+    if (!(await support(c))) return false;
+    const r = await probeEncoder(c, width, height, bitrate, fps);
+    if (!r.ok) tried.push(`${c.codec}/${c.hw === 'prefer-hardware' ? 'hw' : 'sw'}/${c.bitrateMode === 'constant' ? 'cbr' : 'vbr'}: ${r.err}`);
+    return r.ok;
+  };
+  for (const hw of hwOrder) for (const codec of avcCandidates(width, height, fps)) for (const bitrateMode of brModes) for (const latencyMode of lats) {
+    const c: EncChoice = { codec, mbCodec: 'avc', hw, bitrateMode, latencyMode };
+    if (await attempt(c)) return { choice: c, tried };
+  }
+  // cadangan: VP9 software (WebView Android biasanya tidak punya encoder H.264 yang bisa dipakai)
+  const vp9 = width > 1280 || height > 720 ? 'vp09.00.41.08' : 'vp09.00.31.08';
+  for (const bitrateMode of brModes) for (const latencyMode of lats) {
+    const c: EncChoice = { codec: vp9, mbCodec: 'vp9', hw: 'prefer-software', bitrateMode, latencyMode };
+    if (await attempt(c)) return { choice: c, tried };
+  }
+  throw new Error(`Encoder video tidak bisa dibuat di perangkat ini untuk ${width}x${height} @${fps}fps. Coba resolusi 720 (atau tutup aplikasi lain lalu ulangi). Rincian: ${tried.slice(0, 4).join(' | ') || 'tidak ada konfigurasi yang didukung'}`);
+}
+
 let cancelRequested = false;
 
 self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => {
@@ -549,13 +646,20 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
 
     // Setup Mediabunny Output & Tracks (using ElasticBlockTarget in-memory block paging).
     // Zero disk writes to Drive C, zero hidden cache, and zero duplicate temp files!
+    // Pilih encoder yang benar-benar bisa dibuat di perangkat ini (diuji dengan meng-encode 1 frame).
+    const hwWanted = Boolean((project.exportSettings as any).hwEncode);
+    const wantCbr = project.exportSettings.bitrateMode === 'constant';
+    const picked = await pickEncoder(width, height, videoBitrate || (width <= 1280 ? 8_000_000 : 14_000_000), fps, hwWanted, wantCbr);
+    const enc = picked.choice;
+    if (enc.mbCodec !== 'avc') self.postMessage({ type: 'WARNING', message: 'Encoder H.264 tidak tersedia di perangkat ini; video dibuat dengan VP9 (tetap .mp4).' });
+
     const target = new ElasticBlockTarget();
     const output = new Output({
       target,
       format: new Mp4OutputFormat({ fastStart: 'in-memory' }),
     });
 
-    const videoSource = new EncodedVideoPacketSource('avc');
+    const videoSource = new EncodedVideoPacketSource(enc.mbCodec);
     output.addVideoTrack(videoSource);
 
     const hasAudio = Boolean(e.data.audioRawData && e.data.audioRawData.length > 0 && e.data.encodeAudio !== false);
@@ -597,42 +701,6 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
       },
     });
 
-    // Try optimal hardware codec profile with automatic graceful fallback to baseline/main
-    const candidateCodecs = width > 1280 || height > 720
-      ? ['avc1.640033', 'avc1.4d002a', 'avc1.42e01f']
-      : ['avc1.4d0020', 'avc1.42e01e', 'avc1.64001f'];
-
-    // Encoder: software (default, GPU tidak ikut bekerja) atau 'prefer-hardware' bila diminta (NVENC/AMF/QuickSync; Chromium otomatis
-    // jatuh ke software bila chip tidak ada). Pengecekan memakai mode yang sama dengan configure() di bawah.
-    const hwWanted = Boolean((project.exportSettings as any).hwEncode);
-    let configuredCodec = candidateCodecs[0];
-    let configuredHw: 'prefer-hardware' | 'prefer-software' = hwWanted ? 'prefer-hardware' : 'prefer-software';
-    // Mode yang tidak didukung dilewati (Android tidak punya encoder H.264 software, jadi otomatis jatuh ke hardware).
-    search: for (const hw of (hwWanted ? ['prefer-hardware', 'prefer-software'] : ['prefer-software', 'prefer-hardware']) as Array<'prefer-hardware' | 'prefer-software'>) {
-      for (const codec of candidateCodecs) {
-        try {
-          if (typeof (VideoEncoder as any).isConfigSupported === 'function') {
-            const support = await (VideoEncoder as any).isConfigSupported({
-              codec,
-              width,
-              height,
-              bitrate: videoBitrate || (width <= 1280 ? 8_000_000 : 14_000_000),
-              framerate: fps,
-              bitrateMode: project.exportSettings.bitrateMode === 'constant' ? 'constant' : 'variable',
-              hardwareAcceleration: hw,
-            } as any);
-            if (support.supported) {
-              configuredCodec = codec;
-              configuredHw = hw;
-              break search;
-            }
-          }
-        } catch (e) {
-          // Continue to next candidate
-        }
-      }
-    }
-
     const defaultBitrate = width <= 1280 ? 8_000_000 : 14_000_000;
     const isMac = typeof navigator !== 'undefined' && /Macintosh|Mac OS X|iPhone|iPad/i.test(navigator.userAgent || '');
 
@@ -640,19 +708,17 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
     // CRITICAL: On Windows Media Foundation, 'realtime' clamps encoder pacing to display refresh rate (60 FPS).
     // Using 'quality' enables full unconstrained offline hardware transcode speed (7x-12x+).
     // Simple CBR/VBR like v4.3.39 (hardware encoder)
-    const useCBR = project.exportSettings.bitrateMode === 'constant';
     videoEncoder.configure({
-      codec: configuredCodec,
+      codec: enc.codec,
       width,
       height,
       bitrate: videoBitrate || defaultBitrate,
-      bitrateMode: useCBR ? 'constant' : 'variable',
+      bitrateMode: enc.bitrateMode,
       framerate: fps,
-      // prefer-software (default) mengurangi beban/coil whine GPU; prefer-hardware hanya bila dipilih pengguna
-      hardwareAcceleration: configuredHw,
-      latencyMode: 'realtime',
+      hardwareAcceleration: enc.hw,
+      latencyMode: enc.latencyMode,
     } as any);
-    console.log(`[Encoder] mode=${useCBR ? 'CBR' : 'VBR'} bitrate=${((videoBitrate || defaultBitrate)/1_000_000).toFixed(1)}Mbps`);
+    console.log(`[Encoder] ${enc.codec} ${enc.hw === 'prefer-hardware' ? 'HW' : 'SW'} ${enc.bitrateMode === 'constant' ? 'CBR' : 'VBR'} ${enc.latencyMode} bitrate=${((videoBitrate || defaultBitrate)/1_000_000).toFixed(1)}Mbps`);
 
     // Setup zero-latency ondequeue backpressure to prevent VRAM overflow while keeping pipeline saturated
     videoEncoder.ondequeue = () => {
