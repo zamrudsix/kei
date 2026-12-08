@@ -233,12 +233,21 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
   const worker = new Worker('render/worker.bundle.js');
   jobWorkers.add(worker);
   let myAbort: ((e: Error) => void) | null = null;
+  let dog: any = null;
   const blob: Blob = await new Promise<Blob>((resolve, reject) => {
     myAbort = reject; jobAborts.add(reject);
     if (canceled) { reject(new Error('Dibatalkan')); return; }
+    // Watchdog: worker diam 90 detik (sebelum tahap "menyelesaikan file") = macet -> tampilkan error, jangan menggantung.
+    let lastMsg = performance.now(), finalizing = false;
+    dog = setInterval(() => {
+      if (!finalizing && performance.now() - lastMsg > 90000) { clearInterval(dog); reject(new Error('Mesin render tidak merespons selama 90 detik (macet). Coba resolusi 720 / matikan Encoder GPU, lalu ulangi.')); }
+    }, 5000);
     worker.onmessage = (e: MessageEvent) => {
       const d = e.data;
-      if (d.type === 'PROGRESS') onProgress(0.99 * d.progress, d.speedMultiplier, 'Merender video…');
+      lastMsg = performance.now();
+      if (d.type === 'STAGE_CHANGE') finalizing = true;
+      if (d.type === 'STATUS') onProgress(0, 0, d.text);
+      else if (d.type === 'PROGRESS') onProgress(0.99 * d.progress, d.speedMultiplier, 'Merender video…');
       else if (d.type === 'STAGE_CHANGE') onProgress(0.99, 0, 'Menyelesaikan file…');
       else if (d.type === 'WARNING') console.warn('[render]', d.message);
       else if (d.type === 'COMPLETE') resolve(d.blob);
@@ -250,7 +259,7 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
     worker.postMessage({
       type: 'START_RENDER', project, audioRawData: chans, encodeAudio: opts.audio !== false, sampleRate, videoBlobs
     }, transfer);
-  }).finally(() => { if (myAbort) jobAborts.delete(myAbort); try { worker.terminate(); } catch { /* sudah berhenti */ } jobWorkers.delete(worker); });
+  }).finally(() => { if (dog) clearInterval(dog); if (myAbort) jobAborts.delete(myAbort); try { worker.terminate(); } catch { /* sudah berhenti */ } jobWorkers.delete(worker); });
 
   // simpan ke disk per potongan 4 MB (tidak ada payload IPC raksasa)
   const out = await W.composer.outOpen({ dir: opts.dir, name: spec.outName });

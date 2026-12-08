@@ -1,4 +1,8 @@
-# poncomodslagu v1.19.14
+# poncomodslagu v1.19.15
+
+## v1.19.15 — Render Android tidak lagi menggantung diam-diam
+- **Status tahap** tampil di layar ("Memilih encoder…", "Menguji encoder avc1… HW", "Encoder: H.264 HW · memulai render…"), jadi kelihatan di langkah mana prosesnya.
+- **Anti-macet**: `isConfigSupported` diberi batas 4 dtk; antrean encoder dicek ulang tiap 100 ms dan bila tidak bergerak 20 dtk muncul error jelas; watchdog 90 dtk bila worker diam; progres juga dikirim berbasis waktu (tiap ±1 dtk).
 
 ## v1.19.14 — Perbaikan "Encoder creation error" di Android
 - **Pemilihan encoder diuji sungguhan**: tiap kandidat (codec/level H.264, hardware/software, CBR/VBR, latency) dicoba dengan meng-encode 1 frame sebelum render dimulai, karena `isConfigSupported()` di Android sering bilang "didukung" padahal pembuatan encoder gagal.

@@ -497,13 +497,17 @@ async function pickEncoder(width: number, height: number, bitrate: number, fps: 
   const support = async (c: EncChoice) => {
     try {
       if (typeof (VideoEncoder as any).isConfigSupported !== 'function') return true;
-      const r = await (VideoEncoder as any).isConfigSupported({ codec: c.codec, width, height, bitrate, framerate: fps, bitrateMode: c.bitrateMode, latencyMode: c.latencyMode, hardwareAcceleration: c.hw });
+      const r: any = await Promise.race([
+        (VideoEncoder as any).isConfigSupported({ codec: c.codec, width, height, bitrate, framerate: fps, bitrateMode: c.bitrateMode, latencyMode: c.latencyMode, hardwareAcceleration: c.hw }),
+        new Promise((res) => setTimeout(() => res(null), 4000)),   // di beberapa WebView isConfigSupported bisa menggantung selamanya
+      ]);
       return !!(r && r.supported);
     } catch { return false; }
   };
   const attempt = async (c: EncChoice): Promise<boolean> => {
     if (performance.now() - t0 > 30000) return false;   // batas total supaya tidak menunggu lama
     if (!(await support(c))) return false;
+    self.postMessage({ type: 'STATUS', text: `Menguji encoder ${c.codec} ${c.hw === 'prefer-hardware' ? 'HW' : 'SW'}…` });
     const r = await probeEncoder(c, width, height, bitrate, fps);
     if (!r.ok) tried.push(`${c.codec}/${c.hw === 'prefer-hardware' ? 'hw' : 'sw'}/${c.bitrateMode === 'constant' ? 'cbr' : 'vbr'}: ${r.err}`);
     return r.ok;
@@ -649,8 +653,10 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
     // Pilih encoder yang benar-benar bisa dibuat di perangkat ini (diuji dengan meng-encode 1 frame).
     const hwWanted = Boolean((project.exportSettings as any).hwEncode);
     const wantCbr = project.exportSettings.bitrateMode === 'constant';
+    self.postMessage({ type: 'STATUS', text: 'Memilih encoder video…' });
     const picked = await pickEncoder(width, height, videoBitrate || (width <= 1280 ? 8_000_000 : 14_000_000), fps, hwWanted, wantCbr);
     const enc = picked.choice;
+    self.postMessage({ type: 'STATUS', text: `Encoder: ${enc.mbCodec === 'avc' ? 'H.264' : 'VP9'} ${enc.hw === 'prefer-hardware' ? 'HW' : 'SW'} · memulai render…` });
     if (enc.mbCodec !== 'avc') self.postMessage({ type: 'WARNING', message: 'Encoder H.264 tidak tersedia di perangkat ini; video dibuat dengan VP9 (tetap .mp4).' });
 
     const target = new ElasticBlockTarget();
@@ -920,9 +926,16 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
         // Windows iGPU/dGPU is set to 12 frames for smooth unconstrained throughput without VRAM spikes
         const maxQueue = isMac ? 16 : 12;
         if (videoEncoder.encodeQueueSize >= maxQueue) {
-          await new Promise<void>((resolve) => {
-            queueDrainResolver = resolve;
-          });
+          // Tunggu antrean encoder berkurang. Dicek ulang tiap 100 ms (event 'dequeue' bisa tidak datang di Android) dan
+          // bila encoder tidak bergerak 20 detik -> error jelas, bukan menggantung selamanya.
+          const waitStart = performance.now();
+          while (videoEncoder.encodeQueueSize >= maxQueue && !encoderError && !cancelRequested && videoEncoder.state !== 'closed') {
+            await new Promise<void>((resolve) => { queueDrainResolver = resolve; setTimeout(resolve, 100); });
+            if (performance.now() - waitStart > 20000) {
+              frame.close();
+              throw new Error(`Encoder video macet (antrean ${videoEncoder.encodeQueueSize} frame tidak berkurang 20 detik). Coba matikan "Encoder GPU" atau pakai resolusi 720.`);
+            }
+          }
         }
         if (encoderError || cancelRequested || videoEncoder.state === 'closed') {
           frame.close();
@@ -934,7 +947,7 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
         frame.close();
 
         // 9. Post Instant Sliding-Window Progress Telemetry (Real-time FPS & Accurate Multiplier)
-        if (frameIdx % 15 === 0 || frameIdx === totalFrames - 1) {
+        if (frameIdx % 15 === 0 || frameIdx === totalFrames - 1 || performance.now() - windowStartTime > 1000) {
           const now = performance.now();
           const windowElapsedSec = (now - windowStartTime) / 1000;
           const framesInWindow = frameIdx - windowStartFrame + 1;
