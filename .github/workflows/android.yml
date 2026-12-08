@@ -1,0 +1,82 @@
+name: Android APK
+
+# Jalankan manual (tab Actions → Android APK → Run workflow) atau otomatis saat tag versi (mis. v1.19.11) di-push.
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Pasang dependensi mesin render (folder induk)
+        run: npm install --ignore-scripts --no-audit --no-fund
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+
+      - name: Bangun mesin render (worker + exporter)
+        run: npm run build:render
+
+      - name: Pasang dependensi Capacitor
+        working-directory: mobile
+        run: npm install --no-audit --no-fund
+
+      - name: Susun aplikasi web (mobile/www)
+        working-directory: mobile
+        run: node build-www.cjs
+
+      - name: Buat proyek Android
+        working-directory: mobile
+        run: npx cap add android
+
+      - name: Patch proyek Android (izin, versi, ikon)
+        working-directory: mobile
+        run: node patch-android.cjs
+        env:
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+
+      - name: Sinkronkan Capacitor
+        working-directory: mobile
+        run: npx cap sync android
+
+      - name: Terima lisensi Android SDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: Bangun APK (debug)
+        working-directory: mobile/android
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Beri nama APK
+        id: name
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          OUT="poncomodslagu-${VERSION}-android.apk"
+          cp mobile/android/app/build/outputs/apk/debug/app-debug.apk "$OUT"
+          echo "file=$OUT" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: poncomodslagu-android-apk
+          path: ${{ steps.name.outputs.file }}
+
+      - name: Lampirkan ke GitHub Release (hanya saat tag)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ steps.name.outputs.file }}

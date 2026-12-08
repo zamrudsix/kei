@@ -1,3 +1,12 @@
+# poncomodslagu v1.19.12
+
+## v1.19.12 — Versi Android (APK) untuk Video Grid, dibangun otomatis di GitHub
+- **Folder baru `mobile/` + `.github/workflows/android.yml`**: pembungkus Capacitor yang memuat UI & mesin render yang sama, jadi bisa dijadikan APK. APK dibangun di GitHub Actions (tab **Actions → Android APK → Run workflow**, atau otomatis saat tag versi seperti `v1.19.12` di-push; hasilnya ada di *Artifacts* dan di *Releases* bila lewat tag). Petunjuk lengkap: `mobile/README-android.md`.
+- **Hanya Video Grid** di versi Android (render, backdrop, overlay, efek, playlist dari file di HP). Fitur Kie.ai / Library belum ada.
+- **Penyesuaian di HP**: file dipilih lewat pemilih file Android; hasil MP4 ditulis ke `Documents/poncomodslagu` (cadangan: cache) lalu muncul lembar Bagikan untuk menyimpan ke galeri/Files; layar tetap menyala selama render; default Bersamaan = 1 dan Encoder GPU = hidup (Android tidak punya encoder H.264 software); tata letak satu kolom; pegangan overlay lebih besar untuk jari.
+- Mesin render: pengecekan encoder kini mencoba software dan hardware bergantian (yang tidak didukung dilewati), dan pembacaan file bisa lewat registri `window.__ponco` (dipakai Android; desktop tetap `ponco-media://`).
+- Belum dicoba di HP sungguhan; lihat batasan di `mobile/README-android.md`.
+
 # poncomodslagu v1.19.11
 
 ## v1.19.11 — Render beberapa video bersamaan + overlay bisa digeser langsung (tanpa backdrop juga)

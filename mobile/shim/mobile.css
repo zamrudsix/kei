@@ -1,0 +1,19 @@
+/* Tata letak HP: satu kolom, hanya Video Grid. Aktif lewat class "mobile" (mobile-boot.js). */
+html.mobile, html.mobile body { height: auto !important; min-height: 100%; overflow-x: hidden; overflow-y: auto !important; }
+html.mobile .app { display: block !important; height: auto !important; min-height: 100vh; }
+html.mobile .sidebar { display: none !important; }
+html.mobile .stage { height: auto !important; padding: 10px 10px 0 !important; }
+html.mobile .vview { display: flex !important; flex-direction: column; gap: 12px; height: auto !important; min-height: 0; padding-bottom: 24px; }
+html.mobile .vview > .pane, html.mobile .vview > section { max-height: none !important; height: auto !important; overflow: visible !important; }
+html.mobile .pane-scroll { overflow: visible !important; max-height: none !important; padding: 4px 14px 14px; }
+html.mobile .pane-head { padding-left: 14px; padding-right: 14px; }
+html.mobile .vfoot { position: sticky; bottom: 0; z-index: 20; background: #101012; border-top: 1px solid var(--line); }
+html.mobile .vopts, html.mobile .lab-grid { grid-template-columns: 1fr !important; }
+html.mobile .fx-r { flex-wrap: wrap; }
+html.mobile .fx-r input[type=range] { min-width: 120px; flex: 1 1 140px; }
+html.mobile .fx-keys, html.mobile .fx-snap + .hint { display: none; }
+html.mobile .ov-frame i { width: 26px; height: 26px; --o: -13px; }
+html.mobile .ov-frame em { font-size: 12px; padding: 5px 12px; }
+html.mobile .fx-l .fx-h { width: 26px; height: 26px; }
+html.mobile button, html.mobile select { min-height: 38px; }
+html.mobile .player { display: none !important; }

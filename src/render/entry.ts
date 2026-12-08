@@ -28,8 +28,11 @@ const BG_MOTION: Record<string, string> = {
   random: 'random', kenburns: 'ken-burns', zoomin: 'zoom-in', zoomout: 'zoom-out', panleft: 'pan-left', panright: 'pan-right', panup: 'pan-up', pandown: 'pan-down', float: 'wobble', none: 'none', still: 'none'
 };
 
-const mediaUrl = (p: string) => 'ponco-media://f/' + encodeURIComponent(String(p).replace(/\\/g, '/'));
+// Versi Android: file dipilih lewat <input type=file> dan didaftarkan di window.__ponco (mobile/shim/cap-shim.js); desktop memakai ponco-media://
+const mediaUrl = (p: string) => (W.__ponco && W.__ponco.url(p)) || 'ponco-media://f/' + encodeURIComponent(String(p).replace(/\\/g, '/'));
 const fetchBlob = async (p: string): Promise<Blob> => {
+  const reg = W.__ponco && W.__ponco.blob(p);
+  if (reg) return reg;
   const r = await fetch(mediaUrl(p));
   if (!r.ok) throw new Error(`File tidak bisa dibaca: ${String(p).split(/[\\/]/).pop()}`);
   return r.blob();
