@@ -17,6 +17,7 @@ import { registerAacEncoder } from '@mediabunny/aac-encoder';
 import { ParticleSystem, setParticleClock, PARTICLE_STEP_HZ } from './features/particles/particles';
 import { SpectrumRenderer } from './features/spectrum/spectrum';
 import { textOverlayManager } from './features/texts/textOverlay';
+import { LiveAnalyzer } from './liveAnalyzer';
 import { computeOverlayTransition } from './lib/utils/transition';
 import { computeImageMotion, computeTransition, type MotionTransform } from './lib/utils/motion';
 import type { ProjectConfig, BackgroundItem, ImageOverlayItem, VideoOverlayItem } from './lib/types/project';
@@ -410,9 +411,11 @@ interface RenderRequest {
   project: ProjectConfig;
   frequencyFrames?: Uint8Array[];
   flatFrequencyBuffer?: Uint8Array;
-  beats: number[];
-  frameDuration: number;
+  beats?: number[];
+  frameDuration?: number;
   audioRawData?: Float32Array[];
+  /** false = video tanpa suara; audioRawData tetap dikirim karena dipakai spectrum & beat. */
+  encodeAudio?: boolean;
   sampleRate: number;
   videoBlobs?: Record<string, Blob>;
   videoFramesMap?: Record<string, ImageBitmap[]>;
@@ -437,8 +440,8 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
       project, 
       frequencyFrames: passedFrequencyFrames, 
       flatFrequencyBuffer,
-      beats, 
-      frameDuration, 
+      beats = [], 
+      frameDuration = 512 / 44100, 
       sampleRate, 
       videoBlobs = {},
       videoFramesMap = {}, 
@@ -555,7 +558,7 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
     const videoSource = new EncodedVideoPacketSource('avc');
     output.addVideoTrack(videoSource);
 
-    const hasAudio = Boolean(e.data.audioRawData && e.data.audioRawData.length > 0);
+    const hasAudio = Boolean(e.data.audioRawData && e.data.audioRawData.length > 0 && e.data.encodeAudio !== false);
     let audioSource: AudioSampleSource | null = null;
     if (hasAudio) {
       audioSource = new AudioSampleSource({
@@ -676,6 +679,14 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
     }
 
     const fallbackFreq = new Uint8Array(128);
+
+    // Analisis audio langsung di dalam loop render (tanpa fase analisis terpisah): spectrum + beat dihitung per frame.
+    // Hanya dipakai bila pemanggil tidak mengirim hasil analisis jadi (flatFrequencyBuffer).
+    const rawForAnalysis = e.data.audioRawData;
+    const live: LiveAnalyzer | null = (!(flatFrequencyBuffer && flatFrequencyBuffer.byteLength > 0) && rawForAnalysis && rawForAnalysis.length > 0 && rawForAnalysis[0].length > 0)
+      ? new LiveAnalyzer(rawForAnalysis[0], rawForAnalysis[1] || null, sampleRate || 44100, fps, renderStart, 1.2)
+      : null;
+    const beatList: number[] = live ? live.beats : beats;
     const totalBgItems = bgItems.length;
     const bgBrightness = project.background?.brightness ?? 1.0;
 
@@ -685,8 +696,8 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
     let windowStartFrame = 0;
 
     let beatCursor = 0;
-    if (isRangeEnabled && beats.length > 0) {
-      while (beatCursor + 1 < beats.length && beats[beatCursor + 1] <= renderStart) {
+    if (isRangeEnabled && beatList.length > 0) {
+      while (beatCursor + 1 < beatList.length && beatList[beatCursor + 1] <= renderStart) {
         beatCursor++;
       }
     }
@@ -704,19 +715,21 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
         const isKeyFrame = frameIdx % Math.round(fps * kfInterval) === 0;
 
         // 1. Determine Beat Hit (O(1) cursor with smooth exponential decay and clean resting clamp)
+        const analysisK = Math.round(currentTime * fps);
+        if (live) live.ensure(analysisK);   // FFT + beat sampai frame ini (+ intipan ke depan), dihitung tepat saat dibutuhkan
         let rawBeatFactor = 1.0;
-        if (beats.length > 0) {
-          while (beatCursor + 1 < beats.length && beats[beatCursor + 1] <= currentTime + 0.02) {
+        if (beatList.length > 0) {
+          while (beatCursor + 1 < beatList.length && beatList[beatCursor + 1] <= currentTime + 0.02) {
             beatCursor++;
           }
-          const deltaT = currentTime - beats[beatCursor];
+          const deltaT = currentTime - beatList[beatCursor];
           if (deltaT >= 0 && deltaT < 0.32) {
             const energy = Math.exp(-deltaT / 0.16);
             if (energy > 0.01) {
               rawBeatFactor = 1.0 + energy * 0.25;
             }
           }
-        } else {
+        } else if (!live) {
           const beatInterval = 0.5;
           const phase = currentTime % beatInterval;
           if (phase < 0.32) {
@@ -729,7 +742,9 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
 
         // 2. Frequency Data for Spectrum (Direct zero-cost read of pre-smoothed frames)
         let currentFreq: Uint8Array;
-        if (frequencyFrames.length > 0) {
+        if (live) {
+          currentFreq = live.getFreq(analysisK);
+        } else if (frequencyFrames.length > 0) {
           const fIdx = Math.min(
             frequencyFrames.length - 1,
             Math.floor(currentTime / frameDuration)

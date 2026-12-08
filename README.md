@@ -1,3 +1,12 @@
+# poncomodslagu v1.19.10
+
+## v1.19.10 — Tanpa fase "Menganalisis audio": spectrum & beat dihitung langsung saat render
+- **Render langsung jalan di frame pertama.** Dulu, sebelum worker mulai menggambar, jendela utama menjalankan FFT untuk SELURUH lagu (label "Menganalisis audio…") dan itu diulang untuk setiap video (Bagi 2×2 = 4×). Pada playlist panjang ini menunggu lama dan membebani jendela utama. Kini fase itu dihapus.
+- **Analisis ikut dalam proses render.** `src/render/liveAnalyzer.ts` (menggantikan `analyzer.ts`) dipanggil di loop worker: 1 FFT per frame video, dihitung tepat saat frame itu digambar, jadi tidak ada buffer frekuensi sepanjang lagu dan tidak ada kerja di jendela utama. Algoritma sama: FFT 2048 titik, 128 pita log, kompensasi treble, rentang 55 dB, penghalusan naik-cepat/turun-pelan, beat dari flux bass 35–200 Hz.
+- **Normalisasi tanpa membaca semua lagu**: tinggi penuh ditentukan dari cuplikan jarang (±1 FFT per 0,25 dtk, maks 3000 titik) di awal worker, puluhan milidetik. Tidak ada fase terpisah di bar progres.
+- **Opsi "tanpa audio"** kini hanya berarti suara tidak dimasukkan ke MP4; audio tetap dikirim ke worker supaya spectrum dan beat tetap hidup.
+- Diuji (Node, lagu sintetis 40 dtk): beat 79/79 sama dengan analyzer lama (±70 ms), tidak ada beat yang terlambat, korelasi spektrum 0,95, hening digital = bar nol, lagu sangat pendek tidak error.
+
 # poncomodslagu v1.19.9
 
 ## v1.19.9 — Render lebih tahan error (anti-menggantung, chroma, audio)

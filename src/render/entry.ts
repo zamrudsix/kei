@@ -1,7 +1,6 @@
 // Mesin render poncomodslagu = mesin render poncomod (OffscreenCanvas + WebCodecs + Mediabunny di Web Worker).
 // File ini berjalan di jendela utama: menyiapkan audio (FFT + beat), mengubah pengaturan slagu menjadi konfigurasi
 // proyek poncomod, menjalankan worker (render.worker), lalu menyimpan MP4 ke disk lewat IPC.
-import { AudioAnalyzer } from './analyzer';
 import { SpectrumRenderer } from './features/spectrum/spectrum';
 import { ParticleSystem, setParticleClock, PARTICLE_STEP_HZ } from './features/particles/particles';
 import type { ProjectConfig, SpectrumConfig, ParticleConfig, TextOverlayItem, VideoOverlayItem, BackgroundItem } from './lib/types/project';
@@ -119,11 +118,6 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
   const sampleRate = parts[0].sampleRate;
   const length = chans[0].length, duration = length / sampleRate;
 
-  onProgress(0, 0, 'Menganalisis audio…');
-  const pseudo: any = { sampleRate, length, duration, numberOfChannels: 2, getChannelData: (i: number) => chans[Math.min(i, 1)] };
-  const analysis = await AudioAnalyzer.extractBeatMap(pseudo as AudioBuffer, 1.2, (p) => onProgress(p * 0.02, 0, 'Menganalisis audio…'));
-  if (canceled) throw new Error('Dibatalkan');
-
   // posisi tiap lagu (untuk teks judul otomatis)
   const segs: Array<{ title: string; start: number; end: number }> = [];
   { let t = 0; spec.order.forEach((i, k) => { const d = parts[k].length / sampleRate; segs.push({ title: spec.songs[i].title || '', start: t, end: t + d }); t += d; }); }
@@ -223,11 +217,9 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
     }
   };
 
-  const hasAudio = opts.audio !== false;
-  const raw = hasAudio ? chans : undefined;
-  const flat = analysis.flatFrequencyBuffer;
-  const transfer: Transferable[] = [flat.buffer];
-  if (raw) raw.forEach((c) => transfer.push(c.buffer));
+  // Audio selalu dikirim ke worker: spectrum & beat dihitung di sana, per frame, saat render berjalan (tidak ada fase analisis terpisah).
+  // opts.audio === false hanya berarti suara tidak dimasukkan ke MP4.
+  const transfer: Transferable[] = chans.map((c) => c.buffer);
 
   const worker = new Worker('render/worker.bundle.js');
   currentWorker = worker;
@@ -236,7 +228,7 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
     if (canceled) { reject(new Error('Dibatalkan')); return; }
     worker.onmessage = (e: MessageEvent) => {
       const d = e.data;
-      if (d.type === 'PROGRESS') onProgress(0.02 + 0.97 * d.progress, d.speedMultiplier, 'Merender video…');
+      if (d.type === 'PROGRESS') onProgress(0.99 * d.progress, d.speedMultiplier, 'Merender video…');
       else if (d.type === 'STAGE_CHANGE') onProgress(0.99, 0, 'Menyelesaikan file…');
       else if (d.type === 'WARNING') console.warn('[render]', d.message);
       else if (d.type === 'COMPLETE') resolve(d.blob);
@@ -246,8 +238,7 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
     worker.onerror = (e) => reject(new Error(e.message || 'Worker render error'));
     worker.onmessageerror = () => reject(new Error('Data render tidak bisa dikirim ke worker (memori tidak cukup?)'));
     worker.postMessage({
-      type: 'START_RENDER', project, flatFrequencyBuffer: flat, beats: Array.from(analysis.beatMap.beats), frameDuration: analysis.frameDuration,
-      audioRawData: raw, sampleRate, videoBlobs
+      type: 'START_RENDER', project, audioRawData: chans, encodeAudio: opts.audio !== false, sampleRate, videoBlobs
     }, transfer);
   }).finally(() => { abortWorker = null; try { worker.terminate(); } catch { /* sudah berhenti */ } currentWorker = null; });
 
