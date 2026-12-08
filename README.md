@@ -1,3 +1,22 @@
+# poncomodslagu v1.19.21
+
+## v1.19.21 — Video hitam tidak lagi diam-diam
+- **Uji decode nyata**: tiap video sumber diuji dengan men-decode frame pertama sebelum render. Bila gagal (umum di HP), muncul peringatan di layar; bila SEMUA video gagal, render berhenti dengan pesan jelas, bukan menghasilkan MP4 hitam.
+- **Decoder mati di tengah render** (mis. memori habis) kini terdeteksi tiap 30 frame dan menghentikan render dengan pesan error.
+- Peringatan dari mesin render sekarang tampil di teks status, bukan hanya di konsol.
+
+# poncomodslagu v1.19.20
+
+## v1.19.20 — Tidak lagi menggantung di 99%
+- **Batas waktu tiap tahap penutupan**: penutupan encoder video (90 dtk), encode audio (90 dtk), penyelesaian MP4 (120 dtk) dan pembacaan hasil (120 dtk). Bila macet, muncul pesan error jelas, bukan diam di 99%.
+- **Progres penyimpanan terlihat**: setelah render, teks menampilkan "Menyimpan file… X/Y MB" dan bar bergerak 99% → 100%. Penulisan per potongan punya batas 60 dtk.
+- Watchdog tahap akhir: 4 menit tanpa kabar dari mesin render dianggap macet.
+
+# poncomodslagu v1.19.19
+
+## v1.19.19 — Android: pilihan lokasi simpan dipersempit ke Movies dan DCIM
+- Browse kini hanya menawarkan **Movies** dan **DCIM** (Android 11+ sering menolak penulisan video ke Download/Documents). Lokasi bawaan HP baru: `Movies/poncomodslagu`.
+
 # poncomodslagu v1.19.18
 
 ## v1.19.18 — Android: bisa pilih lokasi simpan video

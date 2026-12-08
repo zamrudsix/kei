@@ -214,6 +214,14 @@ class DiskBackedTarget extends Target {
   }
 }
 
+// Anti-menggantung: batas waktu untuk tahap yang bisa macet (encoder/decoder HP).
+function withTimeout<T>(pr: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((res, rej) => {
+    const t = setTimeout(() => rej(new Error(`${label} tidak selesai dalam ${Math.round(ms / 1000)} detik (macet). Coba resolusi 720 / matikan Encoder GPU, lalu ulangi.`)), ms);
+    pr.then((v) => { clearTimeout(t); res(v); }, (e) => { clearTimeout(t); rej(e); });
+  });
+}
+
 /**
  * SequentialVideoReader (Pipelined): Decodes video samples ahead-of-time on a background
  * loop into a bounded FIFO buffer, decoupled from the render/encode loop. This prevents
@@ -224,6 +232,7 @@ class SequentialVideoReader {
   public input: Input;
   public track: InputVideoTrack;
   public duration: number;
+  public lastError: any = null;   // error decode terakhir (supaya video hitam tidak diam-diam)
 
   private sink: VideoSampleSink | null = null;
   private iterator: AsyncIterableIterator<VideoSample> | null = null;
@@ -300,6 +309,7 @@ class SequentialVideoReader {
       }
     } catch (err) {
       console.warn('[SequentialVideoReader] Prefetch loop decode error:', err);
+      this.lastError = err;
       if (token === this.streamToken) {
         this.prefetchDone = true;
         this.wakeNotEmpty();
@@ -366,6 +376,7 @@ class SequentialVideoReader {
       return this.currentSample;
     } catch (err) {
       console.warn('[SequentialVideoReader] Stream consume error, resetting stream:', err);
+      this.lastError = err;
       this.restartStream();
       return null;
     }
@@ -629,6 +640,11 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
         }
         const trackDur = (await track.computeDuration()) || (await input.computeDuration()) || 10;
         const reader = new SequentialVideoReader(input, track, trackDur);
+        // Uji nyata: ambil frame pertama. Bila decoder HP gagal, jangan lanjut diam-diam jadi video hitam.
+        const first = await withTimeout(reader.getSampleForTime(0), 20000, 'Decode frame pertama video');
+        if (!first) {
+          throw new Error('Frame pertama tidak bisa di-decode' + (reader.lastError ? ': ' + (reader.lastError.message || reader.lastError) : ''));
+        }
         videoDecoders.set(id, reader);
         console.log(`[Worker] Sequential video decoder initialized for ${id}: dur=${trackDur.toFixed(1)}s, codec=${track.codec}`);
       } catch (vidErr: any) {
@@ -638,6 +654,10 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
           message: `Gagal membaca video (${id}): ${vidErr.message || 'File mungkin korup'}. Solusi: Pastikan format video adalah MP4 standard atau coba encode ulang.`,
         });
       }
+    }
+
+    if (Object.keys(videoBlobs).length > 0 && videoDecoders.size === 0) {
+      throw new Error('Semua video sumber gagal dibaca/di-decode di perangkat ini, jadi hasilnya akan hitam. Pakai video MP4 H.264 (AVC), resolusi lebih kecil (mis. 720p), lalu ulangi.');
     }
 
     // 2. Initialize Render Engines & Prepare Static Offscreen Text Cache
@@ -918,6 +938,11 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
           spectrum.render(ctx, width, height, project.overlays.spectrum, currentFreq, rawBeatFactor, currentTime);
         }
         const _t2 = performance.now();
+        if (frameIdx % 30 === 0) {
+          for (const [vid, dec] of videoDecoders) {
+            if (dec.lastError) throw new Error(`Decoder video gagal di tengah render (${vid}): ${dec.lastError.message || dec.lastError}. Coba video MP4 H.264 dengan resolusi lebih kecil.`);
+          }
+        }
         // 7. Create VideoFrame from OffscreenCanvas
         const frame = new VideoFrame(canvas, {
           timestamp: timestampMicroseconds,
@@ -982,13 +1007,13 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
         }
       }
 
-      await videoEncoder.flush();
+      await withTimeout(videoEncoder.flush(), 90000, 'Penutupan encoder video');
       videoEncoder.close();
       videoSource.close();
 
       // Ensure concurrent audio track encoding has finished
       if (audioEncodingPromise) {
-        await audioEncodingPromise;
+        await withTimeout(audioEncodingPromise, 90000, 'Encode audio');
       }
 
       if (encoderError) {
@@ -1005,7 +1030,7 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
       });
 
       // Finalize Mediabunny Output
-      await output.finalize();
+      await withTimeout(output.finalize(), 120000, 'Penyelesaian file MP4');
 
       // Free Bitmaps, Decoders & Caches immediately to release RAM
       bgBitmapPool.dispose();
@@ -1022,7 +1047,7 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
       videoDecoders.clear();
       textOverlayManager?.clearCache?.();
 
-      const blob = await target.getBlob();
+      const blob = await withTimeout(target.getBlob(), 120000, 'Pembacaan file hasil');
       await target.clear();
 
       if (!blob || blob.size === 0) {

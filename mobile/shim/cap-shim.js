@@ -9,7 +9,7 @@ const UNSUPPORTED = () => Promise.reject(new Error('Fitur ini belum tersedia di 
 
 // ---- pengaturan awal khusus HP (hanya bila belum pernah disimpan)
 try {
-  if (!localStorage.getItem('klp.vgrid.v1')) localStorage.setItem('klp.vgrid.v1', JSON.stringify({ par: 1, hw: true, dir: 'Documents/' + OUT_DIR, profile: '720' }));
+  if (!localStorage.getItem('klp.vgrid.v1')) localStorage.setItem('klp.vgrid.v1', JSON.stringify({ par: 1, hw: true, dir: 'Movies/' + OUT_DIR, profile: '720' }));
 } catch { /* penyimpanan tidak tersedia */ }
 
 // ---- registri file: path = "mem:<n>:<nama>" -> Blob/File (hidup selama aplikasi terbuka)
@@ -124,7 +124,7 @@ window.composer = {
   onImageProgress: (cb) => { imgCb = cb; },
   // Android tidak punya dialog folder bawaan di sini: tampilkan pilihan lokasi umum (Download, Documents, Movies, ...), hasil masuk ke subfolder poncomodslagu
   pickDir: () => new Promise((resolve) => {
-    const roots = [['Download', 'Download'], ['Documents', 'Documents'], ['Movies', 'Movies (Video)'], ['DCIM', 'DCIM (Galeri)'], ['Pictures', 'Pictures'], ['Music', 'Music']];
+    const roots = [['Movies', 'Movies (Video)'], ['DCIM', 'DCIM (Galeri)']];
     const ov = document.createElement('div');
     ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:16px';
     const card = document.createElement('div');

@@ -241,7 +241,7 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
     // Watchdog: worker diam 90 detik (sebelum tahap "menyelesaikan file") = macet -> tampilkan error, jangan menggantung.
     let lastMsg = performance.now(), finalizing = false;
     dog = setInterval(() => {
-      if (!finalizing && performance.now() - lastMsg > 90000) { clearInterval(dog); reject(new Error('Mesin render tidak merespons selama 90 detik (macet). Coba resolusi 720 / matikan Encoder GPU, lalu ulangi.')); }
+      if (performance.now() - lastMsg > (finalizing ? 240000 : 90000)) { clearInterval(dog); reject(new Error('Mesin render tidak merespons selama 90 detik (macet). Coba resolusi 720 / matikan Encoder GPU, lalu ulangi.')); }
     }, 5000);
     worker.onmessage = (e: MessageEvent) => {
       const d = e.data;
@@ -254,7 +254,7 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
         onProgress(0.99 * d.progress, d.speedMultiplier, 'Merender video…' + eta + diag);
       }
       else if (d.type === 'STAGE_CHANGE') onProgress(0.99, 0, 'Menyelesaikan file…');
-      else if (d.type === 'WARNING') console.warn('[render]', d.message);
+      else if (d.type === 'WARNING') { console.warn('[render]', d.message); onProgress(0, 0, '⚠ ' + String(d.message).slice(0, 160)); }
       else if (d.type === 'COMPLETE') resolve(d.blob);
       else if (d.type === 'CANCELLED') reject(new Error('Dibatalkan'));
       else if (d.type === 'ERROR') reject(new Error(d.message || 'Render gagal'));
@@ -270,9 +270,15 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
   const out = await W.composer.outOpen({ dir: opts.dir, name: spec.outName });
   try {
     const CH = 4 * 1024 * 1024;
+    const mb = (n: number) => (n / 1048576).toFixed(0);
     for (let off = 0; off < blob.size; off += CH) {
-      await W.composer.outChunk(out.id, new Uint8Array(await blob.slice(off, off + CH).arrayBuffer()));
+      onProgress(0.99 + 0.01 * (off / blob.size), 0, `Menyimpan file… ${mb(off)}/${mb(blob.size)} MB`);
+      await Promise.race([
+        W.composer.outChunk(out.id, new Uint8Array(await blob.slice(off, off + CH).arrayBuffer())),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('Penyimpanan file macet (60 detik tanpa respons). Cek ruang penyimpanan HP lalu ulangi.')), 60000))
+      ]);
     }
+    onProgress(1, 0, 'Selesai menyimpan…');
     await W.composer.outClose(out.id, true);
   } catch (e) { await W.composer.outClose(out.id, false); throw e; }
   return out.path;
