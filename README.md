@@ -1,4 +1,7 @@
-# poncomodslagu v1.19.12
+# poncomodslagu v1.19.13
+
+## v1.19.13 — Perbaikan build APK Android
+- **Perbaikan syntax error di `src/render/worker.ts`** (pemilihan encoder H.264): komentar yang terselip di tengah baris `for` menelan `) {` sehingga `npm run build:render` gagal dan workflow **Android APK** berhenti di langkah pertama. Logika encoder tidak berubah.
 
 ## v1.19.12 — Versi Android (APK) untuk Video Grid, dibangun otomatis di GitHub
 - **Folder baru `mobile/` + `.github/workflows/android.yml`**: pembungkus Capacitor yang memuat UI & mesin render yang sama, jadi bisa dijadikan APK. APK dibangun di GitHub Actions (tab **Actions → Android APK → Run workflow**, atau otomatis saat tag versi seperti `v1.19.12` di-push; hasilnya ada di *Artifacts* dan di *Releases* bila lewat tag). Petunjuk lengkap: `mobile/README-android.md`.
