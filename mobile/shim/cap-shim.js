@@ -122,7 +122,28 @@ window.composer = {
     return { results, failed };
   },
   onImageProgress: (cb) => { imgCb = cb; },
-  pickDir: async () => 'Documents/' + OUT_DIR,   // HP tidak punya dialog folder: selalu Documents/poncomodslagu
+  // Android tidak punya dialog folder bawaan di sini: tampilkan pilihan lokasi umum (Download, Documents, Movies, ...), hasil masuk ke subfolder poncomodslagu
+  pickDir: () => new Promise((resolve) => {
+    const roots = [['Download', 'Download'], ['Documents', 'Documents'], ['Movies', 'Movies (Video)'], ['DCIM', 'DCIM (Galeri)'], ['Pictures', 'Pictures'], ['Music', 'Music']];
+    const ov = document.createElement('div');
+    ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:16px';
+    const card = document.createElement('div');
+    card.style.cssText = 'background:#141416;border:1px solid #C9A24B;border-radius:14px;padding:16px;width:100%;max-width:360px;color:#fff;font:14px system-ui,sans-serif';
+    card.innerHTML = '<div style="font-weight:800;margin-bottom:4px">Simpan video ke…</div><div style="opacity:.7;font-size:12px;margin-bottom:12px">Video masuk ke subfolder <b>' + OUT_DIR + '</b> di lokasi yang dipilih.</div>';
+    const done = (v) => { ov.remove(); resolve(v); };
+    for (const [root, label] of roots) {
+      const b = document.createElement('button');
+      b.textContent = label + '/' + OUT_DIR;
+      b.style.cssText = 'display:block;width:100%;text-align:left;margin:6px 0;padding:12px;border-radius:10px;border:1px solid #C9A24B;background:transparent;color:#E6C77A;font-weight:700;font-size:14px';
+      b.onclick = () => done(root + '/' + OUT_DIR);
+      card.appendChild(b);
+    }
+    const c = document.createElement('button');
+    c.textContent = 'Batal';
+    c.style.cssText = 'display:block;width:100%;margin-top:8px;padding:10px;border:0;background:transparent;color:#aaa';
+    c.onclick = () => done(null);
+    card.appendChild(c); ov.appendChild(card); document.body.appendChild(ov);
+  }),
   detectGpu: async () => ({ engine: null, label: null, cores: navigator.hardwareConcurrency || 4 }),
 
   // ---- render
@@ -141,20 +162,26 @@ window.composer = {
   cancelRender: async () => true,
   onRenderProgress: (cb) => { progCb = cb; },
 
-  outOpen: async ({ name }) => {
+  outOpen: async ({ name, dir }) => {
     const safe = String(name || 'video').replace(/[\\/:*?"<>|]+/g, '_').trim() || 'video';
-    let file = `${OUT_DIR}/${safe}.mp4`;
-    for (let i = 1; i < 100 && (await exists(file, Directory.Documents)); i++) file = `${OUT_DIR}/${safe} (${i}).mp4`;
+    const target = String(dir || 'Documents/' + OUT_DIR).replace(/^\/+|\/+$/g, '');
+    const root = target.split('/')[0];
+    const isDocs = root === 'Documents';
+    const base = isDocs ? (target.split('/').slice(1).join('/') || OUT_DIR) : target;   // Documents: relatif ke Directory.Documents; lainnya: relatif ke penyimpanan utama
+    const where = isDocs ? Directory.Documents : Directory.ExternalStorage;
+    let file = `${base}/${safe}.mp4`;
+    for (let i = 1; i < 100 && (await exists(file, where)); i++) file = `${base}/${safe} (${i}).mp4`;
     const id = ++outSeq;
-    outs.set(id, { file, dir: Directory.Documents, started: false });
-    return { id, path: `Documents/${file}` };
+    const shown = isDocs ? `Documents/${file}` : file;
+    outs.set(id, { file, dir: where, started: false, shown });
+    return { id, path: shown };
   },
   outChunk: async (id, chunk) => {
     const o = outs.get(id); if (!o) throw new Error('Berkas keluaran tidak terbuka.');
     const data = await toB64(chunk);
     if (!o.started) {
       try { await Filesystem.writeFile({ path: o.file, directory: o.dir, data, recursive: true }); }
-      catch { o.dir = Directory.Cache; await Filesystem.writeFile({ path: o.file, directory: o.dir, data, recursive: true }); }   // Documents ditolak -> cache; hasil dibagikan lewat Share
+      catch { o.dir = Directory.Cache; await Filesystem.writeFile({ path: o.file, directory: o.dir, data, recursive: true }); }   // lokasi ditolak -> cache; hasil dibagikan lewat Share
       o.started = true;
     } else await Filesystem.appendFile({ path: o.file, directory: o.dir, data });
     return true;
@@ -162,7 +189,7 @@ window.composer = {
   outClose: async (id, keep) => {
     const o = outs.get(id); if (!o) return false;
     outs.delete(id);
-    if (keep) finished.set(`Documents/${o.file}`, o);
+    if (keep) finished.set(o.shown, o);
     else { try { await Filesystem.deleteFile({ path: o.file, directory: o.dir }); } catch { /* belum ada */ } }
     return true;
   },

@@ -1,3 +1,8 @@
+# poncomodslagu v1.19.18
+
+## v1.19.18 — Android: bisa pilih lokasi simpan video
+- Tombol **Browse** di APK kini menampilkan pilihan lokasi (Download, Documents, Movies, DCIM, Pictures, Music). Video disimpan di subfolder `poncomodslagu` pada lokasi itu. Bila Android menolak menulis di sana, file ditulis ke cache dan lembar Bagikan dipakai seperti sebelumnya.
+
 # poncomodslagu v1.19.17
 
 ## v1.19.17 — Gambar latar diperkecil sekali di awal (render lebih ringan, hasil sama)

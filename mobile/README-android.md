@@ -4,7 +4,7 @@ Versi ini membungkus **Video Grid** (UI + mesin render yang sama dengan desktop)
 
 ## Cara membuat APK (di GitHub)
 1. Push repo seperti biasa. Workflow ada di `.github/workflows/android.yml`.
-2. Buka tab **Actions → Android APK → Run workflow** (atau push tag `v1.19.17`, otomatis jalan).
+2. Buka tab **Actions → Android APK → Run workflow** (atau push tag `v1.19.18`, otomatis jalan).
 3. Tunggu ±10–15 menit. APK ada di:
    - **Artifacts** pada run tersebut (`poncomodslagu-android-apk`), atau
    - **Releases** (bila dijalankan lewat tag).
@@ -22,5 +22,5 @@ Bila workflow gagal, salin bagian log yang merah (langkah yang gagal) ke saya.
 - **Layar harus menyala & aplikasi di depan** selama render (Android mematikan proses latar belakang).
 - **File yang dipilih hanya hidup selama aplikasi terbuka.** Setelah aplikasi ditutup, video/gambar/lagu harus dipilih ulang.
 - **Encoder**: HP memakai encoder hardware (MediaCodec). Kecepatan dan dukungan profil H.264 bergantung perangkat; bila 1080p gagal, pakai 720p.
-- **Folder simpan** tetap `Documents/poncomodslagu` (HP tidak punya dialog folder). Bila Android menolak, file ditulis ke cache dan lembar Bagikan dipakai untuk menyimpannya.
+- **Folder simpan**: tombol Browse menampilkan pilihan lokasi (Download, Documents, Movies, DCIM, Pictures, Music); video masuk ke subfolder `poncomodslagu` di lokasi itu. Bila Android menolak menulis di sana, file ditulis ke cache dan lembar Bagikan dipakai untuk menyimpannya.
 - **Belum diuji di HP sungguhan.** Tahap berikutnya: uji, perbaiki, lalu pertimbangkan Kie.ai.
