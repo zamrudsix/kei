@@ -106,9 +106,13 @@ const shuffled = <T,>(a: T[]) => { const b = a.slice(); for (let i = b.length - 
 
 // ---------------------------------------------------------------- satu job render
 interface JobSpec { songs: any[]; order: number[]; cell: number | null; outName: string; }
-let currentWorker: Worker | null = null;
-let abortWorker: ((e: Error) => void) | null = null;   // membatalkan promise penantian worker (worker yang di-terminate tidak mengirim pesan apa pun)
+const jobWorkers = new Set<Worker>();                    // semua worker yang sedang berjalan (bisa lebih dari satu: render bersamaan)
+const jobAborts = new Set<(e: Error) => void>();         // membatalkan promise penantian worker (worker yang di-terminate tidak mengirim pesan apa pun)
 let canceled = false;
+function stopAllJobs(reason: string) {
+  for (const w of jobWorkers) { try { w.postMessage({ type: 'CANCEL' }); w.terminate(); } catch { /* sudah berhenti */ } }
+  for (const a of [...jobAborts]) a(new Error(reason));
+}
 
 async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (f: number, speed: number, phase?: string) => void): Promise<string> {
   const { opts, fx, backdrop, source, videos, layout, mode } = args;
@@ -135,7 +139,9 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
   // ---- backdrop (gambar) + overlay (video)
   const bd = backdrop && backdrop.on ? backdrop : null;
   // Panel & preview overlay hanya aktif bila backdrop gambar hidup; tanpa backdrop, setelan overlay lama (chroma/mirror/kecepatan/blend) TIDAK boleh ikut ke render.
-  const ov = bd ? OV.sanitize(backdrop && backdrop.overlay) : OV.sanitize({ on: true });
+  // Pengaturan overlay (posisi/ukuran/blend/chroma/mirror/kecepatan) berlaku dengan atau tanpa backdrop, sama seperti panel & preview.
+  const ovRaw = args.overlay || (bd && bd.overlay) || {};
+  const ov = OV.sanitize({ ...ovRaw, on: bd ? ovRaw.on : true });
   const items: BackgroundItem[] = [];
   const imageBlobs: Record<string, Blob> = {};
   if (bd) {
@@ -164,7 +170,7 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
   const overlayVideos: VideoOverlayItem[] = [];
   const useVideo = bd ? ov.on : true;
   const overlayCommon = (id: string, over: any) => ({
-    id, name: id, url: '', x: ov.full ? 0.5 : ov.x, y: ov.full ? 0.5 : ov.y, scale: 1, opacity: ov.op, isFullScreen: !!(ov.full || !bd) && !over.noFull, fitMode: 'cover',
+    id, name: id, url: '', x: ov.full ? 0.5 : ov.x, y: ov.full ? 0.5 : ov.y, scale: 1, opacity: ov.op, isFullScreen: !!ov.full && !over.noFull, fitMode: 'cover',
     blendMode: (BLEND[ov.blend] || 'source-over') as any,
     chromaKey: { enabled: ov.chroma.on, color: ov.chroma.color, similarity: ov.chroma.sim, smoothness: ov.chroma.smooth },
     animation: 'none', followBeat: false, beatSensitivity: 1, startTime: 0, endTime: 0, transition: 'none',
@@ -181,19 +187,19 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
       const vw = sa > ta ? ta / sa : 1, vh = sa > ta ? 1 : sa / ta, x0 = (1 - vw) / 2, y0 = (1 - vh) / 2;
       const crop = { x: x0 + (cell % 2) * 0.5 * vw, y: y0 + Math.floor(cell / 2) * 0.5 * vh, width: 0.5 * vw, height: 0.5 * vh };
       const over: any = { crop };
-      if (!(ov.full || !bd)) over.box = { w: ov.scale, h: ov.scale };   // sama dengan preview: kotak scale × scale dari frame
+      if (!ov.full) over.box = { w: ov.scale, h: ov.scale };   // sama dengan preview: kotak scale × scale dari frame
       overlayVideos.push(overlayCommon(id, over) as any);
     } else {
       // Susun 4 video -> satu grid (layout: grid 2x2 | cols 4 | rows 4)
       const L = ({ grid: [2, 2], cols: [4, 1], rows: [1, 4] } as any)[layout] || [2, 2];
       const [cols, rows] = L;
-      const free = !!bd && !ov.full, sc = free ? ov.scale : 1, ox = free ? ov.x - sc / 2 : 0, oy = free ? ov.y - sc / 2 : 0;   // overlay bebas: seluruh susunan masuk kotak (sama dengan preview)
+      const free = !ov.full, sc = free ? ov.scale : 1, ox = free ? ov.x - sc / 2 : 0, oy = free ? ov.y - sc / 2 : 0;   // overlay bebas: seluruh susunan masuk kotak (sama dengan preview)
       for (let i = 0; i < 4; i++) {
         const p = videos[i]; if (!p) continue;
         const id = `ov${i}`; videoBlobs[id] = args._vidBlobs[i];
         overlayVideos.push(overlayCommon(id, {
           noFull: true, isFullScreen: false, box: { w: sc / cols, h: sc / rows },
-          x: ox + (((i % cols) + 0.5) / cols) * sc, y: oy + ((Math.floor(i / cols) + 0.5) / rows) * sc, scale: 1, blendMode: bd ? (BLEND[ov.blend] || 'source-over') : 'source-over'
+          x: ox + (((i % cols) + 0.5) / cols) * sc, y: oy + ((Math.floor(i / cols) + 0.5) / rows) * sc, scale: 1, blendMode: (BLEND[ov.blend] || 'source-over') as any
         }) as any);
       }
     }
@@ -213,7 +219,7 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
     lyrics: { segments: [], config: { enabled: false } },
     exportSettings: {
       resolution: '1280x720', width: prof.w, height: prof.h, fps: prof.fps, format: 'mp4', videoBitrate: prof.kbps * 1000,
-      bitrateMode: 'constant', keyframeIntervalSeconds: opts.kf || 2, audioBitrate: 160_000
+      bitrateMode: 'constant', keyframeIntervalSeconds: opts.kf || 2, audioBitrate: 160_000, hwEncode: !!opts.hw
     }
   };
 
@@ -222,9 +228,10 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
   const transfer: Transferable[] = chans.map((c) => c.buffer);
 
   const worker = new Worker('render/worker.bundle.js');
-  currentWorker = worker;
+  jobWorkers.add(worker);
+  let myAbort: ((e: Error) => void) | null = null;
   const blob: Blob = await new Promise<Blob>((resolve, reject) => {
-    abortWorker = reject;
+    myAbort = reject; jobAborts.add(reject);
     if (canceled) { reject(new Error('Dibatalkan')); return; }
     worker.onmessage = (e: MessageEvent) => {
       const d = e.data;
@@ -240,7 +247,7 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
     worker.postMessage({
       type: 'START_RENDER', project, audioRawData: chans, encodeAudio: opts.audio !== false, sampleRate, videoBlobs
     }, transfer);
-  }).finally(() => { abortWorker = null; try { worker.terminate(); } catch { /* sudah berhenti */ } currentWorker = null; });
+  }).finally(() => { if (myAbort) jobAborts.delete(myAbort); try { worker.terminate(); } catch { /* sudah berhenti */ } jobWorkers.delete(worker); });
 
   // simpan ke disk per potongan 4 MB (tidak ada payload IPC raksasa)
   const out = await W.composer.outOpen({ dir: opts.dir, name: spec.outName });
@@ -280,12 +287,31 @@ async function run(args: any, onProgress: (d: { phase: string; pct: number }) =>
       const bdOnly = args.backdrop && args.backdrop.on && !OV.sanitize(args.backdrop.overlay).on;
       if (!bdOnly) { args._srcBlob = await fetchBlob(args.source); args._srcSize = await videoSize(args.source); }
       const jobs: Array<{ cell: number; order: number[] }> = args.jobs;
-      for (let k = 0; k < jobs.length; k++) {
-        const cellName = (['kiri-atas', 'kanan-atas', 'kiri-bawah', 'kanan-bawah'])[jobs[k].cell];
-        const f = await renderOne(args, { songs: args.songs, order: jobs[k].order, cell: jobs[k].cell, outName: `${base}-${jobs[k].cell + 1}-${cellName}` },
-          decoded, (p, sp, ph) => send(`Video ${k + 1}/${jobs.length} · ${ph || 'Merender'}`, (k + p) / jobs.length, sp));
-        files.push(f);
-      }
+      const n = jobs.length, par = clamp(Math.round(Number(opts.par) || 1), 1, 4), lanes = Math.min(par, n);
+      const prog = jobs.map(() => 0), spd = jobs.map(() => 0), out: string[] = new Array(n);
+      let next = 0, done = 0, running = 0, failure: any = null;
+      const report = (ph: string) => {
+        const f = prog.reduce((a, b) => a + b, 0) / n, sp = spd.reduce((a, b) => a + b, 0);
+        send(lanes > 1 ? `${done}/${n} selesai · ${running} dirender bersamaan · ${ph}` : `Video ${Math.min(n, done + 1)}/${n} · ${ph}`, f, sp);
+      };
+      // Beberapa video dirender BERSAMAAN (tiap video = 1 worker sendiri): tiap lane mengambil video berikutnya begitu selesai.
+      const lane = async () => {
+        while (!failure && !canceled) {
+          const k = next++; if (k >= n) return;
+          const cellName = (['kiri-atas', 'kanan-atas', 'kiri-bawah', 'kanan-bawah'])[jobs[k].cell];
+          running++;
+          try {
+            out[k] = await renderOne(args, { songs: args.songs, order: jobs[k].order, cell: jobs[k].cell, outName: `${base}-${jobs[k].cell + 1}-${cellName}` },
+              decoded, (p, sp, ph) => { prog[k] = p; spd[k] = sp; report(ph || 'Merender'); });
+            prog[k] = 1; spd[k] = 0; done++;
+          } finally { running--; }
+        }
+      };
+      await Promise.all(Array.from({ length: lanes }, () => lane().catch((e) => {
+        if (!failure) { failure = e; if (!canceled) stopAllJobs('Dihentikan karena video lain gagal'); }   // satu gagal -> yang lain dihentikan; yang sudah selesai tetap
+      })));
+      for (const f of out) if (f) files.push(f);
+      if (failure) throw failure;
     } else {
       args._vidBlobs = []; args._vidSizes = [];
       for (let i = 0; i < 4; i++) {
@@ -304,9 +330,8 @@ async function run(args: any, onProgress: (d: { phase: string; pct: number }) =>
 }
 function cancel() {
   canceled = true;
-  if (currentWorker) { try { currentWorker.postMessage({ type: 'CANCEL' }); currentWorker.terminate(); } catch { /* sudah berhenti */ } }
   // Dulu: worker di-terminate tapi promise penantian tidak pernah selesai -> render menggantung selamanya setelah Batal.
-  if (abortWorker) abortWorker(new Error('Dibatalkan'));
+  stopAllJobs('Dibatalkan');
 }
 
 // ---------------------------------------------------------------- preview kotak efek (memakai renderer yang sama dengan render akhir)

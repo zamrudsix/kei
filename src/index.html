@@ -478,6 +478,9 @@
             <div class="vr"><b>Nama</b><input id="vName" class="vin" spellcheck="false" maxlength="80" placeholder="video-grid"><span class="vext">.mp4</span></div>
             <div class="vr"><b>Folder<i>*</i></b><span id="vDir" class="vdir">Belum dipilih</span><button id="vBrowse" class="vbrowse">Browse</button></div>
             <div class="vr"><label class="vtoggle"><input type="checkbox" id="vAudio" checked><i></i></label><span class="vtxt">Audio AAC 160k</span></div>
+            <div class="vr"><b>Bersamaan</b><div class="vkf" id="vPar"><button data-v="1">1</button><button data-v="2">2★</button><button data-v="3">3</button><button data-v="4">4</button></div></div>
+            <div class="vhint" id="vParHint"></div>
+            <div class="vr" title="Memakai chip encoder di GPU bila ada (NVENC / AMF / QuickSync), otomatis kembali ke CPU bila tidak tersedia. Jauh lebih cepat, tapi GPU ikut bekerja."><label class="vtoggle"><input type="checkbox" id="vHw"><i></i></label><span class="vtxt">Encoder GPU (lebih cepat)</span></div>
             <div class="vr"><b>Mesin</b><div style="display:none" data-legacy="ffmpeg" class="vkf wide" id="vEngine"><button data-v="gpu" class="selected">GPU</button><button data-v="cpu">CPU</button></div></div>
             <div style="display:none" data-legacy="ffmpeg" class="vhint" id="vEngineHint">Mendeteksi GPU…</div>
             <div class="vr"><b>Beban</b><div style="display:none" data-legacy="ffmpeg" class="vkf wide" id="vLoad"><button data-v="adem" class="selected">Adem ★</button><button data-v="cepat">Cepat</button><button data-v="brutal" title="Semua core + prioritas tinggi, beberapa video dirender bersamaan (kualitas tidak berubah)">Brutal 🔥</button></div></div>

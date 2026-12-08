@@ -1,3 +1,12 @@
+# poncomodslagu v1.19.11
+
+## v1.19.11 — Render beberapa video bersamaan + overlay bisa digeser langsung (tanpa backdrop juga)
+- **Render bersamaan (1 / 2 / 3 / 4)**: di Video Grid → kotak Target CBR ada pilihan **Bersamaan** (default 2). Di mode Bagi 2×2, tiap bagian dirender oleh worker sendiri; begitu satu selesai, bagian berikutnya langsung masuk. Contoh: 4 bagian + Bersamaan 2 → bagian 1 & 2 jalan bersamaan, lalu 3 & 4. Progres digabung (`2/4 selesai · 2 dirender bersamaan`). Bila satu gagal, yang lain dihentikan dan yang sudah selesai tetap tersimpan; Batal menghentikan semuanya.
+  - Catatan RAM: tiap video yang berjalan menyimpan audio lagu dan MP4 hasilnya di memori. Playlist sangat panjang × 4 bersamaan bisa berat; turunkan angkanya bila PC lag.
+- **Encoder GPU (opsional)**: kotak centang baru. Memakai encoder hardware (NVENC / AMF / QuickSync) bila ada, otomatis kembali ke software bila tidak. Default mati (seperti sebelumnya).
+- **Overlay bisa digeser langsung di preview, juga tanpa backdrop gambar.** Dulu bingkai emas dan panel overlay hanya muncul bila backdrop gambar hidup, dan tanpa backdrop video selalu layar penuh. Kini posisi / ukuran / opacity / blend / chroma / mirror / kecepatan berlaku di kedua kasus, dan **render memakai setelan yang sama persis** (`entry.ts` tidak lagi memaksa layar penuh tanpa backdrop).
+- **Pegangan overlay selalu bisa diraih**: label emas "✥ Overlay" dan 4 sudut kini di atas semua efek, jadi tetap bisa diseret walau ada particles berukuran penuh yang sebelumnya menelan klik. Area kosong di dalam bingkai tetap bisa diseret; efek di bawahnya tetap bisa dipilih.
+
 # poncomodslagu v1.19.10
 
 ## v1.19.10 — Tanpa fase "Menganalisis audio": spectrum & beat dihitung langsung saat render

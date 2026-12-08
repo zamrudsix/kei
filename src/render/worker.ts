@@ -602,26 +602,33 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
       ? ['avc1.640033', 'avc1.4d002a', 'avc1.42e01f']
       : ['avc1.4d0020', 'avc1.42e01e', 'avc1.64001f'];
 
+    // Encoder: software (default, GPU tidak ikut bekerja) atau 'prefer-hardware' bila diminta (NVENC/AMF/QuickSync; Chromium otomatis
+    // jatuh ke software bila chip tidak ada). Pengecekan memakai mode yang sama dengan configure() di bawah.
+    const hwWanted = Boolean((project.exportSettings as any).hwEncode);
     let configuredCodec = candidateCodecs[0];
-    for (const codec of candidateCodecs) {
-      try {
-        if (typeof (VideoEncoder as any).isConfigSupported === 'function') {
-          const support = await (VideoEncoder as any).isConfigSupported({
-            codec,
-            width,
-            height,
-            bitrate: videoBitrate || (width <= 1280 ? 8_000_000 : 14_000_000),
-            framerate: fps,
-            bitrateMode: project.exportSettings.bitrateMode === 'constant' ? 'constant' : 'variable',
-            hardwareAcceleration: 'prefer-software',   // sama dengan configure() di bawah, supaya profil yang dipilih benar-benar didukung
-          } as any);
-          if (support.supported) {
-            configuredCodec = codec;
-            break;
+    let configuredHw: 'prefer-hardware' | 'prefer-software' = hwWanted ? 'prefer-hardware' : 'prefer-software';
+    search: for (const hw of (hwWanted ? ['prefer-hardware', 'prefer-software'] : ['prefer-software']) as Array<'prefer-hardware' | 'prefer-software'>) {
+      for (const codec of candidateCodecs) {
+        try {
+          if (typeof (VideoEncoder as any).isConfigSupported === 'function') {
+            const support = await (VideoEncoder as any).isConfigSupported({
+              codec,
+              width,
+              height,
+              bitrate: videoBitrate || (width <= 1280 ? 8_000_000 : 14_000_000),
+              framerate: fps,
+              bitrateMode: project.exportSettings.bitrateMode === 'constant' ? 'constant' : 'variable',
+              hardwareAcceleration: hw,
+            } as any);
+            if (support.supported) {
+              configuredCodec = codec;
+              configuredHw = hw;
+              break search;
+            }
           }
+        } catch (e) {
+          // Continue to next candidate
         }
-      } catch (e) {
-        // Continue to next candidate
       }
     }
 
@@ -640,8 +647,8 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
       bitrate: videoBitrate || defaultBitrate,
       bitrateMode: useCBR ? 'constant' : 'variable',
       framerate: fps,
-      // prefer-software reduces GPU coil whine / stress
-      hardwareAcceleration: 'prefer-software',
+      // prefer-software (default) mengurangi beban/coil whine GPU; prefer-hardware hanya bila dipilih pengguna
+      hardwareAcceleration: configuredHw,
       latencyMode: 'realtime',
     } as any);
     console.log(`[Encoder] mode=${useCBR ? 'CBR' : 'VBR'} bitrate=${((videoBitrate || defaultBitrate)/1_000_000).toFixed(1)}Mbps`);

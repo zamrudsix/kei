@@ -743,6 +743,7 @@ export interface ExportSettings {
   videoBitrate: number;
   bitrateMode?: 'variable' | 'constant'; // VBR default, CBR for stable streaming like CBR Fix
   keyframeIntervalSeconds?: number; // 1,2,3,4 for CBR mode
+  hwEncode?: boolean; // slagu: true = minta encoder hardware (prefer-hardware), default software
   audioBitrate: number;
   customExportDir?: string;
   exportRange?: ExportRange;
