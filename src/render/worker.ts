@@ -607,7 +607,8 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
     const hwWanted = Boolean((project.exportSettings as any).hwEncode);
     let configuredCodec = candidateCodecs[0];
     let configuredHw: 'prefer-hardware' | 'prefer-software' = hwWanted ? 'prefer-hardware' : 'prefer-software';
-    search: for (const hw of (hwWanted ? ['prefer-hardware', 'prefer-software'] : ['prefer-software', 'prefer-hardware']) as Array<'prefer-hardware' | 'prefer-software'>   // yang tidak didukung dilewati (Android tidak punya encoder H.264 software)) {
+    // Mode yang tidak didukung dilewati (Android tidak punya encoder H.264 software, jadi otomatis jatuh ke hardware).
+    search: for (const hw of (hwWanted ? ['prefer-hardware', 'prefer-software'] : ['prefer-software', 'prefer-hardware']) as Array<'prefer-hardware' | 'prefer-software'>) {
       for (const codec of candidateCodecs) {
         try {
           if (typeof (VideoEncoder as any).isConfigSupported === 'function') {
