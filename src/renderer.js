@@ -928,7 +928,7 @@ setTab(1); setType(type); applyLayout(); updateDots(); renderLibrary(); renderDe
    ==================================================== */
 const VG_KEY = 'klp.vgrid.v1';
 const vg = Object.assign({ mode: 'split', source: null, cells: [true, true, true, true], shuffle: false, songs: [], videos: [null, null, null, null], layout: 'grid', profile: '720', kf: 2, name: '', dir: '', audio: true, engine: 'gpu', load: 'adem', seq: false, turbo: true, fxTurbo: true, par: 2, hw: false }, ls.get(VG_KEY, {}));
-const CBR = { '720': '720 · 2500 · 30fps', '1080': '1080 · 6500 · 30fps' };
+const CBR = { '480': '480 · 1500 · 30fps', '720': '720 · 2500 · 30fps', '1080': '1080 · 6500 · 30fps' };
 let vGpu = null;   // {engine, label, cores} hasil deteksi
 if (!Array.isArray(vg.cells) || vg.cells.length !== 4) vg.cells = [true, true, true, true];
 if (vg.shuffleV !== 2) { vg.shuffle = true; vg.shuffleV = 2; }   // v1.13.1: acak urutan lagu jadi default

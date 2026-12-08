@@ -601,7 +601,7 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
 
     // 1. Dynamic Bitmap Pool for Background (Anti-Crash for 260+ / 1000+ images)
     const bgItems = project.background?.items || [];
-    const bgBitmapPool = new DynamicBitmapPool(bgItems);
+    const bgBitmapPool = new DynamicBitmapPool(bgItems, width, height);
     if (bgItems[0]) await bgBitmapPool.get(bgItems[0].id);
     if (bgItems[1]) await bgBitmapPool.get(bgItems[1].id);
     const overlayBitmaps = await preloadBitmaps(project.overlays?.images);
@@ -775,6 +775,7 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
     let windowStartTime = renderStartTime;
     let windowStartFrame = 0;
 
+    let perfBg = 0, perfFx = 0, perfEnc = 0, perfN = 0;   // rata-rata ms per frame: latar+overlay | efek | encode (untuk diagnosa kecepatan)
     let beatCursor = 0;
     if (isRangeEnabled && beatList.length > 0) {
       while (beatCursor + 1 < beatList.length && beatList[beatCursor + 1] <= renderStart) {
@@ -788,6 +789,7 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
         if (audioError) throw audioError;
         if (cancelRequested) throw new Error('Dibatalkan');
 
+        const _t0 = performance.now();
         const outputTime = frameIdx / fps;
         const currentTime = renderStart + outputTime;
         const timestampMicroseconds = Math.round(outputTime * 1_000_000);
@@ -899,6 +901,7 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
           );
         }
 
+        const _t1 = performance.now();
         // 6. Render Layers (Particles, Spectrum)
         // Mesin particles bergerak 60 langkah/dtk (sama dengan preview); video 30 fps -> 2 langkah per frame supaya
         // kecepatan hasil render = kecepatan di preview. Area layer memotong particles (config.area).
@@ -914,6 +917,7 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
         } else if (project.overlays.spectrum) {
           spectrum.render(ctx, width, height, project.overlays.spectrum, currentFreq, rawBeatFactor, currentTime);
         }
+        const _t2 = performance.now();
         // 7. Create VideoFrame from OffscreenCanvas
         const frame = new VideoFrame(canvas, {
           timestamp: timestampMicroseconds,
@@ -945,6 +949,7 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
 
         videoEncoder.encode(frame, { keyFrame: isKeyFrame });
         frame.close();
+        { const _t3 = performance.now(); perfBg += _t1 - _t0; perfFx += _t2 - _t1; perfEnc += _t3 - _t2; perfN++; }
 
         // 9. Post Instant Sliding-Window Progress Telemetry (Real-time FPS & Accurate Multiplier)
         if (frameIdx % 15 === 0 || frameIdx === totalFrames - 1 || performance.now() - windowStartTime > 1000) {
@@ -953,14 +958,14 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
           const framesInWindow = frameIdx - windowStartFrame + 1;
 
           let currentFPS = windowElapsedSec > 0.05 ? framesInWindow / windowElapsedSec : 150;
-          currentFPS = Math.min(800, Math.max(10, currentFPS));
+          currentFPS = Math.min(800, Math.max(0.1, currentFPS));
 
           windowStartTime = now;
           windowStartFrame = frameIdx + 1;
 
           const remainingFrames = totalFrames - (frameIdx + 1);
           const etaSeconds = currentFPS > 0 ? Math.max(0, Math.round(remainingFrames / currentFPS)) : 0;
-          const speedMultiplier = Number((currentFPS / fps).toFixed(1));
+          const speedMultiplier = Number((currentFPS / fps).toFixed(2));
 
           self.postMessage({
             type: 'PROGRESS',
@@ -969,8 +974,11 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
             totalFrames,
             currentFPS: Math.round(currentFPS),
             speedMultiplier,
+            perf: perfN ? `latar ${(perfBg / perfN).toFixed(0)} · efek ${(perfFx / perfN).toFixed(0)} · encode ${(perfEnc / perfN).toFixed(0)} ms/frame` : '',
+            fpsNow: Number(currentFPS.toFixed(1)),
             etaSeconds,
           });
+          perfBg = 0; perfFx = 0; perfEnc = 0; perfN = 0;
         }
       }
 
@@ -1063,7 +1071,7 @@ class DynamicBitmapPool {
   private itemsMap = new Map<string, BackgroundItem>();
   private pendingPromises = new Map<string, Promise<ImageBitmap | null>>();
 
-  constructor(items: BackgroundItem[]) {
+  constructor(items: BackgroundItem[], private canvasW = 0, private canvasH = 0) {
     for (const item of items) {
       this.itemsMap.set(item.id, item);
     }
@@ -1093,19 +1101,29 @@ class DynamicBitmapPool {
   private async loadOne(item: BackgroundItem): Promise<ImageBitmap | null> {
     try {
       const blob: Blob = (item as any).blob || await (await fetch(item.url)).blob();
-      let bmp: ImageBitmap;
+      const full = await createImageBitmap(blob);
+      let sx = 0, sy = 0, sw = full.width, sh = full.height;
       if (item.crop && item.crop.width > 0 && item.crop.height > 0) {
-        const fullBmp = await createImageBitmap(blob);
-        const fullW = fullBmp.width;
-        const fullH = fullBmp.height;
-        const sx = Math.max(0, Math.round(item.crop.x * fullW));
-        const sy = Math.max(0, Math.round(item.crop.y * fullH));
-        const sw = Math.min(fullW - sx, Math.round(item.crop.width * fullW));
-        const sh = Math.min(fullH - sy, Math.round(item.crop.height * fullH));
-        bmp = await createImageBitmap(fullBmp, sx, sy, sw, sh, { resizeQuality: 'high' });
-        fullBmp.close();
+        sx = Math.max(0, Math.round(item.crop.x * full.width));
+        sy = Math.max(0, Math.round(item.crop.y * full.height));
+        sw = Math.min(full.width - sx, Math.round(item.crop.width * full.width));
+        sh = Math.min(full.height - sy, Math.round(item.crop.height * full.height));
+      }
+      // Latar digambar dengan rumus cover/contain yang hanya bergantung pada RASIO gambar, jadi aman diperkecil SEKALI di awal.
+      // Kerapatan piksel dijaga 2x kebutuhan canvas (zoom + beat terbesar ≈ 1.7x), jadi hasil tetap tajam & sama; yang hilang hanya
+      // beban memperkecil foto 12 MP di setiap frame (sangat berat di CPU HP).
+      let rw = sw, rh = sh;
+      if (this.canvasW > 0 && this.canvasH > 0) {
+        const cover = Math.max(this.canvasW / sw, this.canvasH / sh);
+        const k = Math.min(1, cover * 2);
+        if (k < 0.98) { rw = Math.max(1, Math.round(sw * k)); rh = Math.max(1, Math.round(sh * k)); }
+      }
+      let bmp: ImageBitmap;
+      if (rw !== sw || rh !== sh || sx !== 0 || sy !== 0 || sw !== full.width || sh !== full.height) {
+        bmp = await createImageBitmap(full, sx, sy, sw, sh, { resizeWidth: rw, resizeHeight: rh, resizeQuality: 'high' });
+        full.close();
       } else {
-        bmp = await createImageBitmap(blob, { resizeQuality: 'high' });
+        bmp = full;
       }
       return bmp;
     } catch (e) {

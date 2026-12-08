@@ -1,4 +1,12 @@
-# poncomodslagu v1.19.15
+# poncomodslagu v1.19.17
+
+## v1.19.17 — Gambar latar diperkecil sekali di awal (render lebih ringan, hasil sama)
+- Foto latar tidak lagi diolah dalam resolusi aslinya di setiap frame (mis. foto HP 12 MP). Diperkecil **sekali** ke 2× kebutuhan canvas, jadi tetap tajam di zoom/beat terbesar. Rumus gambar latar hanya memakai rasio, sehingga tampilan sama. Overlay gambar tidak diubah.
+
+## v1.19.16 — Kecepatan render terukur (diagnosa) di Android
+- **Angka speed sekarang nyata**: tidak lagi di-clamp ke 10 fps (dulu render lambat tampak "0.3×"/kosong). Tampil juga sisa waktu.
+- **Diagnosa di HP**: teks progres menampilkan fps dan rata-rata ms per frame untuk tiga tahap (latar+overlay | efek | encode), supaya bagian paling lambat bisa dioptimalkan.
+- Profil **480 · 1500 · 30** ditambahkan sebagai pilihan opsional; 720 dan 1080 tidak berubah.
 
 ## v1.19.15 — Render Android tidak lagi menggantung diam-diam
 - **Status tahap** tampil di layar ("Memilih encoder…", "Menguji encoder avc1… HW", "Encoder: H.264 HW · memulai render…"), jadi kelihatan di langkah mana prosesnya.

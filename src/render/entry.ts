@@ -10,6 +10,7 @@ declare const OV: any;
 const W: any = window;
 
 const PROFILES: Record<string, { w: number; h: number; kbps: number; fps: number }> = {
+  '480': { w: 848, h: 480, kbps: 1500, fps: 30 },   // ngebut: ±2.2× lebih sedikit piksel dari 720 (848 = kelipatan 16, aman untuk encoder HP)
   '720': { w: 1280, h: 720, kbps: 2500, fps: 30 },
   '1080': { w: 1920, h: 1080, kbps: 6500, fps: 30 }
 };
@@ -247,7 +248,11 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
       lastMsg = performance.now();
       if (d.type === 'STAGE_CHANGE') finalizing = true;
       if (d.type === 'STATUS') onProgress(0, 0, d.text);
-      else if (d.type === 'PROGRESS') onProgress(0.99 * d.progress, d.speedMultiplier, 'Merender video…');
+      else if (d.type === 'PROGRESS') {
+        const eta = d.etaSeconds > 0 ? ` · sisa ${d.etaSeconds >= 60 ? Math.floor(d.etaSeconds / 60) + 'm ' + (d.etaSeconds % 60) + 'd' : d.etaSeconds + 'd'}` : '';
+        const diag = document.documentElement.classList.contains('mobile') && d.perf ? ` · ${d.fpsNow} fps · ${d.perf}` : '';   // diagnosa kecepatan hanya di HP
+        onProgress(0.99 * d.progress, d.speedMultiplier, 'Merender video…' + eta + diag);
+      }
       else if (d.type === 'STAGE_CHANGE') onProgress(0.99, 0, 'Menyelesaikan file…');
       else if (d.type === 'WARNING') console.warn('[render]', d.message);
       else if (d.type === 'COMPLETE') resolve(d.blob);
@@ -279,7 +284,7 @@ async function run(args: any, onProgress: (d: { phase: string; pct: number }) =>
   const { mode, opts } = args;
   const names = (s: string) => s.replace(/[\\/:*?"<>|]+/g, '_').trim() || 'video';
   const base = names(opts.name || 'poncomodslagu');
-  const send = (phase: string, f: number, speed = 0) => onProgress({ phase: phase + (speed ? ` · ${speed.toFixed(1)}×` : ''), pct: Math.round(clamp(f, 0, 1) * 100) });
+  const send = (phase: string, f: number, speed = 0) => onProgress({ phase: phase + (speed ? ` · ${speed.toFixed(speed < 1 ? 2 : 1)}×` : ''), pct: Math.round(clamp(f, 0, 1) * 100) });
 
   send('Menyiapkan lagu…', 0);
   const paths: string[] = await W.composer.prepareSongs(args.songs);
