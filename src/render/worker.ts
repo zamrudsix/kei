@@ -960,7 +960,7 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
           // bila encoder tidak bergerak 20 detik -> error jelas, bukan menggantung selamanya.
           const waitStart = performance.now();
           while (videoEncoder.encodeQueueSize >= maxQueue && !encoderError && !cancelRequested && videoEncoder.state !== 'closed') {
-            await new Promise<void>((resolve) => { queueDrainResolver = resolve; setTimeout(resolve, 100); });
+            await new Promise<void>((resolve) => { queueDrainResolver = resolve; setTimeout(resolve, 8); });
             if (performance.now() - waitStart > 20000) {
               frame.close();
               throw new Error(`Encoder video macet (antrean ${videoEncoder.encodeQueueSize} frame tidak berkurang 20 detik). Coba matikan "Encoder GPU" atau pakai resolusi 720.`);
@@ -1000,6 +1000,7 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
             totalFrames,
             currentFPS: Math.round(currentFPS),
             speedMultiplier,
+            enc: `${enc.mbCodec === 'avc' ? 'H.264' : 'VP9'} ${enc.hw === 'prefer-hardware' ? 'HW' : 'SW'}`,
             perf: perfN ? `latar ${(perfBg / perfN).toFixed(0)} · efek ${(perfFx / perfN).toFixed(0)} · encode ${(perfEnc / perfN).toFixed(0)} ms/frame` : '',
             fpsNow: Number(currentFPS.toFixed(1)),
             etaSeconds,

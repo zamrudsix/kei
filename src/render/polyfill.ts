@@ -7,13 +7,13 @@ for (const name of ['VideoDecoder', 'AudioDecoder', 'VideoEncoder', 'AudioEncode
   const C = g[name];
   if (!C || !C.prototype || typeof C.prototype.addEventListener === 'function') continue;
   const queueKey = name.endsWith('Decoder') ? 'decodeQueueSize' : 'encodeQueueSize';
-  const store = new WeakMap<object, { map: Map<string, Set<any>>; timer: any; last: number }>();
+  const store = new WeakMap<object, { map: Map<string, Set<any>>; timer: any; last: number; on?: any }>();
   const st = (o: any) => { let s = store.get(o); if (!s) { s = { map: new Map(), timer: null, last: -1 }, store.set(o, s); } return s; };
   const fire = (o: any, type: string) => {
     const s = st(o), ev: any = { type, target: o, currentTarget: o };
-    const own = o['on' + type];
+    const own = type === 'dequeue' ? s.on : null;
     for (const fn of Array.from(s.map.get(type) || [])) { try { typeof fn === 'function' ? fn.call(o, ev) : fn.handleEvent(ev); } catch (e) { console.warn('[polyfill]', e); } }
-    void own;
+    if (typeof own === 'function') { try { own.call(o, ev); } catch (e) { console.warn('[polyfill]', e); } }
   };
   const poll = (o: any) => {
     const s = st(o);
@@ -24,8 +24,16 @@ for (const name of ['VideoDecoder', 'AudioDecoder', 'VideoEncoder', 'AudioEncode
       const q = o[queueKey];
       if (q < s.last) fire(o, 'dequeue');
       s.last = q;
-    }, 4);
+    }, 3);
   };
+  // properti ondequeue (dipakai kode render untuk encoder) juga harus hidup di WebView lama
+  if (!('ondequeue' in C.prototype)) {
+    Object.defineProperty(C.prototype, 'ondequeue', {
+      configurable: true,
+      get() { return st(this).on || null; },
+      set(fn: any) { st(this).on = fn; if (typeof fn === 'function') poll(this); },
+    });
+  }
   C.prototype.addEventListener = function (type: string, fn: any) {
     if (!fn) return;
     const s = st(this);

@@ -1,3 +1,10 @@
+# poncomodslagu v1.19.25
+
+## v1.19.25 — Diagnosa encoder + antrean encoder tidak lagi menahan kecepatan (Android)
+- Teks progres di HP kini menyebut **encoder yang dipakai** (mis. `H.264 HW` / `VP9 SW`) di samping fps dan ms per tahap. Angka `encode` besar (ratusan ms/frame) berarti encoder HP yang jadi penghambat, bukan gambarnya.
+- WebView lama tidak mengirim event `ondequeue`; penambal kini menghidupkan properti itu juga, dan loop menunggu antrean encoder dicek tiap 8 ms (dulu 100 ms), jadi encoder yang sebenarnya cepat tidak lagi tertahan.
+- Saran kecepatan: profil **KILAT 360 / 480 · 15fps**; encode per frame turun sebanding jumlah piksel, dan jumlah frame separuhnya.
+
 # poncomodslagu v1.19.24
 
 ## v1.19.24 — Render HP lebih cepat (mode KILAT)

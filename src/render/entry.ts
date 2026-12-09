@@ -254,7 +254,7 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
       if (d.type === 'STATUS') onProgress(0, 0, d.text);
       else if (d.type === 'PROGRESS') {
         const eta = d.etaSeconds > 0 ? ` · sisa ${d.etaSeconds >= 60 ? Math.floor(d.etaSeconds / 60) + 'm ' + (d.etaSeconds % 60) + 'd' : d.etaSeconds + 'd'}` : '';
-        const diag = document.documentElement.classList.contains('mobile') && d.perf ? ` · ${d.fpsNow} fps · ${d.perf}` : '';   // diagnosa kecepatan hanya di HP
+        const diag = document.documentElement.classList.contains('mobile') && d.perf ? ` · ${d.fpsNow} fps · ${d.enc} · ${d.perf}` : '';   // diagnosa kecepatan hanya di HP
         onProgress(0.99 * d.progress, d.speedMultiplier, 'Merender video…' + eta + diag);
       }
       else if (d.type === 'STAGE_CHANGE') onProgress(0.99, 0, 'Menyelesaikan file…');
