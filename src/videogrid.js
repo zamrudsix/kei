@@ -130,8 +130,17 @@ function buildArgs({ videos, audios, total, layout, profile, enc, audio = true, 
   return { args };
 }
 
+// Potongan 1 cell dari video sumber setelah di-cover ke bingkai (W:H), di-zoom/geser tf = {z,x,y} (lihat OV.sanitizeTf). Dihitung dengan ekspresi ffmpeg dari iw/ih.
+function splitCropFilter(tf, cell, W, H) {
+  const t = tf && typeof tf === 'object' ? tf : {}, num = (v, d) => Number.isFinite(Number(v)) ? Number(v) : d;
+  const z = Math.min(OV.TF_MAX, Math.max(1, num(t.z, 1))), ta = (W / H).toFixed(8), col = cell % 2, row = Math.floor(cell / 2);
+  const vw = `(max(iw/ih/${ta},1)*${z})`, vh = `(max(${ta}*ih/iw,1)*${z})`;
+  const cx = `clip(${num(t.x, 0.5)},0.5-(${vw}-1)/2,0.5+(${vw}-1)/2)`, cy = `clip(${num(t.y, 0.5)},0.5-(${vh}-1)/2,0.5+(${vh}-1)/2)`;
+  return `crop=w='iw*0.5/${vw}':h='ih*0.5/${vh}':x='iw*(${col * 0.5}-(${cx}-${vw}/2))/${vw}':y='ih*(${row * 0.5}-(${cy}-${vh}/2))/${vh}'`;
+}
+
 /** Mode "Bagi": 1 video 16:9 dibagi 2×2 → ambil 1 bagian (cell 0..3), perbesar ke 16:9, loop sepanjang lagu. bd = {file, ov} (opsional). */
-function buildSplitArgs({ source, cell, audios, total, profile, enc, audio = true, out, fx = null, fast = false, bd = null, turbo = 0 }) {
+function buildSplitArgs({ source, cell, audios, total, profile, enc, audio = true, out, fx = null, fast = false, bd = null, turbo = 0, tf = null }) {
   const { w: W, h: H, fps } = prof(profile), col = cell % 2, row = Math.floor(cell / 2);
   const fxo = applyFx({ fx, region: FX.FULL, W, H, fps, total, audio, baseLabel: 'vbase', fast, turbo });
   const hasTop = !bd || bd.ov.on;
@@ -143,7 +152,7 @@ function buildSplitArgs({ source, cell, audios, total, profile, enc, audio = tru
   const bIdx = n;
   if (bd) { args.push('-stream_loop', '-1', '-i', bd.file); n++; }
   const base = fxo.active ? 'vbase' : 'vout', f = [];
-  if (hasTop) f.push(`[${sIdx}:v]${bd ? OV.slowPrefix(bd.ov) : ''}crop=w=trunc(iw/4)*2:h=trunc(ih/4)*2:x=${col}*trunc(iw/4)*2:y=${row}*trunc(ih/4)*2,scale=${W}:${H}:force_original_aspect_ratio=increase:flags=lanczos,crop=${W}:${H},setsar=1,fps=${fps},format=yuv420p[${bd ? 'vtop' : base}]`);
+  if (hasTop) f.push(`[${sIdx}:v]${bd ? OV.slowPrefix(bd.ov) : ''}${splitCropFilter(tf, cell, W, H)},scale=${W}:${H}:force_original_aspect_ratio=increase:flags=lanczos,crop=${W}:${H},setsar=1,fps=${fps},format=yuv420p[${bd ? 'vtop' : base}]`);
   if (bd) f.push(...backdropFilters({ bd, bIdx, hasTop, W, H, fps, base }));
   if (fxo.needAudio) f.push(...audioGraph(audios, aIdx));
   f.push(...fxo.filters);

@@ -9,7 +9,7 @@ const UNSUPPORTED = () => Promise.reject(new Error('Fitur ini belum tersedia di 
 
 // ---- pengaturan awal khusus HP (hanya bila belum pernah disimpan)
 try {
-  if (!localStorage.getItem('klp.vgrid.v1')) localStorage.setItem('klp.vgrid.v1', JSON.stringify({ par: 1, hw: true, dir: 'Movies/' + OUT_DIR, profile: '720' }));
+  if (!localStorage.getItem('klp.vgrid.v1')) localStorage.setItem('klp.vgrid.v1', JSON.stringify({ par: 1, hw: true, dir: 'Documents/' + OUT_DIR, profile: '720' }));
 } catch { /* penyimpanan tidak tersedia */ }
 
 // ---- registri file: path = "mem:<n>:<nama>" -> Blob/File (hidup selama aplikasi terbuka)
@@ -77,20 +77,6 @@ const exists = async (path, directory) => { try { await Filesystem.stat({ path, 
 let progCb = null;
 const emit = (d) => { try { progCb && progCb(d); } catch { /* abaikan */ } };
 
-// Banner hasil penyimpanan yang tidak bisa terlewat (toast biasa terlalu singkat)
-function saveBanner(html, warn) {
-  try {
-    document.getElementById('ponco-save-banner')?.remove();
-    const d = document.createElement('div');
-    d.id = 'ponco-save-banner';
-    d.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:99998;padding:12px 14px;border-radius:12px;font:13px/1.4 system-ui,sans-serif;color:#fff;background:#141416;border:1px solid ' + (warn ? '#ff6b5b' : '#C9A24B');
-    d.innerHTML = html + '<div style="margin-top:8px;text-align:right"><button style="border:0;background:transparent;color:#E6C77A;font-weight:800;font-size:13px">TUTUP</button></div>';
-    d.querySelector('button').onclick = () => d.remove();
-    document.body.appendChild(d);
-  } catch { /* abaikan */ }
-}
-const fmtMB = (n) => (n / 1048576).toFixed(1) + ' MB';
-
 window.composer = {
   // ---- Kie.ai & Library: belum ada di Android
   listKeys: async () => [], addKey: UNSUPPORTED, removeKey: UNSUPPORTED, activateKey: UNSUPPORTED, keyCredits: UNSUPPORTED,
@@ -136,28 +122,7 @@ window.composer = {
     return { results, failed };
   },
   onImageProgress: (cb) => { imgCb = cb; },
-  // Android tidak punya dialog folder bawaan di sini: tampilkan pilihan lokasi umum (Download, Documents, Movies, ...), hasil masuk ke subfolder poncomodslagu
-  pickDir: () => new Promise((resolve) => {
-    const roots = [['Movies', 'Movies (Video)'], ['DCIM', 'DCIM (Galeri)']];
-    const ov = document.createElement('div');
-    ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:16px';
-    const card = document.createElement('div');
-    card.style.cssText = 'background:#141416;border:1px solid #C9A24B;border-radius:14px;padding:16px;width:100%;max-width:360px;color:#fff;font:14px system-ui,sans-serif';
-    card.innerHTML = '<div style="font-weight:800;margin-bottom:4px">Simpan video ke…</div><div style="opacity:.7;font-size:12px;margin-bottom:12px">Video masuk ke subfolder <b>' + OUT_DIR + '</b> di lokasi yang dipilih.</div>';
-    const done = (v) => { ov.remove(); resolve(v); };
-    for (const [root, label] of roots) {
-      const b = document.createElement('button');
-      b.textContent = label + '/' + OUT_DIR;
-      b.style.cssText = 'display:block;width:100%;text-align:left;margin:6px 0;padding:12px;border-radius:10px;border:1px solid #C9A24B;background:transparent;color:#E6C77A;font-weight:700;font-size:14px';
-      b.onclick = () => done(root + '/' + OUT_DIR);
-      card.appendChild(b);
-    }
-    const c = document.createElement('button');
-    c.textContent = 'Batal';
-    c.style.cssText = 'display:block;width:100%;margin-top:8px;padding:10px;border:0;background:transparent;color:#aaa';
-    c.onclick = () => done(null);
-    card.appendChild(c); ov.appendChild(card); document.body.appendChild(ov);
-  }),
+  pickDir: async () => 'Documents/' + OUT_DIR,   // HP tidak punya dialog folder: selalu Documents/poncomodslagu
   detectGpu: async () => ({ engine: null, label: null, cores: navigator.hardwareConcurrency || 4 }),
 
   // ---- render
@@ -176,30 +141,20 @@ window.composer = {
   cancelRender: async () => true,
   onRenderProgress: (cb) => { progCb = cb; },
 
-  outOpen: async ({ name, dir }) => {
+  outOpen: async ({ name }) => {
     const safe = String(name || 'video').replace(/[\\/:*?"<>|]+/g, '_').trim() || 'video';
-    const target = String(dir || 'Documents/' + OUT_DIR).replace(/^\/+|\/+$/g, '');
-    const root = target.split('/')[0];
-    const isDocs = root === 'Documents';
-    const base = isDocs ? (target.split('/').slice(1).join('/') || OUT_DIR) : target;   // Documents: relatif ke Directory.Documents; lainnya: relatif ke penyimpanan utama
-    const where = isDocs ? Directory.Documents : Directory.ExternalStorage;
-    let file = `${base}/${safe}.mp4`;
-    for (let i = 1; i < 100 && (await exists(file, where)); i++) file = `${base}/${safe} (${i}).mp4`;
-    try { const pm = await Filesystem.checkPermissions(); if (pm.publicStorage !== 'granted') await Filesystem.requestPermissions(); } catch { /* izin tidak berlaku di versi Android ini */ }
+    let file = `${OUT_DIR}/${safe}.mp4`;
+    for (let i = 1; i < 100 && (await exists(file, Directory.Documents)); i++) file = `${OUT_DIR}/${safe} (${i}).mp4`;
     const id = ++outSeq;
-    const shown = isDocs ? `Documents/${file}` : file;
-    outs.set(id, { file, dir: where, started: false, shown });
-    return { id, path: shown };
+    outs.set(id, { file, dir: Directory.Documents, started: false });
+    return { id, path: `Documents/${file}` };
   },
   outChunk: async (id, chunk) => {
     const o = outs.get(id); if (!o) throw new Error('Berkas keluaran tidak terbuka.');
     const data = await toB64(chunk);
     if (!o.started) {
       try { await Filesystem.writeFile({ path: o.file, directory: o.dir, data, recursive: true }); }
-      catch (e1) {   // lokasi ditolak -> cache; hasil dibagikan lewat Share
-        o.fallback = String((e1 && e1.message) || e1).slice(0, 120);
-        o.dir = Directory.Cache; await Filesystem.writeFile({ path: o.file, directory: o.dir, data, recursive: true });
-      }
+      catch { o.dir = Directory.Cache; await Filesystem.writeFile({ path: o.file, directory: o.dir, data, recursive: true }); }   // Documents ditolak -> cache; hasil dibagikan lewat Share
       o.started = true;
     } else await Filesystem.appendFile({ path: o.file, directory: o.dir, data });
     return true;
@@ -207,18 +162,8 @@ window.composer = {
   outClose: async (id, keep) => {
     const o = outs.get(id); if (!o) return false;
     outs.delete(id);
-    if (keep) {
-      let size = 0;
-      try { size = Number((await Filesystem.stat({ path: o.file, directory: o.dir })).size) || 0; } catch { /* tidak terbaca */ }
-      if (!size) { saveBanner('⚠ <b>Video TIDAK tersimpan</b>: file hasil tidak ditemukan / kosong setelah ditulis. Cek ruang penyimpanan HP lalu ulangi.', true); throw new Error('File hasil kosong / tidak ditemukan setelah ditulis.'); }
-      if (o.fallback) {
-        o.shown = 'Cache aplikasi (BUKAN di ' + o.shown.replace(/\/[^/]*$/, '') + ')';
-        saveBanner('⚠ Android <b>menolak</b> menulis ke folder pilihanmu (' + o.fallback + '). Video (' + fmtMB(size) + ') hanya ada di cache aplikasi. Di lembar <b>Bagikan</b> yang muncul, pilih <b>Simpan ke Files</b> / Galeri supaya tidak hilang.', true);
-      } else {
-        saveBanner('✅ Tersimpan <b>' + fmtMB(size) + '</b><br>Di aplikasi Files: <b>Penyimpanan internal → ' + o.file.replace(/\//g, ' → ') + '</b>');
-      }
-      finished.set(o.shown, o);
-    } else { try { await Filesystem.deleteFile({ path: o.file, directory: o.dir }); } catch { /* belum ada */ } }
+    if (keep) finished.set(`Documents/${o.file}`, o);
+    else { try { await Filesystem.deleteFile({ path: o.file, directory: o.dir }); } catch { /* belum ada */ } }
     return true;
   },
   removeFile: async (p) => {

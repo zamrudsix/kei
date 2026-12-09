@@ -10,12 +10,8 @@ declare const OV: any;
 const W: any = window;
 
 const PROFILES: Record<string, { w: number; h: number; kbps: number; fps: number }> = {
-  '480': { w: 848, h: 480, kbps: 1500, fps: 30 },   // ngebut: ±2.2× lebih sedikit piksel dari 720 (848 = kelipatan 16, aman untuk encoder HP)
   '720': { w: 1280, h: 720, kbps: 2500, fps: 30 },
-  '1080': { w: 1920, h: 1080, kbps: 6500, fps: 30 },
-  // Mode KILAT (HP): lebih sedikit piksel DAN lebih sedikit frame. Piksel x frame jauh lebih kecil dari 720p30.
-  '480f': { w: 848, h: 480, kbps: 1000, fps: 15 },   // ±4.5x lebih sedikit kerja dari 720p30
-  '360f': { w: 640, h: 360, kbps: 700, fps: 15 }     // ±9x lebih sedikit kerja dari 720p30
+  '1080': { w: 1920, h: 1080, kbps: 6500, fps: 30 }
 };
 const FONT_FAMILY: Record<string, string> = {
   impact: 'Impact, "Arial Black", sans-serif', arialbd: 'Arial, Helvetica, sans-serif', segoe: '"Segoe UI", Arial, sans-serif',
@@ -189,10 +185,8 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
       const cell = spec.cell as number, id = 'ov0';
       videoBlobs[id] = args._srcBlob;
       const sz = args._srcSize;
-      // Sama dengan preview: video di-cover dulu ke bingkai 16:9, baru dibagi 2×2 (untuk video non-16:9 hasilnya beda bila dibalik urutannya)
-      const sa = sz.w / sz.h, ta = prof.w / prof.h;
-      const vw = sa > ta ? ta / sa : 1, vh = sa > ta ? 1 : sa / ta, x0 = (1 - vw) / 2, y0 = (1 - vh) / 2;
-      const crop = { x: x0 + (cell % 2) * 0.5 * vw, y: y0 + Math.floor(cell / 2) * 0.5 * vh, width: 0.5 * vw, height: 0.5 * vh };
+      // Sama dengan preview: video di-cover dulu ke bingkai 16:9, lalu di-zoom/geser (args.srcTf, diedit di kotak video sumber), baru dibagi 2×2
+      const crop = OV.cellCrop(args.srcTf, sz.w / sz.h, prof.w / prof.h, cell);
       const over: any = { crop };
       if (!ov.full) over.box = { w: ov.scale, h: ov.scale };   // sama dengan preview: kotak scale × scale dari frame
       overlayVideos.push(overlayCommon(id, over) as any);
@@ -227,9 +221,8 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
     exportSettings: {
       resolution: '1280x720', width: prof.w, height: prof.h, fps: prof.fps, format: 'mp4', videoBitrate: prof.kbps * 1000,
       bitrateMode: 'constant', keyframeIntervalSeconds: opts.kf || 2, audioBitrate: 160_000, hwEncode: !!opts.hw
-    },
-    fastDraw: document.documentElement.classList.contains('mobile')   // HP: filter gambar 'low' (jauh lebih ringan, selisih visual kecil)
-  } as any;
+    }
+  };
 
   // Audio selalu dikirim ke worker: spectrum & beat dihitung di sana, per frame, saat render berjalan (tidak ada fase analisis terpisah).
   // opts.audio === false hanya berarti suara tidak dimasukkan ke MP4.
@@ -238,27 +231,14 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
   const worker = new Worker('render/worker.bundle.js');
   jobWorkers.add(worker);
   let myAbort: ((e: Error) => void) | null = null;
-  let dog: any = null;
   const blob: Blob = await new Promise<Blob>((resolve, reject) => {
     myAbort = reject; jobAborts.add(reject);
     if (canceled) { reject(new Error('Dibatalkan')); return; }
-    // Watchdog: worker diam 90 detik (sebelum tahap "menyelesaikan file") = macet -> tampilkan error, jangan menggantung.
-    let lastMsg = performance.now(), finalizing = false;
-    dog = setInterval(() => {
-      if (performance.now() - lastMsg > (finalizing ? 240000 : 90000)) { clearInterval(dog); reject(new Error('Mesin render tidak merespons selama 90 detik (macet). Coba resolusi 720 / matikan Encoder GPU, lalu ulangi.')); }
-    }, 5000);
     worker.onmessage = (e: MessageEvent) => {
       const d = e.data;
-      lastMsg = performance.now();
-      if (d.type === 'STAGE_CHANGE') finalizing = true;
-      if (d.type === 'STATUS') onProgress(0, 0, d.text);
-      else if (d.type === 'PROGRESS') {
-        const eta = d.etaSeconds > 0 ? ` · sisa ${d.etaSeconds >= 60 ? Math.floor(d.etaSeconds / 60) + 'm ' + (d.etaSeconds % 60) + 'd' : d.etaSeconds + 'd'}` : '';
-        const diag = document.documentElement.classList.contains('mobile') && d.perf ? ` · ${d.fpsNow} fps · ${d.enc} · ${d.perf}` : '';   // diagnosa kecepatan hanya di HP
-        onProgress(0.99 * d.progress, d.speedMultiplier, 'Merender video…' + eta + diag);
-      }
+      if (d.type === 'PROGRESS') onProgress(0.99 * d.progress, d.speedMultiplier, 'Merender video…');
       else if (d.type === 'STAGE_CHANGE') onProgress(0.99, 0, 'Menyelesaikan file…');
-      else if (d.type === 'WARNING') { console.warn('[render]', d.message); onProgress(0, 0, '⚠ ' + String(d.message).slice(0, 160)); }
+      else if (d.type === 'WARNING') console.warn('[render]', d.message);
       else if (d.type === 'COMPLETE') resolve(d.blob);
       else if (d.type === 'CANCELLED') reject(new Error('Dibatalkan'));
       else if (d.type === 'ERROR') reject(new Error(d.message || 'Render gagal'));
@@ -268,21 +248,15 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
     worker.postMessage({
       type: 'START_RENDER', project, audioRawData: chans, encodeAudio: opts.audio !== false, sampleRate, videoBlobs
     }, transfer);
-  }).finally(() => { if (dog) clearInterval(dog); if (myAbort) jobAborts.delete(myAbort); try { worker.terminate(); } catch { /* sudah berhenti */ } jobWorkers.delete(worker); });
+  }).finally(() => { if (myAbort) jobAborts.delete(myAbort); try { worker.terminate(); } catch { /* sudah berhenti */ } jobWorkers.delete(worker); });
 
   // simpan ke disk per potongan 4 MB (tidak ada payload IPC raksasa)
   const out = await W.composer.outOpen({ dir: opts.dir, name: spec.outName });
   try {
     const CH = 4 * 1024 * 1024;
-    const mb = (n: number) => (n / 1048576).toFixed(0);
     for (let off = 0; off < blob.size; off += CH) {
-      onProgress(0.99 + 0.01 * (off / blob.size), 0, `Menyimpan file… ${mb(off)}/${mb(blob.size)} MB`);
-      await Promise.race([
-        W.composer.outChunk(out.id, new Uint8Array(await blob.slice(off, off + CH).arrayBuffer())),
-        new Promise((_, rej) => setTimeout(() => rej(new Error('Penyimpanan file macet (60 detik tanpa respons). Cek ruang penyimpanan HP lalu ulangi.')), 60000))
-      ]);
+      await W.composer.outChunk(out.id, new Uint8Array(await blob.slice(off, off + CH).arrayBuffer()));
     }
-    onProgress(1, 0, 'Selesai menyimpan…');
     await W.composer.outClose(out.id, true);
   } catch (e) { await W.composer.outClose(out.id, false); throw e; }
   return out.path;
@@ -294,7 +268,7 @@ async function run(args: any, onProgress: (d: { phase: string; pct: number }) =>
   const { mode, opts } = args;
   const names = (s: string) => s.replace(/[\\/:*?"<>|]+/g, '_').trim() || 'video';
   const base = names(opts.name || 'poncomodslagu');
-  const send = (phase: string, f: number, speed = 0) => onProgress({ phase: phase + (speed ? ` · ${speed.toFixed(speed < 1 ? 2 : 1)}×` : ''), pct: Math.round(clamp(f, 0, 1) * 100) });
+  const send = (phase: string, f: number, speed = 0) => onProgress({ phase: phase + (speed ? ` · ${speed.toFixed(1)}×` : ''), pct: Math.round(clamp(f, 0, 1) * 100) });
 
   send('Menyiapkan lagu…', 0);
   const paths: string[] = await W.composer.prepareSongs(args.songs);

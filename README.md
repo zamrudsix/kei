@@ -1,79 +1,13 @@
-# poncomodslagu v1.19.26
+# poncomodslagu v10.30
 
-## v1.19.26 — Perbaikan error "r.then is not a function" di akhir render
-- Batas waktu yang ditambahkan di v1.19.20 memanggil `.then` pada hasil `target.getBlob()`, padahal di target memori (HP tanpa OPFS) fungsi itu sinkron dan mengembalikan Blob. Kini nilai dibungkus `Promise.resolve` sehingga aman untuk keduanya.
+## v10.30 — Video sumber 2×2 bisa di-zoom & digeser langsung di kotaknya
+- **Edit di tempat, tanpa tombol geser.** Di Video Grid → mode "Bagi 1 video jadi 2×2", kotak video sumber (yang berisi grid 1·2·3·4) kini langsung bisa diatur: **scroll = zoom**, **seret = geser** kiri/kanan/atas/bawah, **cubit 2 jari = zoom** (HP/Android). Klik singkat pada sebuah bagian tetap mengaktifkan/mematikan bagian itu. Lencana kecil **↺ 250%** muncul saat video di-zoom/digeser; klik untuk mengembalikan.
+- **Video selalu menutup bingkai 16:9 penuh** (tidak ada tepi hitam): zoom minimum = pas bingkai, dan geseran dibatasi agar tidak keluar video. Pada video vertikal (9:16) langsung bisa digeser naik/turun untuk memilih bagian yang diambil.
+- **Hasil = apa yang terlihat.** Zoom/posisi yang sama dipakai preview di panel efek, "Preview hasil asli", dan render akhir (mesin render maupun jalur ffmpeg). Tanpa diubah (zoom 100%, tengah), hasilnya sama seperti versi sebelumnya.
+- Zoom/posisi tersimpan dan di-reset otomatis saat video sumber diganti/dihapus.
+- Versi dinaikkan ke 10.30 (package.json: 10.30.0).
 
-# poncomodslagu v1.19.25
-
-## v1.19.25 — Diagnosa encoder + antrean encoder tidak lagi menahan kecepatan (Android)
-- Teks progres di HP kini menyebut **encoder yang dipakai** (mis. `H.264 HW` / `VP9 SW`) di samping fps dan ms per tahap. Angka `encode` besar (ratusan ms/frame) berarti encoder HP yang jadi penghambat, bukan gambarnya.
-- WebView lama tidak mengirim event `ondequeue`; penambal kini menghidupkan properti itu juga, dan loop menunggu antrean encoder dicek tiap 8 ms (dulu 100 ms), jadi encoder yang sebenarnya cepat tidak lagi tertahan.
-- Saran kecepatan: profil **KILAT 360 / 480 · 15fps**; encode per frame turun sebanding jumlah piksel, dan jumlah frame separuhnya.
-
-# poncomodslagu v1.19.24
-
-## v1.19.24 — Render HP lebih cepat (mode KILAT)
-- **Profil baru KILAT 360 · 15fps** dan **KILAT 480 · 15fps**: kerja per detik video turun ±9× dan ±4.5× dibanding 720·30 (piksel × frame). Cocok untuk visualizer lagu; gerak 15 fps tetap halus untuk spektrum/partikel.
-- **Filter gambar ringan di HP** (`imageSmoothingQuality='low'`): menggambar latar/overlay lebih cepat, selisih visual kecil. Desktop tidak berubah.
-- Angka percepatan di atas adalah penghitungan beban; hasil nyata tergantung HP (cek angka fps/ms per tahap di teks progres).
-
-# poncomodslagu v1.19.23
-
-## v1.19.23 — Android: status penyimpanan jujur
-- Setelah render, aplikasi memeriksa file hasil (ukuran nyata) dan menampilkan banner: **✅ lokasi + ukuran**, atau **⚠ bila Android menolak menulis ke folder pilihan** (file hanya di cache dan harus disimpan lewat lembar Bagikan). Dulu tetap tertulis "tersimpan" walau file masuk cache.
-- File kosong / hilang setelah ditulis kini jadi error, bukan sukses palsu.
-- Izin penyimpanan diminta eksplisit sebelum menulis.
-
-# poncomodslagu v1.19.22
-
-## v1.19.22 — Perbaikan "Gagal membaca video: this.decoder.addEventListener is not a function" (Android)
-- WebView Android yang lebih lama tidak punya `addEventListener` pada VideoDecoder/AudioDecoder/VideoEncoder/AudioEncoder, padahal pustaka video memakainya untuk event `dequeue`. Itu sebab video sumber tidak bisa di-decode dan hasil render hitam. Ditambahkan penambal (`src/render/polyfill.ts`, dimuat paling awal di worker) yang menyediakan event tersebut dengan memantau antrean decoder/encoder. Desktop tidak terpengaruh (penambal hanya aktif bila fungsinya belum ada).
-
-# poncomodslagu v1.19.21
-
-## v1.19.21 — Video hitam tidak lagi diam-diam
-- **Uji decode nyata**: tiap video sumber diuji dengan men-decode frame pertama sebelum render. Bila gagal (umum di HP), muncul peringatan di layar; bila SEMUA video gagal, render berhenti dengan pesan jelas, bukan menghasilkan MP4 hitam.
-- **Decoder mati di tengah render** (mis. memori habis) kini terdeteksi tiap 30 frame dan menghentikan render dengan pesan error.
-- Peringatan dari mesin render sekarang tampil di teks status, bukan hanya di konsol.
-
-# poncomodslagu v1.19.20
-
-## v1.19.20 — Tidak lagi menggantung di 99%
-- **Batas waktu tiap tahap penutupan**: penutupan encoder video (90 dtk), encode audio (90 dtk), penyelesaian MP4 (120 dtk) dan pembacaan hasil (120 dtk). Bila macet, muncul pesan error jelas, bukan diam di 99%.
-- **Progres penyimpanan terlihat**: setelah render, teks menampilkan "Menyimpan file… X/Y MB" dan bar bergerak 99% → 100%. Penulisan per potongan punya batas 60 dtk.
-- Watchdog tahap akhir: 4 menit tanpa kabar dari mesin render dianggap macet.
-
-# poncomodslagu v1.19.19
-
-## v1.19.19 — Android: pilihan lokasi simpan dipersempit ke Movies dan DCIM
-- Browse kini hanya menawarkan **Movies** dan **DCIM** (Android 11+ sering menolak penulisan video ke Download/Documents). Lokasi bawaan HP baru: `Movies/poncomodslagu`.
-
-# poncomodslagu v1.19.18
-
-## v1.19.18 — Android: bisa pilih lokasi simpan video
-- Tombol **Browse** di APK kini menampilkan pilihan lokasi (Download, Documents, Movies, DCIM, Pictures, Music). Video disimpan di subfolder `poncomodslagu` pada lokasi itu. Bila Android menolak menulis di sana, file ditulis ke cache dan lembar Bagikan dipakai seperti sebelumnya.
-
-# poncomodslagu v1.19.17
-
-## v1.19.17 — Gambar latar diperkecil sekali di awal (render lebih ringan, hasil sama)
-- Foto latar tidak lagi diolah dalam resolusi aslinya di setiap frame (mis. foto HP 12 MP). Diperkecil **sekali** ke 2× kebutuhan canvas, jadi tetap tajam di zoom/beat terbesar. Rumus gambar latar hanya memakai rasio, sehingga tampilan sama. Overlay gambar tidak diubah.
-
-## v1.19.16 — Kecepatan render terukur (diagnosa) di Android
-- **Angka speed sekarang nyata**: tidak lagi di-clamp ke 10 fps (dulu render lambat tampak "0.3×"/kosong). Tampil juga sisa waktu.
-- **Diagnosa di HP**: teks progres menampilkan fps dan rata-rata ms per frame untuk tiga tahap (latar+overlay | efek | encode), supaya bagian paling lambat bisa dioptimalkan.
-- Profil **480 · 1500 · 30** ditambahkan sebagai pilihan opsional; 720 dan 1080 tidak berubah.
-
-## v1.19.15 — Render Android tidak lagi menggantung diam-diam
-- **Status tahap** tampil di layar ("Memilih encoder…", "Menguji encoder avc1… HW", "Encoder: H.264 HW · memulai render…"), jadi kelihatan di langkah mana prosesnya.
-- **Anti-macet**: `isConfigSupported` diberi batas 4 dtk; antrean encoder dicek ulang tiap 100 ms dan bila tidak bergerak 20 dtk muncul error jelas; watchdog 90 dtk bila worker diam; progres juga dikirim berbasis waktu (tiap ±1 dtk).
-
-## v1.19.14 — Perbaikan "Encoder creation error" di Android
-- **Pemilihan encoder diuji sungguhan**: tiap kandidat (codec/level H.264, hardware/software, CBR/VBR, latency) dicoba dengan meng-encode 1 frame sebelum render dimulai, karena `isConfigSupported()` di Android sering bilang "didukung" padahal pembuatan encoder gagal.
-- **Level H.264 disesuaikan resolusi & fps** (mis. 1080p30 → level 4.0/4.1, bukan 5.1/3.1 yang ditolak MediaCodec). Urutan kandidat desktop tidak berubah.
-- **Cadangan VP9 (tetap .mp4)** bila WebView HP tidak punya encoder H.264 yang bisa dipakai; muncul peringatan di log. Bila semua gagal, pesan error menyebut resolusi & penyebab tiap percobaan.
-
-## v1.19.13 — Perbaikan build APK Android
-- **Perbaikan syntax error di `src/render/worker.ts`** (pemilihan encoder H.264): komentar yang terselip di tengah baris `for` menelan `) {` sehingga `npm run build:render` gagal dan workflow **Android APK** berhenti di langkah pertama. Logika encoder tidak berubah.
+# poncomodslagu v1.19.12
 
 ## v1.19.12 — Versi Android (APK) untuk Video Grid, dibangun otomatis di GitHub
 - **Folder baru `mobile/` + `.github/workflows/android.yml`**: pembungkus Capacitor yang memuat UI & mesin render yang sama, jadi bisa dijadikan APK. APK dibangun di GitHub Actions (tab **Actions → Android APK → Run workflow**, atau otomatis saat tag versi seperti `v1.19.12` di-push; hasilnya ada di *Artifacts* dan di *Releases* bila lewat tag). Petunjuk lengkap: `mobile/README-android.md`.

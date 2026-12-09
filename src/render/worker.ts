@@ -1,4 +1,3 @@
-import "./polyfill";
 import {
   Output,
   Mp4OutputFormat,
@@ -215,14 +214,6 @@ class DiskBackedTarget extends Target {
   }
 }
 
-// Anti-menggantung: batas waktu untuk tahap yang bisa macet (encoder/decoder HP).
-function withTimeout<T>(pr: Promise<T> | T, ms: number, label: string): Promise<T> {
-  return new Promise<T>((res, rej) => {
-    const t = setTimeout(() => rej(new Error(`${label} tidak selesai dalam ${Math.round(ms / 1000)} detik (macet). Coba resolusi 720 / matikan Encoder GPU, lalu ulangi.`)), ms);
-    Promise.resolve(pr).then((v) => { clearTimeout(t); res(v as T); }, (e) => { clearTimeout(t); rej(e); });   // pr bisa nilai biasa (mis. getBlob() sinkron di target memori)
-  });
-}
-
 /**
  * SequentialVideoReader (Pipelined): Decodes video samples ahead-of-time on a background
  * loop into a bounded FIFO buffer, decoupled from the render/encode loop. This prevents
@@ -233,7 +224,6 @@ class SequentialVideoReader {
   public input: Input;
   public track: InputVideoTrack;
   public duration: number;
-  public lastError: any = null;   // error decode terakhir (supaya video hitam tidak diam-diam)
 
   private sink: VideoSampleSink | null = null;
   private iterator: AsyncIterableIterator<VideoSample> | null = null;
@@ -310,7 +300,6 @@ class SequentialVideoReader {
       }
     } catch (err) {
       console.warn('[SequentialVideoReader] Prefetch loop decode error:', err);
-      this.lastError = err;
       if (token === this.streamToken) {
         this.prefetchDone = true;
         this.wakeNotEmpty();
@@ -377,7 +366,6 @@ class SequentialVideoReader {
       return this.currentSample;
     } catch (err) {
       console.warn('[SequentialVideoReader] Stream consume error, resetting stream:', err);
-      this.lastError = err;
       this.restartStream();
       return null;
     }
@@ -435,107 +423,6 @@ interface RenderRequest {
   fontBuffers?: Array<{ name: string; buffer: ArrayBuffer }>;
 }
 
-
-
-// ---------------------------------------------------------------------------------------------
-// Pemilihan encoder video yang tahan banting (penting di Android / WebView).
-// isConfigSupported() sering bilang "didukung" padahal pembuatan encoder sungguhan gagal belakangan
-// ("Encoder creation error"), jadi setiap kandidat diuji dengan benar-benar meng-encode 1 frame.
-// Urutan: H.264 (mode yang diminta dulu) -> H.264 (mode lain) -> VP9 (software, ada di semua Chromium/WebView).
-// ---------------------------------------------------------------------------------------------
-type EncChoice = {
-  codec: string;
-  mbCodec: 'avc' | 'vp9';
-  hw: 'prefer-hardware' | 'prefer-software';
-  bitrateMode: 'constant' | 'variable';
-  latencyMode: 'realtime' | 'quality';
-};
-
-function avcCandidates(width: number, height: number, fps: number): string[] {
-  // daftar asli (urutan desktop tidak berubah) + level yang pas dengan resolusi/fps (Android sering menolak level 5.1 / 3.1 yang salah)
-  const base = width > 1280 || height > 720
-    ? ['avc1.640033', 'avc1.4d002a', 'avc1.42e01f']
-    : ['avc1.4d0020', 'avc1.42e01e', 'avc1.64001f'];
-  const mbs = Math.ceil(width / 16) * Math.ceil(height / 16);
-  const mbps = mbs * fps;
-  // [kode level, maks MB/frame, maks MB/detik]
-  const levels: Array<[number, number, number]> = [
-    [0x1f, 3600, 108000], [0x20, 5120, 216000], [0x28, 8192, 245760], [0x29, 8192, 245760], [0x2a, 8704, 522240], [0x32, 22080, 589824], [0x33, 36864, 983040],
-  ];
-  const ok = levels.filter(([, f, r]) => mbs <= f && mbps <= r).map(([c]) => c);
-  const hex = (n: number) => n.toString(16).padStart(2, '0');
-  const extra: string[] = [];
-  for (const lv of ok.slice(0, 3)) {
-    for (const prof of ['640000', '4d0000', '42e000', '420000']) extra.push(`avc1.${prof.slice(0, 4)}${hex(lv)}`);
-  }
-  return Array.from(new Set([...base, ...extra]));
-}
-
-async function probeEncoder(c: EncChoice, width: number, height: number, bitrate: number, fps: number): Promise<{ ok: boolean; err?: string }> {
-  let enc: VideoEncoder | null = null;
-  let frame: VideoFrame | null = null;
-  let cbErr: any = null;
-  try {
-    enc = new VideoEncoder({ output: () => { /* hasil probe dibuang */ }, error: (er) => { cbErr = er; } });
-    enc.configure({
-      codec: c.codec, width, height, bitrate, framerate: fps,
-      bitrateMode: c.bitrateMode, latencyMode: c.latencyMode, hardwareAcceleration: c.hw,
-    } as any);
-    frame = new VideoFrame(new Uint8Array(width * height * 4), { format: 'RGBA', codedWidth: width, codedHeight: height, timestamp: 0 });
-    enc.encode(frame, { keyFrame: true });
-    frame.close(); frame = null;
-    await Promise.race([
-      enc.flush(),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout (encoder tidak merespons)')), 10000)),
-    ]);
-    if (cbErr) throw cbErr;
-    if (enc.state === 'closed') throw new Error('encoder tertutup');
-    return { ok: true };
-  } catch (er: any) {
-    return { ok: false, err: String((cbErr && (cbErr.message || cbErr)) || er?.message || er) };
-  } finally {
-    try { frame?.close(); } catch { /* sudah ditutup */ }
-    try { if (enc && enc.state !== 'closed') enc.close(); } catch { /* sudah ditutup */ }
-    await new Promise((r) => setTimeout(r, 40));   // beri waktu MediaCodec melepas encoder sebelum yang asli dibuat
-  }
-}
-
-async function pickEncoder(width: number, height: number, bitrate: number, fps: number, hwWanted: boolean, wantCbr: boolean): Promise<{ choice: EncChoice; tried: string[] }> {
-  const tried: string[] = [];
-  const hwOrder: Array<'prefer-hardware' | 'prefer-software'> = hwWanted ? ['prefer-hardware', 'prefer-software'] : ['prefer-software', 'prefer-hardware'];
-  const brModes: Array<'constant' | 'variable'> = wantCbr ? ['constant', 'variable'] : ['variable', 'constant'];
-  const lats: Array<'realtime' | 'quality'> = ['realtime', 'quality'];
-  const t0 = performance.now();
-  const support = async (c: EncChoice) => {
-    try {
-      if (typeof (VideoEncoder as any).isConfigSupported !== 'function') return true;
-      const r: any = await Promise.race([
-        (VideoEncoder as any).isConfigSupported({ codec: c.codec, width, height, bitrate, framerate: fps, bitrateMode: c.bitrateMode, latencyMode: c.latencyMode, hardwareAcceleration: c.hw }),
-        new Promise((res) => setTimeout(() => res(null), 4000)),   // di beberapa WebView isConfigSupported bisa menggantung selamanya
-      ]);
-      return !!(r && r.supported);
-    } catch { return false; }
-  };
-  const attempt = async (c: EncChoice): Promise<boolean> => {
-    if (performance.now() - t0 > 30000) return false;   // batas total supaya tidak menunggu lama
-    if (!(await support(c))) return false;
-    self.postMessage({ type: 'STATUS', text: `Menguji encoder ${c.codec} ${c.hw === 'prefer-hardware' ? 'HW' : 'SW'}…` });
-    const r = await probeEncoder(c, width, height, bitrate, fps);
-    if (!r.ok) tried.push(`${c.codec}/${c.hw === 'prefer-hardware' ? 'hw' : 'sw'}/${c.bitrateMode === 'constant' ? 'cbr' : 'vbr'}: ${r.err}`);
-    return r.ok;
-  };
-  for (const hw of hwOrder) for (const codec of avcCandidates(width, height, fps)) for (const bitrateMode of brModes) for (const latencyMode of lats) {
-    const c: EncChoice = { codec, mbCodec: 'avc', hw, bitrateMode, latencyMode };
-    if (await attempt(c)) return { choice: c, tried };
-  }
-  // cadangan: VP9 software (WebView Android biasanya tidak punya encoder H.264 yang bisa dipakai)
-  const vp9 = width > 1280 || height > 720 ? 'vp09.00.41.08' : 'vp09.00.31.08';
-  for (const bitrateMode of brModes) for (const latencyMode of lats) {
-    const c: EncChoice = { codec: vp9, mbCodec: 'vp9', hw: 'prefer-software', bitrateMode, latencyMode };
-    if (await attempt(c)) return { choice: c, tried };
-  }
-  throw new Error(`Encoder video tidak bisa dibuat di perangkat ini untuk ${width}x${height} @${fps}fps. Coba resolusi 720 (atau tutup aplikasi lain lalu ulangi). Rincian: ${tried.slice(0, 4).join(' | ') || 'tidak ada konfigurasi yang didukung'}`);
-}
 
 let cancelRequested = false;
 
@@ -609,11 +496,11 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
       return;
     }
     ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = (project as any).fastDraw ? 'low' : 'high';
+    ctx.imageSmoothingQuality = 'high';
 
     // 1. Dynamic Bitmap Pool for Background (Anti-Crash for 260+ / 1000+ images)
     const bgItems = project.background?.items || [];
-    const bgBitmapPool = new DynamicBitmapPool(bgItems, width, height);
+    const bgBitmapPool = new DynamicBitmapPool(bgItems);
     if (bgItems[0]) await bgBitmapPool.get(bgItems[0].id);
     if (bgItems[1]) await bgBitmapPool.get(bgItems[1].id);
     const overlayBitmaps = await preloadBitmaps(project.overlays?.images);
@@ -641,11 +528,6 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
         }
         const trackDur = (await track.computeDuration()) || (await input.computeDuration()) || 10;
         const reader = new SequentialVideoReader(input, track, trackDur);
-        // Uji nyata: ambil frame pertama. Bila decoder HP gagal, jangan lanjut diam-diam jadi video hitam.
-        const first = await withTimeout(reader.getSampleForTime(0), 20000, 'Decode frame pertama video');
-        if (!first) {
-          throw new Error('Frame pertama tidak bisa di-decode' + (reader.lastError ? ': ' + (reader.lastError.message || reader.lastError) : ''));
-        }
         videoDecoders.set(id, reader);
         console.log(`[Worker] Sequential video decoder initialized for ${id}: dur=${trackDur.toFixed(1)}s, codec=${track.codec}`);
       } catch (vidErr: any) {
@@ -655,10 +537,6 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
           message: `Gagal membaca video (${id}): ${vidErr.message || 'File mungkin korup'}. Solusi: Pastikan format video adalah MP4 standard atau coba encode ulang.`,
         });
       }
-    }
-
-    if (Object.keys(videoBlobs).length > 0 && videoDecoders.size === 0) {
-      throw new Error('Semua video sumber gagal dibaca/di-decode di perangkat ini, jadi hasilnya akan hitam. Pakai video MP4 H.264 (AVC), resolusi lebih kecil (mis. 720p), lalu ulangi.');
     }
 
     // 2. Initialize Render Engines & Prepare Static Offscreen Text Cache
@@ -671,22 +549,13 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
 
     // Setup Mediabunny Output & Tracks (using ElasticBlockTarget in-memory block paging).
     // Zero disk writes to Drive C, zero hidden cache, and zero duplicate temp files!
-    // Pilih encoder yang benar-benar bisa dibuat di perangkat ini (diuji dengan meng-encode 1 frame).
-    const hwWanted = Boolean((project.exportSettings as any).hwEncode);
-    const wantCbr = project.exportSettings.bitrateMode === 'constant';
-    self.postMessage({ type: 'STATUS', text: 'Memilih encoder video…' });
-    const picked = await pickEncoder(width, height, videoBitrate || (width <= 1280 ? 8_000_000 : 14_000_000), fps, hwWanted, wantCbr);
-    const enc = picked.choice;
-    self.postMessage({ type: 'STATUS', text: `Encoder: ${enc.mbCodec === 'avc' ? 'H.264' : 'VP9'} ${enc.hw === 'prefer-hardware' ? 'HW' : 'SW'} · memulai render…` });
-    if (enc.mbCodec !== 'avc') self.postMessage({ type: 'WARNING', message: 'Encoder H.264 tidak tersedia di perangkat ini; video dibuat dengan VP9 (tetap .mp4).' });
-
     const target = new ElasticBlockTarget();
     const output = new Output({
       target,
       format: new Mp4OutputFormat({ fastStart: 'in-memory' }),
     });
 
-    const videoSource = new EncodedVideoPacketSource(enc.mbCodec);
+    const videoSource = new EncodedVideoPacketSource('avc');
     output.addVideoTrack(videoSource);
 
     const hasAudio = Boolean(e.data.audioRawData && e.data.audioRawData.length > 0 && e.data.encodeAudio !== false);
@@ -728,6 +597,42 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
       },
     });
 
+    // Try optimal hardware codec profile with automatic graceful fallback to baseline/main
+    const candidateCodecs = width > 1280 || height > 720
+      ? ['avc1.640033', 'avc1.4d002a', 'avc1.42e01f']
+      : ['avc1.4d0020', 'avc1.42e01e', 'avc1.64001f'];
+
+    // Encoder: software (default, GPU tidak ikut bekerja) atau 'prefer-hardware' bila diminta (NVENC/AMF/QuickSync; Chromium otomatis
+    // jatuh ke software bila chip tidak ada). Pengecekan memakai mode yang sama dengan configure() di bawah.
+    const hwWanted = Boolean((project.exportSettings as any).hwEncode);
+    let configuredCodec = candidateCodecs[0];
+    let configuredHw: 'prefer-hardware' | 'prefer-software' = hwWanted ? 'prefer-hardware' : 'prefer-software';
+    // Mode yang tidak didukung dilewati (Android tidak punya encoder H.264 software, jadi otomatis jatuh ke hardware).
+    search: for (const hw of (hwWanted ? ['prefer-hardware', 'prefer-software'] : ['prefer-software', 'prefer-hardware']) as Array<'prefer-hardware' | 'prefer-software'>) {
+      for (const codec of candidateCodecs) {
+        try {
+          if (typeof (VideoEncoder as any).isConfigSupported === 'function') {
+            const support = await (VideoEncoder as any).isConfigSupported({
+              codec,
+              width,
+              height,
+              bitrate: videoBitrate || (width <= 1280 ? 8_000_000 : 14_000_000),
+              framerate: fps,
+              bitrateMode: project.exportSettings.bitrateMode === 'constant' ? 'constant' : 'variable',
+              hardwareAcceleration: hw,
+            } as any);
+            if (support.supported) {
+              configuredCodec = codec;
+              configuredHw = hw;
+              break search;
+            }
+          }
+        } catch (e) {
+          // Continue to next candidate
+        }
+      }
+    }
+
     const defaultBitrate = width <= 1280 ? 8_000_000 : 14_000_000;
     const isMac = typeof navigator !== 'undefined' && /Macintosh|Mac OS X|iPhone|iPad/i.test(navigator.userAgent || '');
 
@@ -735,17 +640,19 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
     // CRITICAL: On Windows Media Foundation, 'realtime' clamps encoder pacing to display refresh rate (60 FPS).
     // Using 'quality' enables full unconstrained offline hardware transcode speed (7x-12x+).
     // Simple CBR/VBR like v4.3.39 (hardware encoder)
+    const useCBR = project.exportSettings.bitrateMode === 'constant';
     videoEncoder.configure({
-      codec: enc.codec,
+      codec: configuredCodec,
       width,
       height,
       bitrate: videoBitrate || defaultBitrate,
-      bitrateMode: enc.bitrateMode,
+      bitrateMode: useCBR ? 'constant' : 'variable',
       framerate: fps,
-      hardwareAcceleration: enc.hw,
-      latencyMode: enc.latencyMode,
+      // prefer-software (default) mengurangi beban/coil whine GPU; prefer-hardware hanya bila dipilih pengguna
+      hardwareAcceleration: configuredHw,
+      latencyMode: 'realtime',
     } as any);
-    console.log(`[Encoder] ${enc.codec} ${enc.hw === 'prefer-hardware' ? 'HW' : 'SW'} ${enc.bitrateMode === 'constant' ? 'CBR' : 'VBR'} ${enc.latencyMode} bitrate=${((videoBitrate || defaultBitrate)/1_000_000).toFixed(1)}Mbps`);
+    console.log(`[Encoder] mode=${useCBR ? 'CBR' : 'VBR'} bitrate=${((videoBitrate || defaultBitrate)/1_000_000).toFixed(1)}Mbps`);
 
     // Setup zero-latency ondequeue backpressure to prevent VRAM overflow while keeping pipeline saturated
     videoEncoder.ondequeue = () => {
@@ -796,7 +703,6 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
     let windowStartTime = renderStartTime;
     let windowStartFrame = 0;
 
-    let perfBg = 0, perfFx = 0, perfEnc = 0, perfN = 0;   // rata-rata ms per frame: latar+overlay | efek | encode (untuk diagnosa kecepatan)
     let beatCursor = 0;
     if (isRangeEnabled && beatList.length > 0) {
       while (beatCursor + 1 < beatList.length && beatList[beatCursor + 1] <= renderStart) {
@@ -810,7 +716,6 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
         if (audioError) throw audioError;
         if (cancelRequested) throw new Error('Dibatalkan');
 
-        const _t0 = performance.now();
         const outputTime = frameIdx / fps;
         const currentTime = renderStart + outputTime;
         const timestampMicroseconds = Math.round(outputTime * 1_000_000);
@@ -922,7 +827,6 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
           );
         }
 
-        const _t1 = performance.now();
         // 6. Render Layers (Particles, Spectrum)
         // Mesin particles bergerak 60 langkah/dtk (sama dengan preview); video 30 fps -> 2 langkah per frame supaya
         // kecepatan hasil render = kecepatan di preview. Area layer memotong particles (config.area).
@@ -938,12 +842,6 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
         } else if (project.overlays.spectrum) {
           spectrum.render(ctx, width, height, project.overlays.spectrum, currentFreq, rawBeatFactor, currentTime);
         }
-        const _t2 = performance.now();
-        if (frameIdx % 30 === 0) {
-          for (const [vid, dec] of videoDecoders) {
-            if (dec.lastError) throw new Error(`Decoder video gagal di tengah render (${vid}): ${dec.lastError.message || dec.lastError}. Coba video MP4 H.264 dengan resolusi lebih kecil.`);
-          }
-        }
         // 7. Create VideoFrame from OffscreenCanvas
         const frame = new VideoFrame(canvas, {
           timestamp: timestampMicroseconds,
@@ -956,16 +854,9 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
         // Windows iGPU/dGPU is set to 12 frames for smooth unconstrained throughput without VRAM spikes
         const maxQueue = isMac ? 16 : 12;
         if (videoEncoder.encodeQueueSize >= maxQueue) {
-          // Tunggu antrean encoder berkurang. Dicek ulang tiap 100 ms (event 'dequeue' bisa tidak datang di Android) dan
-          // bila encoder tidak bergerak 20 detik -> error jelas, bukan menggantung selamanya.
-          const waitStart = performance.now();
-          while (videoEncoder.encodeQueueSize >= maxQueue && !encoderError && !cancelRequested && videoEncoder.state !== 'closed') {
-            await new Promise<void>((resolve) => { queueDrainResolver = resolve; setTimeout(resolve, 8); });
-            if (performance.now() - waitStart > 20000) {
-              frame.close();
-              throw new Error(`Encoder video macet (antrean ${videoEncoder.encodeQueueSize} frame tidak berkurang 20 detik). Coba matikan "Encoder GPU" atau pakai resolusi 720.`);
-            }
-          }
+          await new Promise<void>((resolve) => {
+            queueDrainResolver = resolve;
+          });
         }
         if (encoderError || cancelRequested || videoEncoder.state === 'closed') {
           frame.close();
@@ -975,23 +866,22 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
 
         videoEncoder.encode(frame, { keyFrame: isKeyFrame });
         frame.close();
-        { const _t3 = performance.now(); perfBg += _t1 - _t0; perfFx += _t2 - _t1; perfEnc += _t3 - _t2; perfN++; }
 
         // 9. Post Instant Sliding-Window Progress Telemetry (Real-time FPS & Accurate Multiplier)
-        if (frameIdx % 15 === 0 || frameIdx === totalFrames - 1 || performance.now() - windowStartTime > 1000) {
+        if (frameIdx % 15 === 0 || frameIdx === totalFrames - 1) {
           const now = performance.now();
           const windowElapsedSec = (now - windowStartTime) / 1000;
           const framesInWindow = frameIdx - windowStartFrame + 1;
 
           let currentFPS = windowElapsedSec > 0.05 ? framesInWindow / windowElapsedSec : 150;
-          currentFPS = Math.min(800, Math.max(0.1, currentFPS));
+          currentFPS = Math.min(800, Math.max(10, currentFPS));
 
           windowStartTime = now;
           windowStartFrame = frameIdx + 1;
 
           const remainingFrames = totalFrames - (frameIdx + 1);
           const etaSeconds = currentFPS > 0 ? Math.max(0, Math.round(remainingFrames / currentFPS)) : 0;
-          const speedMultiplier = Number((currentFPS / fps).toFixed(2));
+          const speedMultiplier = Number((currentFPS / fps).toFixed(1));
 
           self.postMessage({
             type: 'PROGRESS',
@@ -1000,22 +890,18 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
             totalFrames,
             currentFPS: Math.round(currentFPS),
             speedMultiplier,
-            enc: `${enc.mbCodec === 'avc' ? 'H.264' : 'VP9'} ${enc.hw === 'prefer-hardware' ? 'HW' : 'SW'}`,
-            perf: perfN ? `latar ${(perfBg / perfN).toFixed(0)} · efek ${(perfFx / perfN).toFixed(0)} · encode ${(perfEnc / perfN).toFixed(0)} ms/frame` : '',
-            fpsNow: Number(currentFPS.toFixed(1)),
             etaSeconds,
           });
-          perfBg = 0; perfFx = 0; perfEnc = 0; perfN = 0;
         }
       }
 
-      await withTimeout(videoEncoder.flush(), 90000, 'Penutupan encoder video');
+      await videoEncoder.flush();
       videoEncoder.close();
       videoSource.close();
 
       // Ensure concurrent audio track encoding has finished
       if (audioEncodingPromise) {
-        await withTimeout(audioEncodingPromise, 90000, 'Encode audio');
+        await audioEncodingPromise;
       }
 
       if (encoderError) {
@@ -1032,7 +918,7 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
       });
 
       // Finalize Mediabunny Output
-      await withTimeout(output.finalize(), 120000, 'Penyelesaian file MP4');
+      await output.finalize();
 
       // Free Bitmaps, Decoders & Caches immediately to release RAM
       bgBitmapPool.dispose();
@@ -1049,7 +935,7 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
       videoDecoders.clear();
       textOverlayManager?.clearCache?.();
 
-      const blob = await withTimeout(target.getBlob(), 120000, 'Pembacaan file hasil');
+      const blob = await target.getBlob();
       await target.clear();
 
       if (!blob || blob.size === 0) {
@@ -1098,7 +984,7 @@ class DynamicBitmapPool {
   private itemsMap = new Map<string, BackgroundItem>();
   private pendingPromises = new Map<string, Promise<ImageBitmap | null>>();
 
-  constructor(items: BackgroundItem[], private canvasW = 0, private canvasH = 0) {
+  constructor(items: BackgroundItem[]) {
     for (const item of items) {
       this.itemsMap.set(item.id, item);
     }
@@ -1128,29 +1014,19 @@ class DynamicBitmapPool {
   private async loadOne(item: BackgroundItem): Promise<ImageBitmap | null> {
     try {
       const blob: Blob = (item as any).blob || await (await fetch(item.url)).blob();
-      const full = await createImageBitmap(blob);
-      let sx = 0, sy = 0, sw = full.width, sh = full.height;
-      if (item.crop && item.crop.width > 0 && item.crop.height > 0) {
-        sx = Math.max(0, Math.round(item.crop.x * full.width));
-        sy = Math.max(0, Math.round(item.crop.y * full.height));
-        sw = Math.min(full.width - sx, Math.round(item.crop.width * full.width));
-        sh = Math.min(full.height - sy, Math.round(item.crop.height * full.height));
-      }
-      // Latar digambar dengan rumus cover/contain yang hanya bergantung pada RASIO gambar, jadi aman diperkecil SEKALI di awal.
-      // Kerapatan piksel dijaga 2x kebutuhan canvas (zoom + beat terbesar ≈ 1.7x), jadi hasil tetap tajam & sama; yang hilang hanya
-      // beban memperkecil foto 12 MP di setiap frame (sangat berat di CPU HP).
-      let rw = sw, rh = sh;
-      if (this.canvasW > 0 && this.canvasH > 0) {
-        const cover = Math.max(this.canvasW / sw, this.canvasH / sh);
-        const k = Math.min(1, cover * 2);
-        if (k < 0.98) { rw = Math.max(1, Math.round(sw * k)); rh = Math.max(1, Math.round(sh * k)); }
-      }
       let bmp: ImageBitmap;
-      if (rw !== sw || rh !== sh || sx !== 0 || sy !== 0 || sw !== full.width || sh !== full.height) {
-        bmp = await createImageBitmap(full, sx, sy, sw, sh, { resizeWidth: rw, resizeHeight: rh, resizeQuality: 'high' });
-        full.close();
+      if (item.crop && item.crop.width > 0 && item.crop.height > 0) {
+        const fullBmp = await createImageBitmap(blob);
+        const fullW = fullBmp.width;
+        const fullH = fullBmp.height;
+        const sx = Math.max(0, Math.round(item.crop.x * fullW));
+        const sy = Math.max(0, Math.round(item.crop.y * fullH));
+        const sw = Math.min(fullW - sx, Math.round(item.crop.width * fullW));
+        const sh = Math.min(fullH - sy, Math.round(item.crop.height * fullH));
+        bmp = await createImageBitmap(fullBmp, sx, sy, sw, sh, { resizeQuality: 'high' });
+        fullBmp.close();
       } else {
-        bmp = full;
+        bmp = await createImageBitmap(blob, { resizeQuality: 'high' });
       }
       return bmp;
     } catch (e) {

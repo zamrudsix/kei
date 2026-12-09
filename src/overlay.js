@@ -89,5 +89,22 @@
     return f;
   }
 
-  return { BLENDS, MIRRORS, DEFAULTS, sanitize, slowPrefix, mirrorFilter, overlayFilters };
+  /**
+   * Zoom + geser video sumber MODE BAGI 2×2 (diedit langsung di kotak video sumber).
+   * tf = {z, x, y}: z = zoom (1 = pas menutup bingkai 16:9 / "cover", maks 8), x,y = titik tengah video dalam pecahan bingkai (0.5 = tengah).
+   * Video selalu menutup bingkai penuh (tidak ada tepi hitam), jadi x,y dibatasi sesuai zoom. sa = aspek video, ta = aspek bingkai (16/9).
+   */
+  const TF_MAX = 8, TF_DEFAULT = () => ({ z: 1, x: 0.5, y: 0.5 });
+  const tfDims = (sa, ta) => ({ cw: Math.max(sa / ta, 1), ch: Math.max(ta / sa, 1) });   // ukuran video "cover" dalam satuan bingkai
+  function sanitizeTf(tf, sa, ta) {
+    const t = tf && typeof tf === 'object' ? tf : {}, z = clamp(t.z, 1, TF_MAX, 1), d = tfDims(sa > 0 ? sa : ta, ta), mx = (d.cw * z - 1) / 2, my = (d.ch * z - 1) / 2;
+    return { z, x: clamp(t.x, 0.5 - mx, 0.5 + mx, 0.5), y: clamp(t.y, 0.5 - my, 0.5 + my, 0.5) };
+  }
+  // bagian video (0..1) yang masuk ke cell 0..3 (kiri atas, kanan atas, kiri bawah, kanan bawah)
+  function cellCrop(tf, sa, ta, cell) {
+    const t = sanitizeTf(tf, sa, ta), d = tfDims(sa, ta), vw = d.cw * t.z, vh = d.ch * t.z, left = t.x - vw / 2, top = t.y - vh / 2;
+    return { x: ((cell % 2) * 0.5 - left) / vw, y: (Math.floor(cell / 2) * 0.5 - top) / vh, width: 0.5 / vw, height: 0.5 / vh };
+  }
+
+  return { BLENDS, MIRRORS, DEFAULTS, sanitize, slowPrefix, mirrorFilter, overlayFilters, TF_MAX, TF_DEFAULT, tfDims, sanitizeTf, cellCrop };
 });
