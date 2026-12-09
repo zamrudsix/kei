@@ -1,3 +1,8 @@
+# poncomodslagu v1.19.22
+
+## v1.19.22 — Perbaikan "Gagal membaca video: this.decoder.addEventListener is not a function" (Android)
+- WebView Android yang lebih lama tidak punya `addEventListener` pada VideoDecoder/AudioDecoder/VideoEncoder/AudioEncoder, padahal pustaka video memakainya untuk event `dequeue`. Itu sebab video sumber tidak bisa di-decode dan hasil render hitam. Ditambahkan penambal (`src/render/polyfill.ts`, dimuat paling awal di worker) yang menyediakan event tersebut dengan memantau antrean decoder/encoder. Desktop tidak terpengaruh (penambal hanya aktif bila fungsinya belum ada).
+
 # poncomodslagu v1.19.21
 
 ## v1.19.21 — Video hitam tidak lagi diam-diam
