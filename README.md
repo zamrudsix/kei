@@ -1,3 +1,10 @@
+# poncomodslagu v1.19.23
+
+## v1.19.23 — Android: status penyimpanan jujur
+- Setelah render, aplikasi memeriksa file hasil (ukuran nyata) dan menampilkan banner: **✅ lokasi + ukuran**, atau **⚠ bila Android menolak menulis ke folder pilihan** (file hanya di cache dan harus disimpan lewat lembar Bagikan). Dulu tetap tertulis "tersimpan" walau file masuk cache.
+- File kosong / hilang setelah ditulis kini jadi error, bukan sukses palsu.
+- Izin penyimpanan diminta eksplisit sebelum menulis.
+
 # poncomodslagu v1.19.22
 
 ## v1.19.22 — Perbaikan "Gagal membaca video: this.decoder.addEventListener is not a function" (Android)

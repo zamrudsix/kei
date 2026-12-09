@@ -77,6 +77,20 @@ const exists = async (path, directory) => { try { await Filesystem.stat({ path, 
 let progCb = null;
 const emit = (d) => { try { progCb && progCb(d); } catch { /* abaikan */ } };
 
+// Banner hasil penyimpanan yang tidak bisa terlewat (toast biasa terlalu singkat)
+function saveBanner(html, warn) {
+  try {
+    document.getElementById('ponco-save-banner')?.remove();
+    const d = document.createElement('div');
+    d.id = 'ponco-save-banner';
+    d.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:99998;padding:12px 14px;border-radius:12px;font:13px/1.4 system-ui,sans-serif;color:#fff;background:#141416;border:1px solid ' + (warn ? '#ff6b5b' : '#C9A24B');
+    d.innerHTML = html + '<div style="margin-top:8px;text-align:right"><button style="border:0;background:transparent;color:#E6C77A;font-weight:800;font-size:13px">TUTUP</button></div>';
+    d.querySelector('button').onclick = () => d.remove();
+    document.body.appendChild(d);
+  } catch { /* abaikan */ }
+}
+const fmtMB = (n) => (n / 1048576).toFixed(1) + ' MB';
+
 window.composer = {
   // ---- Kie.ai & Library: belum ada di Android
   listKeys: async () => [], addKey: UNSUPPORTED, removeKey: UNSUPPORTED, activateKey: UNSUPPORTED, keyCredits: UNSUPPORTED,
@@ -171,6 +185,7 @@ window.composer = {
     const where = isDocs ? Directory.Documents : Directory.ExternalStorage;
     let file = `${base}/${safe}.mp4`;
     for (let i = 1; i < 100 && (await exists(file, where)); i++) file = `${base}/${safe} (${i}).mp4`;
+    try { const pm = await Filesystem.checkPermissions(); if (pm.publicStorage !== 'granted') await Filesystem.requestPermissions(); } catch { /* izin tidak berlaku di versi Android ini */ }
     const id = ++outSeq;
     const shown = isDocs ? `Documents/${file}` : file;
     outs.set(id, { file, dir: where, started: false, shown });
@@ -181,7 +196,10 @@ window.composer = {
     const data = await toB64(chunk);
     if (!o.started) {
       try { await Filesystem.writeFile({ path: o.file, directory: o.dir, data, recursive: true }); }
-      catch { o.dir = Directory.Cache; await Filesystem.writeFile({ path: o.file, directory: o.dir, data, recursive: true }); }   // lokasi ditolak -> cache; hasil dibagikan lewat Share
+      catch (e1) {   // lokasi ditolak -> cache; hasil dibagikan lewat Share
+        o.fallback = String((e1 && e1.message) || e1).slice(0, 120);
+        o.dir = Directory.Cache; await Filesystem.writeFile({ path: o.file, directory: o.dir, data, recursive: true });
+      }
       o.started = true;
     } else await Filesystem.appendFile({ path: o.file, directory: o.dir, data });
     return true;
@@ -189,8 +207,18 @@ window.composer = {
   outClose: async (id, keep) => {
     const o = outs.get(id); if (!o) return false;
     outs.delete(id);
-    if (keep) finished.set(o.shown, o);
-    else { try { await Filesystem.deleteFile({ path: o.file, directory: o.dir }); } catch { /* belum ada */ } }
+    if (keep) {
+      let size = 0;
+      try { size = Number((await Filesystem.stat({ path: o.file, directory: o.dir })).size) || 0; } catch { /* tidak terbaca */ }
+      if (!size) { saveBanner('⚠ <b>Video TIDAK tersimpan</b>: file hasil tidak ditemukan / kosong setelah ditulis. Cek ruang penyimpanan HP lalu ulangi.', true); throw new Error('File hasil kosong / tidak ditemukan setelah ditulis.'); }
+      if (o.fallback) {
+        o.shown = 'Cache aplikasi (BUKAN di ' + o.shown.replace(/\/[^/]*$/, '') + ')';
+        saveBanner('⚠ Android <b>menolak</b> menulis ke folder pilihanmu (' + o.fallback + '). Video (' + fmtMB(size) + ') hanya ada di cache aplikasi. Di lembar <b>Bagikan</b> yang muncul, pilih <b>Simpan ke Files</b> / Galeri supaya tidak hilang.', true);
+      } else {
+        saveBanner('✅ Tersimpan <b>' + fmtMB(size) + '</b><br>Di aplikasi Files: <b>Penyimpanan internal → ' + o.file.replace(/\//g, ' → ') + '</b>');
+      }
+      finished.set(o.shown, o);
+    } else { try { await Filesystem.deleteFile({ path: o.file, directory: o.dir }); } catch { /* belum ada */ } }
     return true;
   },
   removeFile: async (p) => {
