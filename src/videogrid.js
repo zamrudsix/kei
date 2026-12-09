@@ -133,10 +133,10 @@ function buildArgs({ videos, audios, total, layout, profile, enc, audio = true, 
 // Potongan 1 cell dari video sumber setelah di-cover ke bingkai (W:H), di-zoom/geser tf = {z,x,y} (lihat OV.sanitizeTf). Dihitung dengan ekspresi ffmpeg dari iw/ih.
 function splitCropFilter(tf, cell, W, H) {
   const t = tf && typeof tf === 'object' ? tf : {}, num = (v, d) => Number.isFinite(Number(v)) ? Number(v) : d;
-  const z = Math.min(OV.TF_MAX, Math.max(1, num(t.z, 1))), ta = (W / H).toFixed(8), col = cell % 2, row = Math.floor(cell / 2);
+  const z = Math.min(OV.TF_MAX, Math.max(1, num(t.z, 1))), ta = (W / H).toFixed(8), one = cell === 4, col = one ? 0 : cell % 2, row = one ? 0 : Math.floor(cell / 2), f = one ? 1 : 0.5;   // cell 4 = 1 penuh (tidak dibagi)
   const vw = `(max(iw/ih/${ta},1)*${z})`, vh = `(max(${ta}*ih/iw,1)*${z})`;
   const cx = `clip(${num(t.x, 0.5)},0.5-(${vw}-1)/2,0.5+(${vw}-1)/2)`, cy = `clip(${num(t.y, 0.5)},0.5-(${vh}-1)/2,0.5+(${vh}-1)/2)`;
-  return `crop=w='iw*0.5/${vw}':h='ih*0.5/${vh}':x='iw*(${col * 0.5}-(${cx}-${vw}/2))/${vw}':y='ih*(${row * 0.5}-(${cy}-${vh}/2))/${vh}'`;
+  return `crop=w='iw*${f}/${vw}':h='ih*${f}/${vh}':x='iw*(${col * 0.5}-(${cx}-${vw}/2))/${vw}':y='ih*(${row * 0.5}-(${cy}-${vh}/2))/${vh}'`;
 }
 
 /** Mode "Bagi": 1 video 16:9 dibagi 2×2 → ambil 1 bagian (cell 0..3), perbesar ke 16:9, loop sepanjang lagu. bd = {file, ov} (opsional). */

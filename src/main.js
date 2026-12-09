@@ -528,7 +528,7 @@ ipcMain.handle('fx:preview', async (e, { mode, source, videos, layout, cell, son
     let args;
     if (mode === 'split') {
       if (!bdRep && (!source || !fs.existsSync(source))) throw new Error('Pilih video sumber dulu.');
-      const c = [0, 1, 2, 3].includes(cell) ? cell : 0;
+      const c = [0, 1, 2, 3, 4].includes(cell) ? cell : 0;   // 4 = video 1 penuh
       args = buildSplitArgs({ source, cell: c, tf: srcTf, audios: [prepared[0].file], total, profile, enc, audio: true, out, bd: bdc, fx: makeFx(fxLayers?.sets?.[c], tmp, makeSegs(prepared, [song], null)) }).args;
     } else {
       if (!bdRep && (!Array.isArray(videos) || videos.length !== 4 || !videos.some(Boolean))) throw new Error('Pilih minimal 1 video.');
@@ -626,9 +626,9 @@ ipcMain.handle('video:renderSplit', async (e, { source, jobs, songs, opts, fx: f
       const { cell, order } = jobs[k];
       const picked = order.map(i => prepared[i]).filter(Boolean);
       const total = picked.reduce((s, x) => s + x.dur, 0);
-      const out = uniquePath(opts.dir, `${name}-${cell + 1}-${CELL_NAMES[cell].toLowerCase().replace(/\s+/g, '-')}.mp4`);
+      const out = uniquePath(opts.dir, cell === 4 ? `${name}.mp4` : `${name}-${cell + 1}-${CELL_NAMES[cell].toLowerCase().replace(/\s+/g, '-')}.mp4`);
       outs[k] = out;
-      const label = conc > 1 ? `Brutal: ${conc} video bersamaan (${jobs.length} total)` : `Video ${k + 1}/${jobs.length} (${CELL_NAMES[cell]})`;
+      const label = conc > 1 ? `Brutal: ${conc} video bersamaan (${jobs.length} total)` : `Video ${k + 1}/${jobs.length} (${CELL_NAMES[cell] || 'video penuh'})`;
       if (conc === 1 && k > 0 && opts.load === 'adem') {   // jeda singkat antar video supaya GPU/CPU sempat turun suhunya
         send({ phase: 'Jeda singkat agar PC tetap adem…', pct: Math.round(k / jobs.length * 100) });
         await sleep(4000);

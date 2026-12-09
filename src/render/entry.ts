@@ -299,10 +299,10 @@ async function run(args: any, onProgress: (d: { phase: string; pct: number }) =>
       const lane = async () => {
         while (!failure && !canceled) {
           const k = next++; if (k >= n) return;
-          const cellName = (['kiri-atas', 'kanan-atas', 'kiri-bawah', 'kanan-bawah'])[jobs[k].cell];
+          const cellName = (['kiri-atas', 'kanan-atas', 'kiri-bawah', 'kanan-bawah'])[jobs[k].cell];   // cell 4 = 1 penuh (tanpa akhiran)
           running++;
           try {
-            out[k] = await renderOne(args, { songs: args.songs, order: jobs[k].order, cell: jobs[k].cell, outName: `${base}-${jobs[k].cell + 1}-${cellName}` },
+            out[k] = await renderOne(args, { songs: args.songs, order: jobs[k].order, cell: jobs[k].cell, outName: cellName ? `${base}-${jobs[k].cell + 1}-${cellName}` : base },
               decoded, (p, sp, ph) => { prog[k] = p; spd[k] = sp; report(ph || 'Merender'); });
             prog[k] = 1; spd[k] = 0; done++;
           } finally { running--; }

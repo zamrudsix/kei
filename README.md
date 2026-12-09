@@ -1,3 +1,10 @@
+# poncomodslagu v10.31
+
+## v10.31 — Mode "1 penuh" (tanpa grid 2×2)
+- **Mode baru "1 penuh"** (Video Grid → Bagi → *Pembagian video*): seluruh video dipakai sebagai 1 video 16:9, tanpa dipotong jadi grid 2×2. Zoom/geser di kotak video tetap berlaku (stage dan hasil render sama persis dengan kotak). Efek (spectrum/particles/teks) memakai satu set sendiri, file hasil bernama `<nama>.mp4` tanpa akhiran cell. Pilihan "Render bagian nomor" disembunyikan di mode ini.
+- Perbaikan: aspek video yang sedang dibaca tidak lagi tersimpan sebagai penanda yang bisa tersangkut. Label versi di sidebar menjadi v10.30.
+- Versi dinaikkan ke 10.31 (package.json: 10.31.0).
+
 # poncomodslagu v10.30
 
 ## v10.30 — Video sumber 2×2 bisa di-zoom & digeser langsung di kotaknya
@@ -5,7 +12,6 @@
 - **Video selalu menutup bingkai 16:9 penuh** (tidak ada tepi hitam): zoom minimum = pas bingkai, dan geseran dibatasi agar tidak keluar video. Pada video vertikal (9:16) langsung bisa digeser naik/turun untuk memilih bagian yang diambil.
 - **Hasil = apa yang terlihat.** Zoom/posisi yang sama dipakai preview di panel efek, "Preview hasil asli", dan render akhir (mesin render maupun jalur ffmpeg). Tanpa diubah (zoom 100%, tengah), hasilnya sama seperti versi sebelumnya.
 - Zoom/posisi tersimpan dan di-reset otomatis saat video sumber diganti/dihapus.
-- Versi dinaikkan ke 10.30 (package.json: 10.30.0).
 
 # poncomodslagu v1.19.12
 
