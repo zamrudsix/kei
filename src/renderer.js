@@ -997,7 +997,7 @@ function renderVPreview() {
 }
 function renderVSplitHint(total) {
   const n = vg.cells.filter(Boolean).length;
-  if (vOne()) { $('vSplitHint').textContent = !vg.source ? 'Upload 1 video. Mode 1 penuh: seluruh video dipakai sebagai 1 video 16:9 (tidak dipotong jadi grid). Zoom/geser langsung di kotak video: scroll = zoom, seret = geser.' : `1 video akan dirender${total ? `, berdurasi ${fmtTime(total)} (total lagu)` : ''}, memakai seluruh video (bisa di-zoom/geser di kotaknya) dan di-loop sampai lagu habis.`; return; }
+  if (vOne()) { $('vSplitHint').textContent = !vg.source ? 'Upload 1 video. Mode 1 penuh: seluruh video dipakai sebagai 1 video 16:9 (tidak dipotong jadi grid), efek tiap area (tab 1–4) tetap bisa beda-beda. Zoom/geser langsung di kotak video: scroll = zoom, seret = geser.' : `1 video akan dirender${total ? `, berdurasi ${fmtTime(total)} (total lagu)` : ''}, memakai seluruh video (bisa di-zoom/geser di kotaknya) dan di-loop sampai lagu habis. Efek tiap area diatur di tab 1–4 (kiri atas = A, kanan atas = B, dst.) dan ditempatkan di kuadrannya masing-masing.`; return; }
   $('vSplitHint').textContent = !vg.source ? 'Upload 1 video 16:9 biasa. Begitu masuk, otomatis dibagi grid 2×2 (4 bagian: kiri atas, kanan atas, kiri bawah, kanan bawah). Tiap bagian yang aktif dirender jadi 1 video 16:9 sendiri. Atur langsung di kotak video: scroll untuk zoom, seret untuk menggeser (kiri/kanan/atas/bawah).'
     : `${n} video akan dirender${total ? `, masing-masing berdurasi ${fmtTime(total)} (total lagu)` : ''}. Tiap video diambil dari 1 bagian grid, diperbesar ke 16:9 penuh, dan di-loop sampai lagu habis. Zoom/posisi video diatur langsung di kotak video (scroll = zoom, seret = geser). ${vg.shuffle ? 'Urutan lagu diacak berbeda untuk tiap video dan diacak ulang setiap kali render.' : 'Urutan lagu sesuai playlist.'}`;
 }
@@ -1081,7 +1081,7 @@ function renderVSplit() {
   const box = $('vSrcBox');
   if (!vg.source) box.innerHTML = `<button class="vdrop" id="vPickSrc">${icon('upload', 'lg')}<span>Pilih video 16:9</span><small>Video biasa (mp4 / mov / mkv / webm). Setelah masuk, otomatis dibagi grid 2×2.</small></button>`;
   else box.innerHTML = `<div class="vsrc" title="Scroll = zoom · seret = geser · cubit 2 jari = zoom · klik bagian = aktif/mati"><video src="${esc(vg.source.url)}" muted loop autoplay playsinline style="${srcTfStyle()}"></video>
-      ${vOne() ? '' : '<div class="vgridov">'}${vOne() ? '' : CELLS.map((c, i) => `<button class="vq ${vg.cells[i] ? 'on' : 'off'}" data-cell="${i}" title="Klik untuk ${vg.cells[i] ? 'matikan' : 'aktifkan'}"><span>${i + 1} · ${c}${vg.cells[i] ? '' : ' (skip)'}</span></button>`).join('')}${vOne() ? '' : '</div>'}<button class="vtf-reset${srcTfIsDefault() ? ' hidden' : ''}" title="Kembalikan zoom & posisi">↺ ${Math.round(vg.tf.z * 100)}%</button></div>
+      <div class="vgridov${vOne() ? ' guide' : ''}">${CELLS.map((c, i) => `<button class="vq ${vOne() || vg.cells[i] ? 'on' : 'off'}" data-cell="${i}" title="Klik untuk ${vg.cells[i] ? 'matikan' : 'aktifkan'}"><span>${i + 1} · ${c}${vOne() ? '' : vg.cells[i] ? '' : ' (skip)'}</span></button>`).join('')}</div><button class="vtf-reset${srcTfIsDefault() ? ' hidden' : ''}" title="Kembalikan zoom & posisi">↺ ${Math.round(vg.tf.z * 100)}%</button></div>
     <div class="vsrcbar"><span title="${esc(vg.source.path)}">${esc(vg.source.name)}</span><button class="small-btn" id="vPickSrc">Ganti</button><button class="small-btn danger" id="vRmSrc">✕</button></div>`;
   if (vg.source) ensureSrcAr();
   document.querySelectorAll('#vDiv button').forEach(b => b.classList.toggle('selected', (b.dataset.v === '1') === vOne()));
@@ -1313,7 +1313,7 @@ function ovApply(wrap) {
 // bingkai overlay di preview: geser (seret), ubah ukuran (tarik sudut / scroll), klik 2x = layar penuh
 function ovFrameSync() {
   const f = $('ovFrame'); if (!f) return;
-  const o = vg.bd.ov, show = ovUse() && (bdActive() || ovHasVideo());
+  const o = vg.bd.ov, show = ovUse() && (bdActive() || ovHasVideo()) && !vOne();   // mode 1 penuh: stage hanya 1 kuadran, posisi overlay diatur lewat panel
   f.classList.toggle('hidden', !show); if (!show) return;
   const s = o.full ? 1 : o.scale, cx = o.full ? 0.5 : o.x, cy = o.full ? 0.5 : o.y;
   Object.assign(f.style, { left: (cx - s / 2) * 100 + '%', top: (cy - s / 2) * 100 + '%', width: s * 100 + '%', height: s * 100 + '%' });
@@ -1527,7 +1527,7 @@ if (!vg.fx.reactV2) { vg.fx.sets.forEach(s => (s || []).forEach(l => { if (l && 
 let fxSel = null;
 const fxMock = new Map();   // keadaan animasi mock per layer
 const FONT_CSS = { impact: 'Impact', arialbd: 'Arial', segoe: '"Segoe UI"', georgia: 'Georgia', trebuc: '"Trebuchet MS"', comic: '"Comic Sans MS"', times: '"Times New Roman"', consola: 'Consolas' };
-const fxIdx = () => vg.mode === 'split' && !vOne() ? vg.fx.tab : 4;           // set efek aktif: cell 0-3 atau hasil gabungan (4)
+const fxIdx = () => vg.mode === 'split' ? vg.fx.tab : 4;           // mode 1 penuh: set tab 1-4 = efek tiap kuadran (A, B, C, D) di 1 video           // set efek aktif: cell 0-3 atau hasil gabungan (4)
 const fxSet = () => vg.fx.sets[fxIdx()];
 const HEXRE = /^#[0-9a-f]{6}$/i;
 const fxPal = (id) => HEXRE.test(id) ? { id, name: id, hex: id } : FX.PALETTES.find(p => p.id === id) || FX.PALETTES[0];
@@ -1547,17 +1547,22 @@ function fxNew(type) {
 
 /* ---------- tab cell + stage ---------- */
 function fxRenderTabs() {
-  const el = $('fxTabs'), split = vg.mode === 'split' && !vOne();
+  const el = $('fxTabs'), split = vg.mode === 'split';
   $('fxCopy').style.display = split ? '' : 'none';
-  if (!split) { el.innerHTML = `<span class="fx-tabnote">${vOne() ? 'Efek untuk video 1 penuh' : 'Efek untuk video hasil gabungan'}</span>`; return; }
-  el.innerHTML = CELLS.map((c, i) => `<button class="fx-tab${i === vg.fx.tab ? ' sel' : ''}${vg.cells[i] ? '' : ' off'}" data-tab="${i}" title="${vg.cells[i] ? '' : 'Cell ini tidak dirender'}">${i + 1} · ${c}${vg.fx.sets[i].length ? `<i>${vg.fx.sets[i].length}</i>` : ''}</button>`).join('');
+  if (!split) { el.innerHTML = '<span class="fx-tabnote">Efek untuk video hasil gabungan</span>'; return; }
+  el.innerHTML = CELLS.map((c, i) => `<button class="fx-tab${i === vg.fx.tab ? ' sel' : ''}${vOne() || vg.cells[i] ? '' : ' off'}" data-tab="${i}" title="${vOne() ? 'Efek area ' + CELLS[i].toLowerCase() + ' pada video 1 penuh' : vg.cells[i] ? '' : 'Cell ini tidak dirender'}">${i + 1} · ${c}${vg.fx.sets[i].length ? `<i>${vg.fx.sets[i].length}</i>` : ''}</button>`).join('');
 }
 function fxRenderBg() {
   bdStop();
   const bg = $('fxBg'), split = vg.mode === 'split', bda = bdActive(), vidOn = !bda || vg.bd.ov.on;
   bg.className = 'fx-bg'; bg.innerHTML = '';
   ovFrameSync();
-  if (bda) bdAttach(bg);                 // 1) latar: backdrop gambar (paling bawah)
+  let host = bg;
+  if (vOne()) {   // mode 1 penuh: stage menampilkan kuadran tab aktif dari video penuh (backdrop + video + blend ikut dipotong sama)
+    host = document.createElement('div'); host.className = 'fx-quad';
+    host.style.left = -(vg.fx.tab % 2) * 100 + '%'; host.style.top = -(vg.fx.tab >> 1) * 100 + '%'; bg.appendChild(host);
+  }
+  if (bda) bdAttach(host);               // 1) latar: backdrop gambar (paling bawah)
   if (!vidOn) return;                    // overlay video mati -> hanya backdrop
   const wrap = document.createElement('div');   // 2) overlay: video sumber di atas backdrop
   if (split) {
@@ -1571,7 +1576,7 @@ function fxRenderBg() {
     wrap.innerHTML = vg.videos.map(v => `<div>${v ? `<video src="${esc(v.url)}" muted loop autoplay playsinline></video>` : ''}</div>`).join('');
   }
   ovApply(wrap);   // posisi/ukuran/opacity/blend/mirror juga tanpa backdrop (sama dengan render)
-  bg.appendChild(wrap);
+  host.appendChild(wrap);
 }
 function fxRenderGrid() {   // mode Bagi 2×2: layar sudah 1 cell penuh -> tanpa garis pecah grid; garis hanya untuk video gabungan
   const g = $('fxGrid'), split = vg.mode === 'split';
@@ -1818,7 +1823,7 @@ window.addEventListener('keydown', (e) => {
   if (ctrl && k === 'v') { if (!fxClip.items.length) return; e.preventDefault(); return fxPaste(); }
   if (ctrl && k === 'd') { e.preventDefault(); return fxDuplicate(); }
   if (ctrl || e.metaKey) return;
-  if (/^[1-4]$/.test(e.key) && vg.mode === 'split' && !vOne() && !e.altKey) {   // 1-4: pindah cell
+  if (/^[1-4]$/.test(e.key) && vg.mode === 'split' && !e.altKey) {   // 1-4: pindah cell
     e.preventDefault(); vg.fx.tab = Number(e.key) - 1; fxSel = null; fxSave(); return fxAll();
   }
   if (lr && !e.altKey) {   // ← → : efek spectrum/particles sebelumnya / berikutnya (tanpa pilihan: pakai efek pertama cell ini)

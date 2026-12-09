@@ -407,6 +407,8 @@ function resolveFont(id) {
   throw new Error('Font untuk teks overlay tidak ditemukan di ' + dir);
 }
 // konteks efek untuk satu pekerjaan render; segs = [{start,end,title}] untuk {judul lagu}
+// layer efek untuk 1 job: cell 0-3 = set cell itu; cell 4 = mode "1 penuh" (semua set disusun ke kuadrannya)
+const cellLayers = (fxLayers, c) => c === 4 ? FX.mergeCells(fxLayers && fxLayers.sets) : fxLayers?.sets?.[c];
 function makeFx(layers, tmp, segs) {
   const clean = FX.sanitizeLayers(layers).filter(l => l.on !== false);
   if (!clean.length) return null;
@@ -529,7 +531,7 @@ ipcMain.handle('fx:preview', async (e, { mode, source, videos, layout, cell, son
     if (mode === 'split') {
       if (!bdRep && (!source || !fs.existsSync(source))) throw new Error('Pilih video sumber dulu.');
       const c = [0, 1, 2, 3, 4].includes(cell) ? cell : 0;   // 4 = video 1 penuh
-      args = buildSplitArgs({ source, cell: c, tf: srcTf, audios: [prepared[0].file], total, profile, enc, audio: true, out, bd: bdc, fx: makeFx(fxLayers?.sets?.[c], tmp, makeSegs(prepared, [song], null)) }).args;
+      args = buildSplitArgs({ source, cell: c, tf: srcTf, audios: [prepared[0].file], total, profile, enc, audio: true, out, bd: bdc, fx: makeFx(cellLayers(fxLayers, c), tmp, makeSegs(prepared, [song], null)) }).args;
     } else {
       if (!bdRep && (!Array.isArray(videos) || videos.length !== 4 || !videos.some(Boolean))) throw new Error('Pilih minimal 1 video.');
       for (const v of (videos || [])) if (v && !fs.existsSync(v)) throw new Error(`Video tidak ditemukan: ${path.basename(v)}`);
@@ -634,7 +636,7 @@ ipcMain.handle('video:renderSplit', async (e, { source, jobs, songs, opts, fx: f
         await sleep(4000);
         if (renderCanceled) throw new Error('Dibatalkan');
       }
-      const fxc = await turboFx(makeFx(fxLayers?.sets?.[cell], tmp, makeSegs(picked, songs, order)), total, opts, tmp, send, loopCache);
+      const fxc = await turboFx(makeFx(cellLayers(fxLayers, cell), tmp, makeSegs(picked, songs, order)), total, opts, tmp, send, loopCache);
       await renderJob({
         makeArgs: (enc, fast) => buildSplitArgs({ source, cell, tf: srcTf, audios: picked.map(x => x.file), total, profile: opts.profile, enc, audio: opts.audio, out, fast, bd: bdc, fx: fxc, turbo: opts.turbo ? TURBO_FPS : 0 }).args,
         total, opts, state, cores: perJob,

@@ -61,7 +61,7 @@ function spectrumConfig(l: any, r: Region, idx: number): SpectrumConfig {
 function particleConfig(l: any): ParticleConfig {
   const rainbow = l.color === 'rainbow';
   return {
-    enabled: true, preset: l.fx, count: Math.round(60 * (l.den ?? 1) * (l.q === 3 ? 1.5 : l.q === 1 ? 0.6 : 1)), size: 4, speed: l.spd ?? 1,
+    enabled: true, preset: l.fx, count: Math.max(6, Math.round(60 * (l.den ?? 1) * (l.q === 3 ? 1.5 : l.q === 1 ? 0.6 : 1) * (l.sc ? l.sc * l.sc : 1))), size: 4 * (l.sc || 1), speed: l.spd ?? 1,
     color: rainbow ? '#ff3d9a' : palHex(l.color, '#ffffff'), opacity: l.op ?? 1, gravity: 'float',
     followBeat: l.react !== false, beatSensitivity: l.sens ?? 1, bassSensitivity: 1, trebleSensitivity: 1, glow: true, rainbow,
     area: { x: l.x ?? 0.5, y: l.y ?? 0.5, w: clamp(l.w ?? 1, 0.2, 2) }   // setelan "Area": particles hanya tampil di kotak ini (sama dengan preview)
@@ -75,7 +75,7 @@ function textItems(l: any, r: Region, idx: number, segs: Array<{ title: string; 
     shadow: l.style === 'neon' || l.style === 'box' || l.style === '3d', shadowColor: l.style === '3d' ? '#000000' : color,
     crawlSpeed: l.crawlSpeed ?? 160, crawlSpacing: l.crawlSpacing ?? 120,
     animation: (TEXT_ANIM[l.anim] || 'none') as any, followBeat: !!l.react, beatSensitivity: l.sens ?? 1,
-    stroke: l.style === 'outline' || l.style === '3d', strokeColor: '#000000', strokeWidth: 4
+    stroke: l.style === 'outline' || l.style === '3d', strokeColor: '#000000', strokeWidth: 4 * (l.sc || 1)
   };
   if (l.useTitle && segs.length) {
     return segs.map((s, i) => ({ ...base, id: `tx-${idx}-${i}`, text: s.title, startTime: s.start, endTime: s.end, transition: 'fade', transitionDuration: 0.6 } as any));
@@ -132,7 +132,8 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
   // Koordinat layer di UI = koordinat stage (mode Bagi 2×2: stage = 1 cell penuh, video sudah di-crop ke cell itu),
   // jadi TIDAK ada konversi region 2×2. (Bug lama: memakai FX.REGIONS[cell] -> spectrum/teks/particles bergeser & keluar layar.)
   const region: Region = FX.FULL;
-  const layers = (FX.sanitizeLayers((fx && fx.sets && fx.sets[spec.cell == null ? 4 : spec.cell]) || []) as any[]).filter((l) => l.on !== false);
+  // cell 4 = mode "1 penuh": efek tiap cell (A, B, C, D) disusun ke kuadrannya masing-masing di 1 video penuh
+  const layers = spec.cell === 4 ? (FX.mergeCells(fx && fx.sets) as any[]) : (FX.sanitizeLayers((fx && fx.sets && fx.sets[spec.cell == null ? 4 : spec.cell]) || []) as any[]).filter((l) => l.on !== false);
   const act = FX.activeLayers(layers, region) as any[];
 
   const spectrums = act.filter((l) => l.type === 'spectrum').map((l, i) => spectrumConfig(l, region, i));

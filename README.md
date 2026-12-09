@@ -1,3 +1,12 @@
+# poncomodslagu v10.32
+
+## v10.32 — Mode "1 penuh": efek tiap area bisa beda-beda (A, B, C, D)
+- Di mode **1 penuh**, tab efek **1 Kiri atas · 2 Kanan atas · 3 Kiri bawah · 4 Kanan bawah** kini aktif lagi. Tiap tab punya set efek sendiri (spectrum / particles / teks), mis. kiri atas = setelan A, kanan atas = setelan B. Videonya tetap **1 video penuh**; efek tiap tab ditempatkan di kuadrannya masing-masing pada hasil akhir.
+- Stage menampilkan kuadran tab yang aktif dari video penuh (backdrop, video, blend, zoom/geser ikut terpotong sama persis), jadi mengaturnya sama seperti mode 2×2. Tombol "Salin ke semua cell" dan pintasan <kbd>1</kbd>–<kbd>4</kbd> juga berlaku.
+- Di kotak video sumber, grid 1–4 tampil sebagai garis bantu (tidak bisa diklik) supaya jelas area tiap tab.
+- Ukuran efek diperkecil 50% saat masuk ke kuadran (partikel, garis, jumlah partikel ikut menyesuaikan) sehingga tampilannya sama dengan di stage.
+- Catatan: teks berjalan (crawling) tetap bergerak melintasi lebar penuh video; posisi/ukuran overlay bebas diatur lewat panel (bingkai emas disembunyikan di mode ini karena stage hanya menampilkan 1 kuadran).
+
 # poncomodslagu v10.31
 
 ## v10.31 — Mode "1 penuh" (tanpa grid 2×2)

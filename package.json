@@ -1,6 +1,6 @@
 {
   "name": "poncomodslagu",
-  "version": "10.31.0",
+  "version": "10.32.0",
   "description": "poncomodslagu - desktop AI music studio powered by Kie.ai (mesin render = poncomod)",
   "main": "src/main.js",
   "author": "poncomodslagu",
