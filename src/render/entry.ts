@@ -132,7 +132,7 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
   // Koordinat layer di UI = koordinat stage (mode Bagi 2×2: stage = 1 cell penuh, video sudah di-crop ke cell itu),
   // jadi TIDAK ada konversi region 2×2. (Bug lama: memakai FX.REGIONS[cell] -> spectrum/teks/particles bergeser & keluar layar.)
   const region: Region = FX.FULL;
-  // cell 4 = mode "1 penuh": efek tiap cell (A, B, C, D) disusun ke kuadrannya masing-masing di 1 video penuh
+  // cell 4 = mode "1 penuh": efek tiap tab disusun ke kuadrannya masing-masing di 1 video penuh (susunan 2×2 dari 4 tab)
   const layers = spec.cell === 4 ? (FX.mergeCells(fx && fx.sets) as any[]) : (FX.sanitizeLayers((fx && fx.sets && fx.sets[spec.cell == null ? 4 : spec.cell]) || []) as any[]).filter((l) => l.on !== false);
   const act = FX.activeLayers(layers, region) as any[];
 
@@ -187,10 +187,22 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
       videoBlobs[id] = args._srcBlob;
       const sz = args._srcSize;
       // Sama dengan preview: video di-cover dulu ke bingkai 16:9, lalu di-zoom/geser (args.srcTf, diedit di kotak video sumber), baru dibagi 2×2
-      const crop = OV.cellCrop((args.srcTfs && args.srcTfs[cell]) || args.srcTf, sz.w / sz.h, prof.w / prof.h, cell);
-      const over: any = { crop };
-      if (!ov.full) over.box = { w: ov.scale, h: ov.scale };   // sama dengan preview: kotak scale × scale dari frame
-      overlayVideos.push(overlayCommon(id, over) as any);
+      if (cell === 4 && Array.isArray(args.srcTfs) && args.srcTfs.length === 4) {
+        // mode 1 penuh: 4 bagian (tab 1 kiri atas · 2 kiri bawah · 3 kanan atas · 4 kanan bawah), tiap bagian zoom/geser sendiri, disusun 2×2 jadi 1 video
+        const free = !ov.full, sc = free ? ov.scale : 1, ox = free ? ov.x - sc / 2 : 0, oy = free ? ov.y - sc / 2 : 0;
+        for (let i = 0; i < 4; i++) {
+          const qid = `ov${i}`; videoBlobs[qid] = args._srcBlob;
+          overlayVideos.push(overlayCommon(qid, {
+            crop: OV.cellCrop(args.srcTfs[i], sz.w / sz.h, prof.w / prof.h, i), noFull: true, isFullScreen: false, box: { w: sc / 2, h: sc / 2 },
+            x: ox + (((i >> 1) + 0.5) / 2) * sc, y: oy + (((i & 1) + 0.5) / 2) * sc, scale: 1
+          }) as any);
+        }
+      } else {
+        const crop = OV.cellCrop((args.srcTfs && args.srcTfs[cell]) || args.srcTf, sz.w / sz.h, prof.w / prof.h, cell);
+        const over: any = { crop };
+        if (!ov.full) over.box = { w: ov.scale, h: ov.scale };   // sama dengan preview: kotak scale × scale dari frame
+        overlayVideos.push(overlayCommon(id, over) as any);
+      }
     } else {
       // Susun 4 video -> satu grid (layout: grid 2x2 | cols 4 | rows 4)
       const L = ({ grid: [2, 2], cols: [4, 1], rows: [1, 4] } as any)[layout] || [2, 2];

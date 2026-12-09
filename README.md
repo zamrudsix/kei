@@ -1,29 +1,11 @@
-# poncomodslagu v10.34
+# poncomodslagu v10.35
 
-## v10.34 — Tab 1–4 di kotak video sumber (mode Bagi 2×2): tiap bagian penuh, zoom/geser sendiri
-- Di atas kotak video sumber kini ada **tab 1 · Kiri atas, 2 · Kiri bawah, 3 · Kanan atas, 4 · Kanan bawah**. Tiap tab menampilkan bagian itu **penuh** di kotak (bukan grid 2×2).
-- **Zoom/geser per tab**: scroll = zoom, seret = geser, cubit 2 jari = zoom, dan nilainya disimpan terpisah untuk tiap bagian. Hasil render (4 video yang dirender bersamaan, mesin render maupun ffmpeg) memakai zoom/posisi tiap bagiannya masing-masing, jadi 4 video bisa berbeda.
-- Tab sumber tersinkron dengan tab efek 1–4 (dan tombol <kbd>1</kbd>–<kbd>4</kbd>).
-- **Urutan nomor bagian diubah** di seluruh aplikasi: 1 kiri atas · 2 kiri bawah · 3 kanan atas · 4 kanan bawah (nama file hasil, "Render bagian nomor", tab efek). Catatan: efek/pilihan lama yang tersimpan untuk nomor 2 dan 3 akan tertukar posisinya.
-- Mode "1 penuh" tidak berubah (kanvas penuh, 1 zoom/geser untuk seluruh video).
-
-# poncomodslagu v10.33
-
-## v10.33 — Mode "1 penuh": tab 1–4 = kanvas penuh
-- Di mode **1 penuh**, tab efek **1 · 2 · 3 · 4** kini masing-masing berkanvas **penuh 16:9** (seluruh video), bukan lagi dipotong ke kuadran. Stage menampilkan video utuh di tab mana pun, dan tiap tab punya set efek sendiri (spectrum / particles / teks) yang bebas diletakkan di seluruh frame.
-- Hasil render: set efek tab 1–4 ditumpuk di 1 video penuh tanpa diciutkan 50% (tab 1 paling bawah, tab 4 paling atas). Preview stage = hasil akhir.
-- Grid 2×2 di kotak video sumber disembunyikan di mode 1 penuh (zoom/geser tetap berlaku). Bingkai overlay emas aktif lagi di mode ini.
-- Mode "Bagi 2×2" (4 video terpisah) tidak berubah.
-- Versi dinaikkan ke 10.33 (package.json: 10.33.0).
-
-# poncomodslagu v10.32
-
-## v10.32 — Mode "1 penuh": efek tiap area bisa beda-beda (A, B, C, D)
-- Di mode **1 penuh**, tab efek **1 Kiri atas · 2 Kanan atas · 3 Kiri bawah · 4 Kanan bawah** kini aktif lagi. Tiap tab punya set efek sendiri (spectrum / particles / teks), mis. kiri atas = setelan A, kanan atas = setelan B. Videonya tetap **1 video penuh**; efek tiap tab ditempatkan di kuadrannya masing-masing pada hasil akhir.
-- Stage menampilkan kuadran tab yang aktif dari video penuh (backdrop, video, blend, zoom/geser ikut terpotong sama persis), jadi mengaturnya sama seperti mode 2×2. Tombol "Salin ke semua cell" dan pintasan <kbd>1</kbd>–<kbd>4</kbd> juga berlaku.
-- Di kotak video sumber, grid 1–4 tampil sebagai garis bantu (tidak bisa diklik) supaya jelas area tiap tab.
-- Ukuran efek diperkecil 50% saat masuk ke kuadran (partikel, garis, jumlah partikel ikut menyesuaikan) sehingga tampilannya sama dengan di stage.
-- Catatan: teks berjalan (crawling) tetap bergerak melintasi lebar penuh video; posisi/ukuran overlay bebas diatur lewat panel (bingkai emas disembunyikan di mode ini karena stage hanya menampilkan 1 kuadran).
+## v10.35 — Tab 1–4: tiap bagian tampil penuh, zoom/geser & efek sendiri (Bagi 2×2 dan 1 penuh)
+- Di atas kotak video sumber ada **tab 1 · Kiri atas, 2 · Kiri bawah, 3 · Kanan atas, 4 · Kanan bawah**. Tiap tab menampilkan bagian itu **penuh** di kotak. Scroll = zoom, seret = geser, cubit 2 jari = zoom; nilainya tersimpan terpisah untuk tiap tab. Tab sumber tersinkron dengan tab efek 1–4 dan tombol <kbd>1</kbd>–<kbd>4</kbd>.
+- **Bagi 2×2**: 4 video terpisah dirender bersamaan, tiap video memakai zoom/geser tabnya.
+- **1 penuh**: hasilnya **1 video 16:9** berisi susunan 2×2 dari keempat tab — tiap kuadran memakai zoom/geser dan efek tabnya sendiri (mis. kiri atas digeser ke kanan, kiri bawah digeser ke kiri). Backdrop dan overlay tetap berlaku untuk video susunan ini.
+- **Urutan nomor bagian diubah** di seluruh aplikasi: 1 kiri atas · 2 kiri bawah · 3 kanan atas · 4 kanan bawah (nama file, "Render bagian nomor", tab efek). Efek/pilihan lama untuk nomor 2 dan 3 akan tertukar.
+- Catatan: geser hanya terasa setelah di-zoom (>100%), karena video selalu menutup bingkai penuh.
 
 # poncomodslagu v10.31
 
