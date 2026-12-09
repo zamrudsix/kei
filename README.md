@@ -1,3 +1,8 @@
+# poncomodslagu v1.19.26
+
+## v1.19.26 — Perbaikan error "r.then is not a function" di akhir render
+- Batas waktu yang ditambahkan di v1.19.20 memanggil `.then` pada hasil `target.getBlob()`, padahal di target memori (HP tanpa OPFS) fungsi itu sinkron dan mengembalikan Blob. Kini nilai dibungkus `Promise.resolve` sehingga aman untuk keduanya.
+
 # poncomodslagu v1.19.25
 
 ## v1.19.25 — Diagnosa encoder + antrean encoder tidak lagi menahan kecepatan (Android)

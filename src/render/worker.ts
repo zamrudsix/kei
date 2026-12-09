@@ -216,10 +216,10 @@ class DiskBackedTarget extends Target {
 }
 
 // Anti-menggantung: batas waktu untuk tahap yang bisa macet (encoder/decoder HP).
-function withTimeout<T>(pr: Promise<T>, ms: number, label: string): Promise<T> {
+function withTimeout<T>(pr: Promise<T> | T, ms: number, label: string): Promise<T> {
   return new Promise<T>((res, rej) => {
     const t = setTimeout(() => rej(new Error(`${label} tidak selesai dalam ${Math.round(ms / 1000)} detik (macet). Coba resolusi 720 / matikan Encoder GPU, lalu ulangi.`)), ms);
-    pr.then((v) => { clearTimeout(t); res(v); }, (e) => { clearTimeout(t); rej(e); });
+    Promise.resolve(pr).then((v) => { clearTimeout(t); res(v as T); }, (e) => { clearTimeout(t); rej(e); });   // pr bisa nilai biasa (mis. getBlob() sinkron di target memori)
   });
 }
 
