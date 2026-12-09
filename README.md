@@ -1,3 +1,12 @@
+# poncomodslagu v10.33
+
+## v10.33 — Mode "1 penuh": tab 1–4 = kanvas penuh
+- Di mode **1 penuh**, tab efek **1 · 2 · 3 · 4** kini masing-masing berkanvas **penuh 16:9** (seluruh video), bukan lagi dipotong ke kuadran. Stage menampilkan video utuh di tab mana pun, dan tiap tab punya set efek sendiri (spectrum / particles / teks) yang bebas diletakkan di seluruh frame.
+- Hasil render: set efek tab 1–4 ditumpuk di 1 video penuh tanpa diciutkan 50% (tab 1 paling bawah, tab 4 paling atas). Preview stage = hasil akhir.
+- Grid 2×2 di kotak video sumber disembunyikan di mode 1 penuh (zoom/geser tetap berlaku). Bingkai overlay emas aktif lagi di mode ini.
+- Mode "Bagi 2×2" (4 video terpisah) tidak berubah.
+- Versi dinaikkan ke 10.33 (package.json: 10.33.0).
+
 # poncomodslagu v10.32
 
 ## v10.32 — Mode "1 penuh": efek tiap area bisa beda-beda (A, B, C, D)

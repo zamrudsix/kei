@@ -582,21 +582,13 @@
   }
 
   /**
-   * Mode "1 penuh": efek tiap cell (kiri atas = set 0 ... kanan bawah = set 3) disusun ke SATU video penuh.
-   * Koordinat di set bersifat relatif terhadap cell (seperti di stage), jadi tiap layer dikecilkan 50% dan digeser ke kuadrannya.
-   * sc = 0.5 menandai layer yang sudah diperkecil (ukuran partikel/garis ikut dikecilkan oleh pembuat konfigurasi).
+   * Mode "1 penuh" (v10.33): tiap tab 1-4 = kanvas PENUH 16:9 di atas video utuh.
+   * Koordinat tiap set sama dengan stage (0..1 dari seluruh frame), jadi tidak diperkecil / digeser ke kuadran:
+   * semua set aktif cukup digabung berurutan (tab 1 paling bawah, tab 4 paling atas).
    */
   function mergeCells(sets) {
     const out = [];
-    for (let i = 0; i < 4; i++) {
-      const r = REGIONS[i];
-      for (const l of sanitizeLayers(sets && sets[i]).filter(x => x.on !== false)) {
-        const q = { ...l, x: r.x + l.x * r.w, y: r.y + l.y * r.h, sc: 0.5 };
-        if (q.w != null) q.w = l.w * 0.5;
-        if (q.type === 'text') { q.size = l.size * 0.5; q.crawlSpeed = l.crawlSpeed * 0.5; q.crawlSpacing = l.crawlSpacing * 0.5; q.w = l.w * 0.5; }
-        out.push(q);
-      }
-    }
+    for (let i = 0; i < 4; i++) out.push(...sanitizeLayers(sets && sets[i]).filter(x => x.on !== false));
     return out;
   }
 
