@@ -1,11 +1,11 @@
-# poncomodslagu v10.35
+# poncomodslagu v10.36
 
-## v10.35 — Tab 1–4: tiap bagian tampil penuh, zoom/geser & efek sendiri (Bagi 2×2 dan 1 penuh)
-- Di atas kotak video sumber ada **tab 1 · Kiri atas, 2 · Kiri bawah, 3 · Kanan atas, 4 · Kanan bawah**. Tiap tab menampilkan bagian itu **penuh** di kotak. Scroll = zoom, seret = geser, cubit 2 jari = zoom; nilainya tersimpan terpisah untuk tiap tab. Tab sumber tersinkron dengan tab efek 1–4 dan tombol <kbd>1</kbd>–<kbd>4</kbd>.
-- **Bagi 2×2**: 4 video terpisah dirender bersamaan, tiap video memakai zoom/geser tabnya.
-- **1 penuh**: hasilnya **1 video 16:9** berisi susunan 2×2 dari keempat tab — tiap kuadran memakai zoom/geser dan efek tabnya sendiri (mis. kiri atas digeser ke kanan, kiri bawah digeser ke kiri). Backdrop dan overlay tetap berlaku untuk video susunan ini.
-- **Urutan nomor bagian diubah** di seluruh aplikasi: 1 kiri atas · 2 kiri bawah · 3 kanan atas · 4 kanan bawah (nama file, "Render bagian nomor", tab efek). Efek/pilihan lama untuk nomor 2 dan 3 akan tertukar.
-- Catatan: geser hanya terasa setelah di-zoom (>100%), karena video selalu menutup bingkai penuh.
+## v10.36 — Tab 1–4 = video PENUH (bukan potongan kuadran), zoom/geser & efek sendiri
+- Tab **1 · Kiri atas, 2 · Kiri bawah, 3 · Kanan atas, 4 · Kanan bawah** di atas kotak video kini masing-masing menampilkan **seluruh video** (full), tidak lagi dipecah 2×2. Scroll = zoom, seret = geser, cubit 2 jari = zoom; nilainya tersimpan terpisah untuk tiap tab (geser terasa setelah zoom di atas 100%).
+- **Bagi 2×2**: 4 video terpisah dirender bersamaan; tiap video = video penuh dengan zoom/geser tabnya.
+- **1 penuh**: 1 video 16:9 berisi susunan 2×2 dari keempat tab; tiap kuadran = video penuh dengan zoom/geser dan efek tabnya sendiri (mis. kiri atas digeser ke kanan, kiri bawah ke kiri).
+- Stage tab efek, preview hasil asli, mesin render, dan jalur ffmpeg memakai potongan yang sama.
+- Urutan nomor: 1 kiri atas · 2 kiri bawah · 3 kanan atas · 4 kanan bawah.
 
 # poncomodslagu v10.31
 

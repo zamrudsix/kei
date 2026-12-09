@@ -101,10 +101,9 @@
     return { z, x: clamp(t.x, 0.5 - mx, 0.5 + mx, 0.5), y: clamp(t.y, 0.5 - my, 0.5 + my, 0.5) };
   }
   // bagian video (0..1) yang masuk ke cell 0..3 (kiri atas, kiri bawah, kanan atas, kanan bawah); cell 4 = seluruh bingkai (mode 1 penuh)
-  function cellCrop(tf, sa, ta, cell) {
+  function cellCrop(tf, sa, ta, cell) {   // v10.36: tiap tab/bagian = seluruh video (full) dengan zoom/geser sendiri, bukan potongan kuadran
     const t = sanitizeTf(tf, sa, ta), d = tfDims(sa, ta), vw = d.cw * t.z, vh = d.ch * t.z, left = t.x - vw / 2, top = t.y - vh / 2;
-    if (cell === 4) return { x: -left / vw, y: -top / vh, width: 1 / vw, height: 1 / vh };   // cell 4 = "1 penuh": seluruh bingkai, tanpa dibagi 2×2
-    return { x: ((cell >> 1) * 0.5 - left) / vw, y: ((cell & 1) * 0.5 - top) / vh, width: 0.5 / vw, height: 0.5 / vh };
+    return { x: -left / vw, y: -top / vh, width: 1 / vw, height: 1 / vh };
   }
 
   return { BLENDS, MIRRORS, DEFAULTS, sanitize, slowPrefix, mirrorFilter, overlayFilters, TF_MAX, TF_DEFAULT, tfDims, sanitizeTf, cellCrop };
