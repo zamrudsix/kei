@@ -132,7 +132,7 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
   // Koordinat layer di UI = koordinat stage (mode Bagi 2×2: stage = 1 cell penuh, video sudah di-crop ke cell itu),
   // jadi TIDAK ada konversi region 2×2. (Bug lama: memakai FX.REGIONS[cell] -> spectrum/teks/particles bergeser & keluar layar.)
   const region: Region = FX.FULL;
-  // cell 4 = mode "1 penuh": efek tiap tab disusun ke kuadrannya masing-masing di 1 video penuh (susunan 2×2 dari 4 tab)
+  // cell 4 = mode "1 penuh": 1 video utuh; 4 set efek (tab 1-4) berkanvas penuh digabung di video yang sama
   const layers = spec.cell === 4 ? (FX.mergeCells(fx && fx.sets) as any[]) : (FX.sanitizeLayers((fx && fx.sets && fx.sets[spec.cell == null ? 4 : spec.cell]) || []) as any[]).filter((l) => l.on !== false);
   const act = FX.activeLayers(layers, region) as any[];
 
@@ -187,18 +187,7 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
       videoBlobs[id] = args._srcBlob;
       const sz = args._srcSize;
       // Sama dengan preview: video di-cover dulu ke bingkai 16:9, lalu di-zoom/geser (args.srcTf, diedit di kotak video sumber), baru dibagi 2×2
-      if (cell === 4 && Array.isArray(args.srcTfs) && args.srcTfs.length === 4) {
-        // mode 1 penuh: 1 video berisi susunan 2×2 dari 4 tab (1 kiri atas · 2 kiri bawah · 3 kanan atas · 4 kanan bawah).
-        // Tiap tab = scene penuh sendiri (latar + video dengan zoom/geser tab itu), diperkecil ke kuadrannya; posisi/ukuran overlay relatif terhadap kuadran.
-        const sc = ov.full ? 1 : ov.scale, cx = ov.full ? 0.5 : ov.x, cy = ov.full ? 0.5 : ov.y;
-        for (let i = 0; i < 4; i++) {
-          const qid = `ov${i}`; videoBlobs[qid] = args._srcBlob;
-          overlayVideos.push(overlayCommon(qid, {
-            crop: OV.cellCrop(args.srcTfs[i], sz.w / sz.h, prof.w / prof.h, i), noFull: true, isFullScreen: false, box: { w: sc / 2, h: sc / 2 },
-            x: (i >> 1) * 0.5 + cx * 0.5, y: (i & 1) * 0.5 + cy * 0.5, scale: 1
-          }) as any);
-        }
-      } else {
+      {
         const crop = OV.cellCrop((args.srcTfs && args.srcTfs[cell]) || args.srcTf, sz.w / sz.h, prof.w / prof.h, cell);
         const over: any = { crop };
         if (!ov.full) over.box = { w: ov.scale, h: ov.scale };   // sama dengan preview: kotak scale × scale dari frame
@@ -220,9 +209,7 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
     }
   }
 
-  const tileBg = mode === 'split' && spec.cell === 4 && Array.isArray(args.srcTfs) && args.srcTfs.length === 4;   // mode 1 penuh: latar per kuadran
   const project: any = {
-    tileBg,
     id: 'slagu', title: spec.outName, createdAt: 0, updatedAt: 0,
     audio: { fileName: spec.outName, fileSize: 0, duration, beatSensitivity: 1.2, tracks: [] },
     background,
@@ -304,7 +291,7 @@ async function run(args: any, onProgress: (d: { phase: string; pct: number }) =>
       const bdOnly = args.backdrop && args.backdrop.on && !OV.sanitize(args.backdrop.overlay).on;
       if (!bdOnly) { args._srcBlob = await fetchBlob(args.source); args._srcSize = await videoSize(args.source); }
       const jobs: Array<{ cell: number; order: number[] }> = args.jobs;
-      const n = jobs.length, par = clamp(Math.round(Number(opts.par) || 1), 1, 4), lanes = Math.min(par, n);
+      const n = jobs.length, par = Number(opts.par) > 0 ? clamp(Math.round(Number(opts.par)), 1, 4) : 4, lanes = Math.min(par, n);   // par 0 = otomatis: semua video dirender bersamaan (4 video = 4, 2 video = 2)
       const prog = jobs.map(() => 0), spd = jobs.map(() => 0), out: string[] = new Array(n);
       let next = 0, done = 0, running = 0, failure: any = null;
       const report = (ph: string) => {

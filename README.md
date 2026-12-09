@@ -1,3 +1,16 @@
+# poncomodslagu v10.39
+
+## v10.39 — Render bersamaan otomatis
+- Pengaturan **Bersamaan** punya pilihan baru **Otomatis★** (default): jumlah video yang dirender bersamaan = jumlah bagian aktif. 4 video dirender 4 sekaligus, 2 video dirender 2 sekaligus (maks 4). Pilihan manual 1–4 tetap ada.
+- Pengaturan lama (angka 2) otomatis diganti ke Otomatis satu kali.
+
+# poncomodslagu v10.38
+
+## v10.38 — Mode 1 penuh kembali = 1 video utuh (tidak dibagi 4)
+- **1 penuh** merender **1 video utuh 16:9**, tidak lagi disusun 2×2. Zoom/geser: satu untuk seluruh video (di kotak video). Tab efek 1–4 = 4 set efek berkanvas penuh yang ditumpuk di video yang sama (tab 1 paling bawah, tab 4 paling atas); stage menampilkan scene penuh.
+- **Bagi 2×2** tetap merender 4 video terpisah; tab 1 · Kiri atas, 2 · Kiri bawah, 3 · Kanan atas, 4 · Kanan bawah di atas kotak video masing-masing menampilkan video penuh dengan zoom/geser dan efek sendiri, jadi 4 video bisa berbeda.
+- Hasil render selalu sesuai pengaturan: pilihan "1 penuh" = 1 file video.
+
 # poncomodslagu v10.37
 
 ## v10.37 — Mode 1 penuh: tiap tab = scene penuh (latar + video), stage sama dengan Bagi 2×2

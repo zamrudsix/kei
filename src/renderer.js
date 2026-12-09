@@ -934,6 +934,7 @@ const resetAllTf = () => { vg.tf = DEF_TF(); vg.tfs = [0, 1, 2, 3].map(DEF_TF); 
 const CBR = { '720': '720 · 2500 · 30fps', '1080': '1080 · 6500 · 30fps' };
 let vGpu = null;   // {engine, label, cores} hasil deteksi
 if (!Array.isArray(vg.cells) || vg.cells.length !== 4) vg.cells = [true, true, true, true];
+if (vg.parVer !== 1) { vg.par = 0; vg.parVer = 1; }   // v10.39: default "Otomatis" = jumlah video yang dirender bersamaan sama dengan jumlah bagian aktif
 if (vg.shuffleV !== 2) { vg.shuffle = true; vg.shuffleV = 2; }   // v1.13.1: acak urutan lagu jadi default
 const CELLS = ['Kiri atas', 'Kiri bawah', 'Kanan atas', 'Kanan bawah'];   // v10.34: 1 kiri atas · 2 kiri bawah · 3 kanan atas · 4 kanan bawah
 const vOne = () => vg.mode === 'split' && !!vg.one;   // mode 1 penuh: seluruh video jadi 1 video (tanpa dibagi 2×2); set efek = set "gabungan" (4)
@@ -1000,7 +1001,7 @@ function renderVPreview() {
 }
 function renderVSplitHint(total) {
   const n = vg.cells.filter(Boolean).length;
-  if (vOne()) { $('vSplitHint').textContent = !vg.source ? 'Upload 1 video. Mode 1 penuh: hasilnya 1 video 16:9 berisi susunan 2×2 dari 4 tab. Tiap tab menampilkan video penuh; pilih tab 1–4 di atas kotak video lalu zoom/geser sendiri-sendiri, efek tiap tab juga terpisah.' : `1 video akan dirender${total ? `, berdurasi ${fmtTime(total)} (total lagu)` : ''}: susunan 2×2 dari 4 tab (kiri atas, kiri bawah, kanan atas, kanan bawah), tiap tab = video penuh dengan zoom/geser dan efeknya sendiri, di-loop sampai lagu habis.`; return; }
+  if (vOne()) { $('vSplitHint').textContent = !vg.source ? 'Upload 1 video. Mode 1 penuh: hasilnya 1 video utuh 16:9 (tidak dibagi). Zoom/geser langsung di kotak video (scroll = zoom, seret = geser). Tab efek 1–4 = 4 set efek berkanvas penuh yang ditumpuk di video yang sama. Mau zoom/geser berbeda-beda per tab? Pakai mode Bagi 2×2.' : `1 video utuh akan dirender${total ? `, berdurasi ${fmtTime(total)} (total lagu)` : ''}, di-loop sampai lagu habis. Efek diatur di tab 1–4 (4 set efek berkanvas penuh, ditumpuk di video yang sama).`; return; }
   $('vSplitHint').textContent = !vg.source ? 'Upload 1 video 16:9 biasa. Tab 1–4 (kiri atas, kiri bawah, kanan atas, kanan bawah) masing-masing menampilkan video penuh; atur zoom/geser tiap tab sendiri-sendiri (scroll = zoom, seret = geser). Tiap bagian yang aktif dirender jadi 1 video 16:9 sendiri.'
     : `${n} video akan dirender${total ? `, masing-masing berdurasi ${fmtTime(total)} (total lagu)` : ''}. Tiap video = video penuh dengan zoom/geser tab-nya sendiri, di-loop sampai lagu habis. ${vg.shuffle ? 'Urutan lagu diacak berbeda untuk tiap video dan diacak ulang setiap kali render.' : 'Urutan lagu sesuai playlist.'}`;
 }
@@ -1009,8 +1010,8 @@ const SRC_TA = 16 / 9;                                           // bingkai sela
 const srcAr = () => vg.source && vg.source.ar > 0 ? vg.source.ar : SRC_TA;
 const srcCell = () => vg.fx && vg.fx.tab >= 0 && vg.fx.tab < 4 ? vg.fx.tab : 0;   // bagian (tab) yang sedang dilihat
 const srcView = () => ({ k: 1, col: 0, row: 0 });   // v10.36: kotak = seluruh video (full) untuk tab aktif; tiap tab punya zoom/geser sendiri
-const srcTfGet = () => vg.tfs[srcCell()];
-const srcTfPut = (t) => { vg.tfs[srcCell()] = t; };
+const srcTfGet = () => vOne() ? vg.tf : vg.tfs[srcCell()];   // 1 penuh: 1 zoom/geser untuk seluruh video · Bagi 2×2: zoom/geser tiap tab sendiri
+const srcTfPut = (t) => { if (vOne()) vg.tf = t; else vg.tfs[srcCell()] = t; };
 const srcTfFix = () => { const t = OV.sanitizeTf(srcTfGet(), srcAr(), SRC_TA); srcTfPut(t); return t; };
 const srcTfIsDefault = () => { const t = srcTfFix(); return t.z <= 1.0005 && Math.abs(t.x - 0.5) < 0.0005 && Math.abs(t.y - 0.5) < 0.0005; };
 function srcTfRect() { const t = srcTfFix(), d = OV.tfDims(srcAr(), SRC_TA), vw = d.cw * t.z, vh = d.ch * t.z; return { t, vw, vh, left: t.x - vw / 2, top: t.y - vh / 2 }; }
@@ -1088,7 +1089,7 @@ function srcTfReset() { srcTfPut(DEF_TF()); saveVG(); srcTfApply(); }
 function renderVSplit() {
   const box = $('vSrcBox');
   if (!vg.source) box.innerHTML = `<button class="vdrop" id="vPickSrc">${icon('upload', 'lg')}<span>Pilih video 16:9</span><small>Video biasa (mp4 / mov / mkv / webm). Setelah masuk, otomatis dibagi grid 2×2.</small></button>`;
-  else box.innerHTML = `${`<div class="vsrctabs">${[0, 1, 2, 3].map(i => `<button class="vst${i === srcCell() ? ' sel' : ''}${vg.cells[i] ? '' : ' off'}" data-stab="${i}" title="${vg.cells[i] ? '' : 'Bagian ini tidak dirender'}">${i + 1} · ${CELLS[i]}${vg.cells[i] ? '' : ' (skip)'}</button>`).join('')}</div>`}<div class="vsrc" title="Scroll = zoom · seret = geser · cubit 2 jari = zoom"><video src="${esc(vg.source.url)}" muted loop autoplay playsinline style="${srcTfStyle()}"></video><button class="vtf-reset${srcTfIsDefault() ? ' hidden' : ''}" title="Kembalikan zoom & posisi">↺ ${Math.round(srcTfFix().z * 100)}%</button></div>
+  else box.innerHTML = `${vOne() ? '' : `<div class="vsrctabs">${[0, 1, 2, 3].map(i => `<button class="vst${i === srcCell() ? ' sel' : ''}${vg.cells[i] ? '' : ' off'}" data-stab="${i}" title="${vg.cells[i] ? '' : 'Bagian ini tidak dirender'}">${i + 1} · ${CELLS[i]}${vg.cells[i] ? '' : ' (skip)'}</button>`).join('')}</div>`}<div class="vsrc" title="Scroll = zoom · seret = geser · cubit 2 jari = zoom"><video src="${esc(vg.source.url)}" muted loop autoplay playsinline style="${srcTfStyle()}"></video><button class="vtf-reset${srcTfIsDefault() ? ' hidden' : ''}" title="Kembalikan zoom & posisi">↺ ${Math.round(srcTfFix().z * 100)}%</button></div>
     <div class="vsrcbar"><span title="${esc(vg.source.path)}">${esc(vg.source.name)}</span><button class="small-btn" id="vPickSrc">Ganti</button><button class="small-btn danger" id="vRmSrc">✕</button></div>`;
   if (vg.source) ensureSrcAr();
   document.querySelectorAll('#vDiv button').forEach(b => b.classList.toggle('selected', (b.dataset.v === '1') === vOne()));
@@ -1112,10 +1113,10 @@ function renderVOpts() {
   if ($('vName').value !== vg.name) $('vName').value = vg.name;
   $('vDir').textContent = vg.dir || 'Belum dipilih'; $('vDir').classList.toggle('set', !!vg.dir); $('vDir').title = vg.dir;
   $('vAudio').checked = !!vg.audio;
-  const nJobs = vg.mode === 'split' && !vOne() ? Math.max(1, vg.cells.filter(Boolean).length) : 1, par = Math.min(Math.max(1, vg.par | 0), 4);
-  document.querySelectorAll('#vPar button').forEach(b => b.classList.toggle('selected', Number(b.dataset.v) === par));
+  const nJobs = vg.mode === 'split' && !vOne() ? Math.max(1, vg.cells.filter(Boolean).length) : 1, auto = !(vg.par > 0), par = auto ? 4 : Math.min(Math.max(1, vg.par | 0), 4);
+  document.querySelectorAll('#vPar button').forEach(b => b.classList.toggle('selected', Number(b.dataset.v) === (auto ? 0 : par)));
   $('vParHint').textContent = vg.mode !== 'split' ? 'Mode Susun 4 video menghasilkan 1 video, jadi tidak ada yang dirender bersamaan.'
-    : `${Math.min(par, nJobs)} dari ${nJobs} video dirender bersamaan. Makin banyak makin cepat secara total, tapi CPU dan RAM makin terpakai (lagu panjang × 4 bersamaan butuh RAM besar). Jika PC lag atau render gagal, turunkan angkanya.`;
+    : `${auto ? `Otomatis: ${nJobs} video` : `${Math.min(par, nJobs)} dari ${nJobs} video`} dirender bersamaan. Makin banyak makin cepat secara total, tapi CPU dan RAM makin terpakai (lagu panjang × 4 bersamaan butuh RAM besar). Jika PC lag atau render gagal, turunkan angkanya.`;
   $('vHw').checked = !!vg.hw;
   const gpuBtn = document.querySelector('#vEngine [data-v="gpu"]');
   gpuBtn.disabled = vGpu ? !vGpu.engine : true;
@@ -1256,7 +1257,7 @@ $('vRender').onclick = async () => {
     const opts = { par: vg.par, hw: !!vg.hw, profile: vg.profile, kf: vg.kf, audio: vg.audio, load: vg.load, seq: !!vg.seq, loop: vg.turbo !== false, turbo: vg.fxTurbo !== false, name: vg.name, dir: vg.dir, engine: useGpu() ? vGpu.engine : 'cpu' };
     // Mesin render = mesin poncomod (canvas + WebCodecs di worker); lihat src/render/
     const r = await window.PonoRender.run({
-      mode: split ? 'split' : 'stack', songs, source: vg.source?.path || null, srcTf: vg.tfs[0], srcTfs: vg.tfs, videos: vg.videos.map(v => v?.path || null), layout: vg.layout,
+      mode: split ? 'split' : 'stack', songs, source: vg.source?.path || null, srcTf: vg.tf, srcTfs: vg.tfs, videos: vg.videos.map(v => v?.path || null), layout: vg.layout,
       opts, backdrop: bdPayload(), overlay: vg.bd.ov, fx: { sets: vg.fx.sets }, jobs: split ? (() => { const act = vOne() ? [4] : vg.cells.map((on, cell) => on ? cell : -1).filter(c => c >= 0), ord = vg.shuffle ? distinctOrders(songs.length, act.length) : act.map(() => [...songs.keys()]); return act.map((cell, k) => ({ cell, order: ord[k] })); })() : null
     }, vProgress);
     if (r?.canceled) toast('Render dibatalkan');
@@ -1567,12 +1568,12 @@ function fxRenderBg() {
   bg.className = 'fx-bg'; bg.innerHTML = '';
   ovFrameSync();
   let host = bg;
-  // v10.37: stage = scene penuh tab aktif (latar + video dengan zoom/geser tab itu), juga di mode 1 penuh
+  // stage = scene penuh (latar + video): Bagi 2×2 = zoom/geser tab aktif · 1 penuh = zoom/geser tunggal
   if (bda) bdAttach(host);               // 1) latar: backdrop gambar (paling bawah)
   if (!vidOn) return;                    // overlay video mati -> hanya backdrop
   const wrap = document.createElement('div');   // 2) overlay: video sumber di atas backdrop
   if (split) {
-    const vidHtml = (i, whole) => { const t = OV.sanitizeTf(vg.tfs[i], srcAr(), SRC_TA), d = OV.tfDims(srcAr(), SRC_TA), vw = d.cw * t.z, vh = d.ch * t.z, l = t.x - vw / 2, tp = t.y - vh / 2; return `<video class="q" data-i="${i}" src="${esc(vg.source.url)}" muted loop autoplay playsinline style="width:${vw * 100}%;height:${vh * 100}%;left:${l * 100}%;top:${tp * 100}%"></video>`; };
+    const vidHtml = (i, whole) => { const t = OV.sanitizeTf(vOne() ? vg.tf : vg.tfs[i], srcAr(), SRC_TA), d = OV.tfDims(srcAr(), SRC_TA), vw = d.cw * t.z, vh = d.ch * t.z, l = t.x - vw / 2, tp = t.y - vh / 2; return `<video class="q" data-i="${i}" src="${esc(vg.source.url)}" muted loop autoplay playsinline style="width:${vw * 100}%;height:${vh * 100}%;left:${l * 100}%;top:${tp * 100}%"></video>`; };
     if (vg.source) ensureSrcAr();
     wrap.className = 'ov-vid';
     wrap.innerHTML = vg.source ? vidHtml(vg.fx.tab) : bda ? '' : '<div class="fx-empty">Pilih video sumber untuk preview</div>';
@@ -1708,7 +1709,7 @@ $('fxPreview').onclick = async () => {
   vRendering = true; $('vCancel').classList.remove('hidden'); $('fxPreview').disabled = true; renderVPlaylist();
   try {
     const r = await window.composer.previewFx({
-      mode: vg.mode, source: vg.source?.path, srcTf: vg.tfs[0], srcTfs: vg.tfs, videos: vg.videos.map(v => v?.path || null), layout: vg.layout, cell: vOne() ? 4 : vg.fx.tab, profile: vg.profile, backdrop: bdPayload(),
+      mode: vg.mode, source: vg.source?.path, srcTf: vg.tf, srcTfs: vg.tfs, videos: vg.videos.map(v => v?.path || null), layout: vg.layout, cell: vOne() ? 4 : vg.fx.tab, profile: vg.profile, backdrop: bdPayload(),
       song: e0.path ? { path: e0.path, title: e0.title } : { url: e0.url, title: e0.title }, fx: { sets: vg.fx.sets }
     });
     if (r?.canceled) return toast('Preview dibatalkan');
