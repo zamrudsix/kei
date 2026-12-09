@@ -407,7 +407,7 @@
     const h = layerH(l);
     return { x0: l.x - l.w / 2, x1: l.x + l.w / 2, y0: l.y - h / 2, y1: l.y + h / 2 };
   }
-  const REGIONS = [{ x: 0, y: 0, w: .5, h: .5 }, { x: .5, y: 0, w: .5, h: .5 }, { x: 0, y: .5, w: .5, h: .5 }, { x: .5, y: .5, w: .5, h: .5 }];
+  const REGIONS = [{ x: 0, y: 0, w: .5, h: .5 }, { x: 0, y: .5, w: .5, h: .5 }, { x: .5, y: 0, w: .5, h: .5 }, { x: .5, y: .5, w: .5, h: .5 }];
   const FULL = { x: 0, y: 0, w: 1, h: 1 };
   const hits = (l, r) => { const b = bbox(l); return b.x1 > r.x && b.x0 < r.x + r.w && b.y1 > r.y && b.y0 < r.y + r.h; };
   const activeLayers = (layers, r) => (layers || []).filter(l => l && l.on !== false && hits(l, r));

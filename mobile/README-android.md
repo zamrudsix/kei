@@ -4,7 +4,7 @@ Versi ini membungkus **Video Grid** (UI + mesin render yang sama dengan desktop)
 
 ## Cara membuat APK (di GitHub)
 1. Push repo seperti biasa. Workflow ada di `.github/workflows/android.yml`.
-2. Buka tab **Actions → Android APK → Run workflow** (atau push tag `v10.33`, otomatis jalan).
+2. Buka tab **Actions → Android APK → Run workflow** (atau push tag `v10.34`, otomatis jalan).
 3. Tunggu ±10–15 menit. APK ada di:
    - **Artifacts** pada run tersebut (`poncomodslagu-android-apk`), atau
    - **Releases** (bila dijalankan lewat tag).

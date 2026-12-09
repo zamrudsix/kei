@@ -1,3 +1,12 @@
+# poncomodslagu v10.34
+
+## v10.34 — Tab 1–4 di kotak video sumber (mode Bagi 2×2): tiap bagian penuh, zoom/geser sendiri
+- Di atas kotak video sumber kini ada **tab 1 · Kiri atas, 2 · Kiri bawah, 3 · Kanan atas, 4 · Kanan bawah**. Tiap tab menampilkan bagian itu **penuh** di kotak (bukan grid 2×2).
+- **Zoom/geser per tab**: scroll = zoom, seret = geser, cubit 2 jari = zoom, dan nilainya disimpan terpisah untuk tiap bagian. Hasil render (4 video yang dirender bersamaan, mesin render maupun ffmpeg) memakai zoom/posisi tiap bagiannya masing-masing, jadi 4 video bisa berbeda.
+- Tab sumber tersinkron dengan tab efek 1–4 (dan tombol <kbd>1</kbd>–<kbd>4</kbd>).
+- **Urutan nomor bagian diubah** di seluruh aplikasi: 1 kiri atas · 2 kiri bawah · 3 kanan atas · 4 kanan bawah (nama file hasil, "Render bagian nomor", tab efek). Catatan: efek/pilihan lama yang tersimpan untuk nomor 2 dan 3 akan tertukar posisinya.
+- Mode "1 penuh" tidak berubah (kanvas penuh, 1 zoom/geser untuk seluruh video).
+
 # poncomodslagu v10.33
 
 ## v10.33 — Mode "1 penuh": tab 1–4 = kanvas penuh

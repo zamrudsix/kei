@@ -187,7 +187,7 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
       videoBlobs[id] = args._srcBlob;
       const sz = args._srcSize;
       // Sama dengan preview: video di-cover dulu ke bingkai 16:9, lalu di-zoom/geser (args.srcTf, diedit di kotak video sumber), baru dibagi 2×2
-      const crop = OV.cellCrop(args.srcTf, sz.w / sz.h, prof.w / prof.h, cell);
+      const crop = OV.cellCrop((args.srcTfs && args.srcTfs[cell]) || args.srcTf, sz.w / sz.h, prof.w / prof.h, cell);
       const over: any = { crop };
       if (!ov.full) over.box = { w: ov.scale, h: ov.scale };   // sama dengan preview: kotak scale × scale dari frame
       overlayVideos.push(overlayCommon(id, over) as any);

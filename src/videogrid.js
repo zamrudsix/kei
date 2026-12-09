@@ -11,7 +11,7 @@ const PROFILES = {
   '720': { w: 1280, h: 720, kbps: 2500, fps: 30 },
   '1080': { w: 1920, h: 1080, kbps: 6500, fps: 30 }
 };
-const CELL_NAMES = ['Kiri atas', 'Kanan atas', 'Kiri bawah', 'Kanan bawah'];
+const CELL_NAMES = ['Kiri atas', 'Kiri bawah', 'Kanan atas', 'Kanan bawah'];   // v10.34: urutan tab 1 kiri atas · 2 kiri bawah · 3 kanan atas · 4 kanan bawah
 const GPU_ENCODERS = { nvenc: 'h264_nvenc', amf: 'h264_amf', qsv: 'h264_qsv' };
 const GPU_LABEL = { nvenc: 'NVIDIA NVENC', amf: 'AMD AMF', qsv: 'Intel Quick Sync' };
 const prof = (k) => PROFILES[k] || PROFILES['720'];
@@ -133,7 +133,7 @@ function buildArgs({ videos, audios, total, layout, profile, enc, audio = true, 
 // Potongan 1 cell dari video sumber setelah di-cover ke bingkai (W:H), di-zoom/geser tf = {z,x,y} (lihat OV.sanitizeTf). Dihitung dengan ekspresi ffmpeg dari iw/ih.
 function splitCropFilter(tf, cell, W, H) {
   const t = tf && typeof tf === 'object' ? tf : {}, num = (v, d) => Number.isFinite(Number(v)) ? Number(v) : d;
-  const z = Math.min(OV.TF_MAX, Math.max(1, num(t.z, 1))), ta = (W / H).toFixed(8), one = cell === 4, col = one ? 0 : cell % 2, row = one ? 0 : Math.floor(cell / 2), f = one ? 1 : 0.5;   // cell 4 = 1 penuh (tidak dibagi)
+  const z = Math.min(OV.TF_MAX, Math.max(1, num(t.z, 1))), ta = (W / H).toFixed(8), one = cell === 4, col = one ? 0 : cell >> 1, row = one ? 0 : cell & 1, f = one ? 1 : 0.5;   // cell 4 = 1 penuh (tidak dibagi)
   const vw = `(max(iw/ih/${ta},1)*${z})`, vh = `(max(${ta}*ih/iw,1)*${z})`;
   const cx = `clip(${num(t.x, 0.5)},0.5-(${vw}-1)/2,0.5+(${vw}-1)/2)`, cy = `clip(${num(t.y, 0.5)},0.5-(${vh}-1)/2,0.5+(${vh}-1)/2)`;
   return `crop=w='iw*${f}/${vw}':h='ih*${f}/${vh}':x='iw*(${col * 0.5}-(${cx}-${vw}/2))/${vw}':y='ih*(${row * 0.5}-(${cy}-${vh}/2))/${vh}'`;
@@ -141,7 +141,7 @@ function splitCropFilter(tf, cell, W, H) {
 
 /** Mode "Bagi": 1 video 16:9 dibagi 2×2 → ambil 1 bagian (cell 0..3), perbesar ke 16:9, loop sepanjang lagu. bd = {file, ov} (opsional). */
 function buildSplitArgs({ source, cell, audios, total, profile, enc, audio = true, out, fx = null, fast = false, bd = null, turbo = 0, tf = null }) {
-  const { w: W, h: H, fps } = prof(profile), col = cell % 2, row = Math.floor(cell / 2);
+  const { w: W, h: H, fps } = prof(profile), col = cell >> 1, row = cell & 1;
   const fxo = applyFx({ fx, region: FX.FULL, W, H, fps, total, audio, baseLabel: 'vbase', fast, turbo });
   const hasTop = !bd || bd.ov.on;
   const args = [...head];

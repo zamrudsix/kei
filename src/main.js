@@ -511,7 +511,7 @@ function checkOpts(o) {
 
 // Preview ASLI: render beberapa detik dengan filtergraph yang SAMA persis dengan render akhir (efek, posisi, ukuran, warna, audio)
 let previewFile = null;
-ipcMain.handle('fx:preview', async (e, { mode, source, videos, layout, cell, song, profile, fx: fxLayers, backdrop, srcTf }) => {
+ipcMain.handle('fx:preview', async (e, { mode, source, videos, layout, cell, song, profile, fx: fxLayers, backdrop, srcTf, srcTfs }) => {
   if (renderProcs.size) throw new Error('Render lain masih berjalan.');
   if (!PROFILES[profile]) profile = '720';
   if (!song) throw new Error('Tambahkan minimal 1 lagu ke playlist (dipakai untuk audio preview).');
@@ -531,7 +531,7 @@ ipcMain.handle('fx:preview', async (e, { mode, source, videos, layout, cell, son
     if (mode === 'split') {
       if (!bdRep && (!source || !fs.existsSync(source))) throw new Error('Pilih video sumber dulu.');
       const c = [0, 1, 2, 3, 4].includes(cell) ? cell : 0;   // 4 = video 1 penuh
-      args = buildSplitArgs({ source, cell: c, tf: srcTf, audios: [prepared[0].file], total, profile, enc, audio: true, out, bd: bdc, fx: makeFx(cellLayers(fxLayers, c), tmp, makeSegs(prepared, [song], null)) }).args;
+      args = buildSplitArgs({ source, cell: c, tf: (c !== 4 && srcTfs && srcTfs[c]) || srcTf, audios: [prepared[0].file], total, profile, enc, audio: true, out, bd: bdc, fx: makeFx(cellLayers(fxLayers, c), tmp, makeSegs(prepared, [song], null)) }).args;
     } else {
       if (!bdRep && (!Array.isArray(videos) || videos.length !== 4 || !videos.some(Boolean))) throw new Error('Pilih minimal 1 video.');
       for (const v of (videos || [])) if (v && !fs.existsSync(v)) throw new Error(`Video tidak ditemukan: ${path.basename(v)}`);
@@ -602,7 +602,7 @@ ipcMain.handle('video:reveal', async (_e, file) => { if (typeof file === 'string
 
 // Mode "Bagi": 1 video 16:9 dibagi 2×2 → N video (tiap video = 1 bagian, di-loop sepanjang lagu)
 // Mode Brutal: beberapa video dirender BERSAMAAN (paralel), tanpa jeda.
-ipcMain.handle('video:renderSplit', async (e, { source, jobs, songs, opts, fx: fxLayers, backdrop, srcTf }) => {
+ipcMain.handle('video:renderSplit', async (e, { source, jobs, songs, opts, fx: fxLayers, backdrop, srcTf, srcTfs }) => {
   if (renderProcs.size) throw new Error('Render lain masih berjalan.');
   opts = checkOpts(opts);
   const bdOn = BD.sanitize(backdrop), bdOnly = bdOn.on && !OV.sanitize(backdrop && backdrop.overlay).on;   // backdrop saja, tanpa overlay video
@@ -638,7 +638,7 @@ ipcMain.handle('video:renderSplit', async (e, { source, jobs, songs, opts, fx: f
       }
       const fxc = await turboFx(makeFx(cellLayers(fxLayers, cell), tmp, makeSegs(picked, songs, order)), total, opts, tmp, send, loopCache);
       await renderJob({
-        makeArgs: (enc, fast) => buildSplitArgs({ source, cell, tf: srcTf, audios: picked.map(x => x.file), total, profile: opts.profile, enc, audio: opts.audio, out, fast, bd: bdc, fx: fxc, turbo: opts.turbo ? TURBO_FPS : 0 }).args,
+        makeArgs: (enc, fast) => buildSplitArgs({ source, cell, tf: (cell !== 4 && srcTfs && srcTfs[cell]) || srcTf, audios: picked.map(x => x.file), total, profile: opts.profile, enc, audio: opts.audio, out, fast, bd: bdc, fx: fxc, turbo: opts.turbo ? TURBO_FPS : 0 }).args,
         total, opts, state, cores: perJob,
         onProgress: (f, info) => { frac[k] = f; report(label, conc === 1 ? info : null); },
         onFallback: (err) => send({ phase: err.hang ? 'GPU macet di akhir, diulang dengan CPU…' : 'GPU gagal, pindah ke CPU…', pct: Math.round(frac[k] * 100) })
