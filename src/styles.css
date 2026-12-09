@@ -748,3 +748,5 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .fx-cp code{font-size:10px;color:var(--muted)}
 .vdur{width:64px;height:22px;margin:0 4px;padding:0 6px;background:#0d0d10;border:1px solid #33333a;border-radius:6px;color:var(--text);font-size:11px;text-align:center}
 .vdur.cut{border-color:var(--gold);color:var(--gold)}
+.vcbr-pick button[data-v$="f"]{display:none}
+html.mobile .vcbr-pick button[data-v$="f"]{display:block}

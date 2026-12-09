@@ -609,7 +609,7 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
       return;
     }
     ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
+    ctx.imageSmoothingQuality = (project as any).fastDraw ? 'low' : 'high';
 
     // 1. Dynamic Bitmap Pool for Background (Anti-Crash for 260+ / 1000+ images)
     const bgItems = project.background?.items || [];

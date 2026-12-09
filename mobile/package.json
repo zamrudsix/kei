@@ -1,6 +1,6 @@
 {
   "name": "poncomodslagu-android",
-  "version": "1.19.23",
+  "version": "1.19.24",
   "private": true,
   "description": "Pembungkus Android (Capacitor) untuk Video Grid poncomodslagu",
   "scripts": {

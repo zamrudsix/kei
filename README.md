@@ -1,3 +1,10 @@
+# poncomodslagu v1.19.24
+
+## v1.19.24 — Render HP lebih cepat (mode KILAT)
+- **Profil baru KILAT 360 · 15fps** dan **KILAT 480 · 15fps**: kerja per detik video turun ±9× dan ±4.5× dibanding 720·30 (piksel × frame). Cocok untuk visualizer lagu; gerak 15 fps tetap halus untuk spektrum/partikel.
+- **Filter gambar ringan di HP** (`imageSmoothingQuality='low'`): menggambar latar/overlay lebih cepat, selisih visual kecil. Desktop tidak berubah.
+- Angka percepatan di atas adalah penghitungan beban; hasil nyata tergantung HP (cek angka fps/ms per tahap di teks progres).
+
 # poncomodslagu v1.19.23
 
 ## v1.19.23 — Android: status penyimpanan jujur

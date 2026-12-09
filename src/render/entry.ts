@@ -12,7 +12,10 @@ const W: any = window;
 const PROFILES: Record<string, { w: number; h: number; kbps: number; fps: number }> = {
   '480': { w: 848, h: 480, kbps: 1500, fps: 30 },   // ngebut: ±2.2× lebih sedikit piksel dari 720 (848 = kelipatan 16, aman untuk encoder HP)
   '720': { w: 1280, h: 720, kbps: 2500, fps: 30 },
-  '1080': { w: 1920, h: 1080, kbps: 6500, fps: 30 }
+  '1080': { w: 1920, h: 1080, kbps: 6500, fps: 30 },
+  // Mode KILAT (HP): lebih sedikit piksel DAN lebih sedikit frame. Piksel x frame jauh lebih kecil dari 720p30.
+  '480f': { w: 848, h: 480, kbps: 1000, fps: 15 },   // ±4.5x lebih sedikit kerja dari 720p30
+  '360f': { w: 640, h: 360, kbps: 700, fps: 15 }     // ±9x lebih sedikit kerja dari 720p30
 };
 const FONT_FAMILY: Record<string, string> = {
   impact: 'Impact, "Arial Black", sans-serif', arialbd: 'Arial, Helvetica, sans-serif', segoe: '"Segoe UI", Arial, sans-serif',
@@ -224,8 +227,9 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
     exportSettings: {
       resolution: '1280x720', width: prof.w, height: prof.h, fps: prof.fps, format: 'mp4', videoBitrate: prof.kbps * 1000,
       bitrateMode: 'constant', keyframeIntervalSeconds: opts.kf || 2, audioBitrate: 160_000, hwEncode: !!opts.hw
-    }
-  };
+    },
+    fastDraw: document.documentElement.classList.contains('mobile')   // HP: filter gambar 'low' (jauh lebih ringan, selisih visual kecil)
+  } as any;
 
   // Audio selalu dikirim ke worker: spectrum & beat dihitung di sana, per frame, saat render berjalan (tidak ada fase analisis terpisah).
   // opts.audio === false hanya berarti suara tidak dimasukkan ke MP4.
