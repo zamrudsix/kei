@@ -188,13 +188,14 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
       const sz = args._srcSize;
       // Sama dengan preview: video di-cover dulu ke bingkai 16:9, lalu di-zoom/geser (args.srcTf, diedit di kotak video sumber), baru dibagi 2×2
       if (cell === 4 && Array.isArray(args.srcTfs) && args.srcTfs.length === 4) {
-        // mode 1 penuh: 4 bagian (tab 1 kiri atas · 2 kiri bawah · 3 kanan atas · 4 kanan bawah), tiap bagian zoom/geser sendiri, disusun 2×2 jadi 1 video
-        const free = !ov.full, sc = free ? ov.scale : 1, ox = free ? ov.x - sc / 2 : 0, oy = free ? ov.y - sc / 2 : 0;
+        // mode 1 penuh: 1 video berisi susunan 2×2 dari 4 tab (1 kiri atas · 2 kiri bawah · 3 kanan atas · 4 kanan bawah).
+        // Tiap tab = scene penuh sendiri (latar + video dengan zoom/geser tab itu), diperkecil ke kuadrannya; posisi/ukuran overlay relatif terhadap kuadran.
+        const sc = ov.full ? 1 : ov.scale, cx = ov.full ? 0.5 : ov.x, cy = ov.full ? 0.5 : ov.y;
         for (let i = 0; i < 4; i++) {
           const qid = `ov${i}`; videoBlobs[qid] = args._srcBlob;
           overlayVideos.push(overlayCommon(qid, {
             crop: OV.cellCrop(args.srcTfs[i], sz.w / sz.h, prof.w / prof.h, i), noFull: true, isFullScreen: false, box: { w: sc / 2, h: sc / 2 },
-            x: ox + (((i >> 1) + 0.5) / 2) * sc, y: oy + (((i & 1) + 0.5) / 2) * sc, scale: 1
+            x: (i >> 1) * 0.5 + cx * 0.5, y: (i & 1) * 0.5 + cy * 0.5, scale: 1
           }) as any);
         }
       } else {
@@ -219,7 +220,9 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
     }
   }
 
+  const tileBg = mode === 'split' && spec.cell === 4 && Array.isArray(args.srcTfs) && args.srcTfs.length === 4;   // mode 1 penuh: latar per kuadran
   const project: any = {
+    tileBg,
     id: 'slagu', title: spec.outName, createdAt: 0, updatedAt: 0,
     audio: { fileName: spec.outName, fileSize: 0, duration, beatSensitivity: 1.2, tracks: [] },
     background,

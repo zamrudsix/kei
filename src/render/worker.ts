@@ -501,6 +501,7 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
     // 1. Dynamic Bitmap Pool for Background (Anti-Crash for 260+ / 1000+ images)
     const bgItems = project.background?.items || [];
     const bgBitmapPool = new DynamicBitmapPool(bgItems);
+    let tileCanvas: OffscreenCanvas | null = null;   // mode 1 penuh: kanvas latar setengah ukuran (dipakai ulang tiap frame)
     if (bgItems[0]) await bgBitmapPool.get(bgItems[0].id);
     if (bgItems[1]) await bgBitmapPool.get(bgItems[1].id);
     const overlayBitmaps = await preloadBitmaps(project.overlays?.images);
@@ -774,22 +775,34 @@ self.onmessage = async (e: MessageEvent<RenderRequest | { type: 'CANCEL' }>) => 
           else if (bgMir.mode === 'after-minutes') bgFlip = currentTime >= (bgMir.min ?? 1) * 60;
           else if (bgMir.mode === 'alternating') bgFlip = Math.floor(currentTime / Math.max(1, bgMir.iv ?? 30)) % 2 === 1;
         }
-        ctx.save();
-        if (bgFlip) { ctx.translate(width, 0); ctx.scale(-1, 1); }
-        await drawBackground(
-          ctx,
-          width,
-          height,
-          project.background,
-          bgItems,
-          currentTime,
-          rawBeatFactor,
-          bgBitmapPool,
-          videoFramesMap,
-          videoDurationsMap,
-          videoDecoders
-        );
-        ctx.restore();
+        if ((project as any).tileBg && bgItems.length > 0) {
+          // mode 1 penuh: tiap kuadran = scene penuh (latar + video) sendiri. Latar digambar sekali ke kanvas setengah ukuran lalu ditempel ke 4 kuadran.
+          const tw = Math.floor(width / 2), th = Math.floor(height / 2);
+          const tc = (tileCanvas = tileCanvas || new OffscreenCanvas(tw, th)) as OffscreenCanvas, tctx = tc.getContext('2d') as OffscreenCanvasRenderingContext2D;
+          tctx.fillStyle = '#0a0a0c'; tctx.fillRect(0, 0, tw, th);
+          tctx.save();
+          if (bgFlip) { tctx.translate(tw, 0); tctx.scale(-1, 1); }
+          await drawBackground(tctx, tw, th, project.background, bgItems, currentTime, rawBeatFactor, bgBitmapPool, videoFramesMap, videoDurationsMap, videoDecoders);
+          tctx.restore();
+          for (let q = 0; q < 4; q++) ctx.drawImage(tc, (q >> 1) * tw, (q & 1) * th);
+        } else {
+          ctx.save();
+          if (bgFlip) { ctx.translate(width, 0); ctx.scale(-1, 1); }
+          await drawBackground(
+            ctx,
+            width,
+            height,
+            project.background,
+            bgItems,
+            currentTime,
+            rawBeatFactor,
+            bgBitmapPool,
+            videoFramesMap,
+            videoDurationsMap,
+            videoDecoders
+          );
+          ctx.restore();
+        }
 
         // 4. Render Video Overlays
         await drawVideoOverlays(

@@ -1,3 +1,9 @@
+# poncomodslagu v10.37
+
+## v10.37 — Mode 1 penuh: tiap tab = scene penuh (latar + video), stage sama dengan Bagi 2×2
+- Di mode **1 penuh**, stage tab efek kini menampilkan **scene penuh** tab itu (latar + video dengan zoom/geser tab tersebut), tidak lagi 1 kuadran latar yang diperbesar/buram. Tampilannya sama dengan mode Bagi 2×2.
+- Hasil render 1 penuh: 4 scene penuh (masing-masing latar + video + zoom/geser + efek tabnya) diperkecil dan disusun 2×2 di 1 video (1 kiri atas · 2 kiri bawah · 3 kanan atas · 4 kanan bawah). Posisi/ukuran overlay video dihitung relatif terhadap tiap kuadran. Berlaku di mesin render (canvas/WebCodecs) maupun jalur ffmpeg.
+
 # poncomodslagu v10.36
 
 ## v10.36 — Tab 1–4 = video PENUH (bukan potongan kuadran), zoom/geser & efek sendiri

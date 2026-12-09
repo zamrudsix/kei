@@ -154,13 +154,22 @@ function buildSplitArgs({ source, cell, audios, total, profile, enc, audio = tru
   const bIdx = n;
   if (bd) { args.push('-stream_loop', '-1', '-i', bd.file); n++; }
   const base = fxo.active ? 'vbase' : 'vout', f = [];
-  if (hasTop && comp) {
-    const w2 = W / 2, h2 = H / 2, lbl = bd ? 'vtop' : base;
-    f.push(`[${sIdx}:v]${bd ? OV.slowPrefix(bd.ov) : ''}split=4[c0][c1][c2][c3]`);
-    for (let i = 0; i < 4; i++) f.push(`[c${i}]${splitCropFilter(tfs[i], i, W, H)},scale=${w2}:${h2}:force_original_aspect_ratio=increase:flags=lanczos,crop=${w2}:${h2},setsar=1,fps=${fps},format=yuv420p[q${i}]`);
-    f.push(`[q0][q1][q2][q3]xstack=inputs=4:layout=0_0|0_${h2}|${w2}_0|${w2}_${h2}[${lbl}]`);   // urutan tab: 1 kiri atas · 2 kiri bawah · 3 kanan atas · 4 kanan bawah
+  if (comp) {   // mode 1 penuh: 4 scene penuh (latar + video tab) diperkecil ke kuadran masing-masing
+    const w2 = W / 2, h2 = H / 2, mir = bd ? OV.mirrorFilter(bd.mirror) : '';
+    if (bd) f.push(`[${bIdx}:v]split=4[bs0][bs1][bs2][bs3]`);
+    if (hasTop) f.push(`[${sIdx}:v]${bd ? OV.slowPrefix(bd.ov) : ''}split=4[c0][c1][c2][c3]`);
+    for (let i = 0; i < 4; i++) {
+      const crop = `${splitCropFilter(tfs[i], i, W, H)},scale=${W}:${H}:force_original_aspect_ratio=increase:flags=lanczos,crop=${W}:${H},setsar=1,fps=${fps},format=yuv420p`;
+      if (bd) {
+        f.push(`[bs${i}]${mir ? mir + ',' : ''}scale=${W}:${H},setsar=1,fps=${fps},format=yuv420p[vbd${i}]`);
+        if (hasTop) { f.push(`[c${i}]${crop}[vt${i}]`); f.push(...OV.overlayFilters({ ov: bd.ov, vin: `vt${i}`, bin: `vbd${i}`, out: `sc${i}`, W, H })); }
+        else f.push(`[vbd${i}]null[sc${i}]`);
+      } else f.push(`[c${i}]${crop}[sc${i}]`);
+      f.push(`[sc${i}]scale=${w2}:${h2}:flags=lanczos,setsar=1[q${i}]`);
+    }
+    f.push(`[q0][q1][q2][q3]xstack=inputs=4:layout=0_0|0_${h2}|${w2}_0|${w2}_${h2}[${base}]`);   // urutan tab: 1 kiri atas · 2 kiri bawah · 3 kanan atas · 4 kanan bawah
   } else if (hasTop) f.push(`[${sIdx}:v]${bd ? OV.slowPrefix(bd.ov) : ''}${splitCropFilter(tf, cell, W, H)},scale=${W}:${H}:force_original_aspect_ratio=increase:flags=lanczos,crop=${W}:${H},setsar=1,fps=${fps},format=yuv420p[${bd ? 'vtop' : base}]`);
-  if (bd) f.push(...backdropFilters({ bd, bIdx, hasTop, W, H, fps, base }));
+  if (bd && !comp) f.push(...backdropFilters({ bd, bIdx, hasTop, W, H, fps, base }));
   if (fxo.needAudio) f.push(...audioGraph(audios, aIdx));
   f.push(...fxo.filters);
   args.push('-filter_complex', addLoops(args, n, fxo, f.join(';')), '-map', `[${fxo.active ? fxo.vlabel : 'vout'}]`);

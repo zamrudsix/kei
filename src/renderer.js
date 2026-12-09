@@ -1019,7 +1019,7 @@ function srcTfApply() {   // perbarui kotak editor + preview stage tanpa menggam
   const r = srcTfRect(), v = document.querySelector('#vSrcBox .vsrc video');
   if (v) { const V = srcView(); Object.assign(v.style, { width: r.vw * V.k * 100 + '%', height: r.vh * V.k * 100 + '%', left: (V.k * r.left - V.col) * 100 + '%', top: (V.k * r.top - V.row) * 100 + '%' }); }
   const b = document.querySelector('#vSrcBox .vtf-reset'); if (b) { b.classList.toggle('hidden', srcTfIsDefault()); b.textContent = '↺ ' + Math.round(r.t.z * 100) + '%'; }
-  const sv = vg.fx && $("fxBg") && $("fxBg").querySelector(vOne() ? `.ov-vid video.q[data-i="${srcCell()}"]` : '.ov-vid video.q');
+  const sv = vg.fx && $("fxBg") && $("fxBg").querySelector('.ov-vid video.q');
   if (sv) { const k = 1, col = 0, row = 0; Object.assign(sv.style, { width: r.vw * k * 100 + '%', height: r.vh * k * 100 + '%', left: (k * r.left - col) * 100 + '%', top: (k * r.top - row) * 100 + '%' }); }
 }
 let srcSaveT = 0;
@@ -1567,23 +1567,15 @@ function fxRenderBg() {
   bg.className = 'fx-bg'; bg.innerHTML = '';
   ovFrameSync();
   let host = bg;
-  if (vOne()) {   // mode 1 penuh: video = susunan 2×2 dari 4 tab; stage menampilkan kuadran tab aktif
-    host = document.createElement('div'); host.className = 'fx-quad';
-    host.style.left = -(vg.fx.tab >> 1) * 100 + '%'; host.style.top = -(vg.fx.tab & 1) * 100 + '%'; bg.appendChild(host);
-  }
+  // v10.37: stage = scene penuh tab aktif (latar + video dengan zoom/geser tab itu), juga di mode 1 penuh
   if (bda) bdAttach(host);               // 1) latar: backdrop gambar (paling bawah)
   if (!vidOn) return;                    // overlay video mati -> hanya backdrop
   const wrap = document.createElement('div');   // 2) overlay: video sumber di atas backdrop
   if (split) {
     const vidHtml = (i, whole) => { const t = OV.sanitizeTf(vg.tfs[i], srcAr(), SRC_TA), d = OV.tfDims(srcAr(), SRC_TA), vw = d.cw * t.z, vh = d.ch * t.z, l = t.x - vw / 2, tp = t.y - vh / 2; return `<video class="q" data-i="${i}" src="${esc(vg.source.url)}" muted loop autoplay playsinline style="width:${vw * 100}%;height:${vh * 100}%;left:${l * 100}%;top:${tp * 100}%"></video>`; };
     if (vg.source) ensureSrcAr();
-    if (vOne()) {   // 4 bagian disusun 2×2 (kiri atas, kiri bawah, kanan atas, kanan bawah) di dalam kuadran-kuadran host 200%
-      wrap.className = 'ov-vid layout-grid';
-      wrap.innerHTML = vg.source ? [0, 2, 1, 3].map(i => `<div>${vidHtml(i)}</div>`).join('') : bda ? '' : '<div class="fx-empty">Pilih video sumber untuk preview</div>';
-    } else {
-      wrap.className = 'ov-vid';
-      wrap.innerHTML = vg.source ? vidHtml(vg.fx.tab) : bda ? '' : '<div class="fx-empty">Pilih video sumber untuk preview</div>';
-    }
+    wrap.className = 'ov-vid';
+    wrap.innerHTML = vg.source ? vidHtml(vg.fx.tab) : bda ? '' : '<div class="fx-empty">Pilih video sumber untuk preview</div>';
   } else {
     wrap.className = 'ov-vid layout-' + vg.layout;
     wrap.innerHTML = vg.videos.map(v => `<div>${v ? `<video src="${esc(v.url)}" muted loop autoplay playsinline></video>` : ''}</div>`).join('');
