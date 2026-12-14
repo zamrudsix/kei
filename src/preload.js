@@ -27,5 +27,13 @@ contextBridge.exposeInMainWorld('composer', {
   revealFile: (file) => ipcRenderer.invoke('video:reveal', file),
   onRenderProgress: (cb) => ipcRenderer.on('video:progress', (_e, d) => cb(d)),
   download: (url, name) => ipcRenderer.invoke('file:download', url, name),
+  ytInfo: () => ipcRenderer.invoke('yt:info'),
+  ytUpdate: () => ipcRenderer.invoke('yt:update'),
+  ytPickDir: (cur) => ipcRenderer.invoke('yt:pickDir', cur),
+  ytDownload: (payload) => ipcRenderer.invoke('yt:download', payload),
+  ytCancel: () => ipcRenderer.invoke('yt:cancel'),
+  ytExists: (files) => ipcRenderer.invoke('yt:exists', files),
+  ytRemove: (f) => ipcRenderer.invoke('yt:remove', f),
+  onYtProgress: (cb) => ipcRenderer.on('yt:progress', (_e, d) => cb(d)),
   openExternal: (url) => ipcRenderer.invoke('open:external', url)
 });

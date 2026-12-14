@@ -495,17 +495,8 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 @media (max-width:1500px){.vview{grid-template-columns:minmax(260px,320px) minmax(400px,1fr) 300px}}
 
 .vsrc{position:relative;aspect-ratio:16/9;width:100%;background:#000;border:1px solid var(--line-2);border-radius:var(--r-md);overflow:hidden}
-.vsrc{touch-action:none;user-select:none;cursor:grab}
-.vsrc.grab{cursor:grabbing}
-.vsrc video{position:absolute;inset:auto;left:0;top:0;width:100%;height:100%;max-width:none;object-fit:fill;background:#000;pointer-events:none}
-.vtf-reset{position:absolute;left:8px;bottom:8px;z-index:3;padding:3px 9px;border-radius:6px;border:1px solid rgba(246,196,69,.7);background:rgba(0,0,0,.72);color:var(--gold-2);font-size:11px;font-weight:700;cursor:pointer}
-.vtf-reset:hover{background:rgba(246,196,69,.25)}
+.vsrc video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
 .vgridov{position:absolute;inset:0;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
-.vgridov.guide{pointer-events:none}
-.vgridov.guide .vq{border-style:dashed;background:transparent}
-.fx-bg>.fx-quad{position:absolute;width:200%;height:200%;background:none;overflow:visible}
-.fx-quad>.ov-vid{position:absolute;inset:0;background:none;overflow:hidden}
-.fx-quad>.bd-roll{position:absolute;inset:0;overflow:hidden}
 .vq{position:relative;border:1px dashed rgba(255,255,255,.35);background:transparent;padding:0;color:#fff;font-size:12px;font-weight:700;transition:.15s}
 .vq span{position:absolute;left:8px;top:8px;padding:2px 8px;border-radius:6px;background:rgba(0,0,0,.65);color:var(--gold-2)}
 .vq.on{border:2px solid var(--gold);background:rgba(246,196,69,.10)}
@@ -758,9 +749,15 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .vdur{width:64px;height:22px;margin:0 4px;padding:0 6px;background:#0d0d10;border:1px solid #33333a;border-radius:6px;color:var(--text);font-size:11px;text-align:center}
 .vdur.cut{border-color:var(--gold);color:var(--gold)}
 
-/* v10.34: tab 1–4 di atas kotak video sumber */
-.vsrctabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:8px}
-.vst{padding:7px 6px;border-radius:8px;border:1px solid var(--line-2);background:rgba(0,0,0,.4);color:var(--text-2);font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.vst:hover{border-color:var(--gold)}
-.vst.sel{background:linear-gradient(135deg,var(--gold-2),var(--gold));color:#1a1305;border-color:var(--gold)}
-.vst.off{opacity:.55}
+/* ---------------- YouTube MP3 ---------------- */
+.yview{flex:1;min-height:0;display:grid;grid-template-columns:minmax(340px,430px) minmax(440px,1fr);gap:14px;padding-bottom:14px}
+.y-actions{display:flex;gap:8px;align-items:center;margin-top:16px}
+.y-actions .primary-btn{flex:1}
+.y-dl .vprog{margin-top:14px}
+.y-dl .vhint{margin-top:10px}
+.y-head-btns{display:flex;gap:6px}
+.y-dl .vr>b{width:70px}
+.vrow.y-row .y-ic{width:44px;height:44px;border-radius:9px;display:grid;place-items:center;background:var(--gold-soft);color:var(--gold-2);flex:none}
+.vrow.y-row.playing{border-color:var(--gold-line)}
+.vrow.y-row.missing{opacity:.55}
+.vrow.y-row .s .miss{color:#ff8d8d}

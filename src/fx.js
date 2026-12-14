@@ -407,7 +407,7 @@
     const h = layerH(l);
     return { x0: l.x - l.w / 2, x1: l.x + l.w / 2, y0: l.y - h / 2, y1: l.y + h / 2 };
   }
-  const REGIONS = [{ x: 0, y: 0, w: .5, h: .5 }, { x: 0, y: .5, w: .5, h: .5 }, { x: .5, y: 0, w: .5, h: .5 }, { x: .5, y: .5, w: .5, h: .5 }];
+  const REGIONS = [{ x: 0, y: 0, w: .5, h: .5 }, { x: .5, y: 0, w: .5, h: .5 }, { x: 0, y: .5, w: .5, h: .5 }, { x: .5, y: .5, w: .5, h: .5 }];
   const FULL = { x: 0, y: 0, w: 1, h: 1 };
   const hits = (l, r) => { const b = bbox(l); return b.x1 > r.x && b.x0 < r.x + r.w && b.y1 > r.y && b.y0 < r.y + r.h; };
   const activeLayers = (layers, r) => (layers || []).filter(l => l && l.on !== false && hits(l, r));
@@ -568,28 +568,16 @@
     return arr.slice(0, 12).map((l) => {
       if (!l || typeof l !== 'object') return null;
       const type = oneOf(l.type, ['spectrum', 'particles', 'text'], null); if (!type) return null;
-      const m = l.sc > 0 && l.sc < 1 ? Number(l.sc) : 1;   // layer hasil mergeCells (mode 1 penuh): ukuran sudah diperkecil, batas minimum ikut diperkecil
       const o = { type, on: l.on !== false, x: clamp(l.x, -0.2, 1.2, 0.5), y: clamp(l.y, -0.2, 1.2, 0.5), color: /^#[0-9a-f]{6}$/i.test(l.color) ? l.color.toLowerCase() : oneOf(l.color, PALETTES.map(p => p.id), 'auto'), op: clamp(l.op, 0.05, 1, 1) };
-      if (type === 'spectrum') { o.fx = oneOf(l.fx, SPECTRUMS.map(s => s.id), SPECTRUMS[0].id); o.w = clamp(l.w, 0.08 * m, 2, 0.5); o.glow = l.glow !== false; }
-      else if (type === 'particles') { o.fx = oneOf(l.fx, PARTICLES.map(s => s.id), PARTICLES[0].id); o.w = clamp(l.w, 0.2 * m, 2, 1); o.q = oneOf(Number(l.q), [1, 2, 3], 2); o.den = clamp(l.den, 0.3, 3, 1); o.spd = clamp(l.spd, 0, 3, 1); }
-      else { o.text = String(l.text || '').replace(/[\u0000-\u001f]/g, ' ').slice(0, 100000); o.font = oneOf(l.font, FONTS.map(f => f.id), 'arialbd'); o.size = clamp(l.size, 0.02 * m, 0.4, 0.08); o.style = oneOf(l.style, TEXT_STYLES.map(s => s.id), 'neon'); o.anim = oneOf(l.anim, TEXT_ANIMS.map(s => s.id), 'static'); o.useTitle = !!l.useTitle; o.w = 0.3; o.crawlSpeed = clamp(l.crawlSpeed, 20 * m, 1000, 160); o.crawlSpacing = clamp(l.crawlSpacing, 0, 800, 120); }
+      if (type === 'spectrum') { o.fx = oneOf(l.fx, SPECTRUMS.map(s => s.id), SPECTRUMS[0].id); o.w = clamp(l.w, 0.08, 2, 0.5); o.glow = l.glow !== false; }
+      else if (type === 'particles') { o.fx = oneOf(l.fx, PARTICLES.map(s => s.id), PARTICLES[0].id); o.w = clamp(l.w, 0.2, 2, 1); o.q = oneOf(Number(l.q), [1, 2, 3], 2); o.den = clamp(l.den, 0.3, 3, 1); o.spd = clamp(l.spd, 0, 3, 1); }
+      else { o.text = String(l.text || '').replace(/[\u0000-\u001f]/g, ' ').slice(0, 100000); o.font = oneOf(l.font, FONTS.map(f => f.id), 'arialbd'); o.size = clamp(l.size, 0.02, 0.4, 0.08); o.style = oneOf(l.style, TEXT_STYLES.map(s => s.id), 'neon'); o.anim = oneOf(l.anim, TEXT_ANIMS.map(s => s.id), 'static'); o.useTitle = !!l.useTitle; o.w = 0.3; o.crawlSpeed = clamp(l.crawlSpeed, 20, 1000, 160); o.crawlSpacing = clamp(l.crawlSpacing, 0, 800, 120); }
       if (type === 'particles') o.react = l.react !== false;   // particles ikut lagu secara default (v1.17.3)
       else if (type !== 'spectrum') o.react = !!l.react;
       o.sens = clamp(l.sens, 0.3, 3, 1);
-      if (m < 1) o.sc = m;
       return o;
     }).filter(Boolean);
   }
 
-  /**
-   * Mode "1 penuh" (v10.38): hasil = 1 video utuh. Tab 1-4 = 4 set efek, masing-masing berkanvas penuh (koordinat sama dengan stage);
-   * semua set aktif digabung berurutan di video yang sama (tab 1 paling bawah, tab 4 paling atas), tanpa diciutkan.
-   */
-  function mergeCells(sets) {
-    const out = [];
-    for (let i = 0; i < 4; i++) out.push(...sanitizeLayers(sets && sets[i]).filter(x => x.on !== false));
-    return out;
-  }
-
-  return { mergeCells, tapNeeded, tapCount, sanitizeLayers, QUALITY, FRAME_AR, PALETTES, SPECTRUMS, PARTICLES, FONTS, TEXT_STYLES, TEXT_ANIMS, REGIONS, FULL, even, layerAr, layerH, bbox, textBox, activeLayers, needsAudio, buildFxGraph, spectrumDef, particleDef, particleLoopJob };
+  return { tapNeeded, tapCount, sanitizeLayers, QUALITY, FRAME_AR, PALETTES, SPECTRUMS, PARTICLES, FONTS, TEXT_STYLES, TEXT_ANIMS, REGIONS, FULL, even, layerAr, layerH, bbox, textBox, activeLayers, needsAudio, buildFxGraph, spectrumDef, particleDef, particleLoopJob };
 });

@@ -194,6 +194,100 @@ ipcMain.handle('open:external', async (_e, url) => {
   if (typeof url === 'string' && /^https:\/\//i.test(url)) return shell.openExternal(url);
 });
 
+/* ---------- YouTube → MP3 (yt-dlp mengunduh audio, ffmpeg bawaan mengubah ke MP3 VBR) ---------- */
+const ytBinPath = () => path.join(app.getPath('userData'), 'bin', process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp');
+const YT_ASSET = { win32: 'yt-dlp.exe', darwin: 'yt-dlp_macos', linux: 'yt-dlp_linux' };
+const YT_HOST = /^(?:[a-z0-9-]+\.)*(?:youtube\.com|youtu\.be|youtube-nocookie\.com)$/i;
+const YT_QUALITY = new Set(['0', '2', '4']);   // libmp3lame -q:a (VBR): 0 ≈ 245 kbps, 2 ≈ 190 kbps, 4 ≈ 165 kbps
+let ytProc = null, ytCanceled = false, ytBusy = false;
+const ytSend = (d) => { try { mainWindow?.webContents.send('yt:progress', d); } catch { /* jendela ditutup */ } };
+
+async function ytDownloadBinary() {
+  const asset = YT_ASSET[process.platform];
+  if (!asset) throw new Error('Sistem operasi ini belum didukung untuk yt-dlp.');
+  const res = await fetch(`https://github.com/yt-dlp/yt-dlp/releases/latest/download/${asset}`);
+  if (!res.ok) throw new Error(`Gagal mengunduh yt-dlp: HTTP ${res.status}`);
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length < 1e6) throw new Error('File yt-dlp yang diunduh tidak lengkap.');
+  const bin = ytBinPath(); fs.mkdirSync(path.dirname(bin), { recursive: true });
+  const tmp = bin + '.new'; fs.writeFileSync(tmp, buf, { mode: 0o755 });
+  fs.renameSync(tmp, bin);
+  return bin;
+}
+const ytVersion = () => new Promise((resolve) => {
+  if (!fs.existsSync(ytBinPath())) return resolve(null);
+  let out = ''; const p = spawn(ytBinPath(), ['--version'], { windowsHide: true });
+  p.stdout.on('data', d => { out += d; }); p.on('error', () => resolve(null)); p.on('close', () => resolve(out.trim() || null));
+});
+const ytSafeName = (s) => String(s || 'youtube').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 150) || 'youtube';
+function ytUniquePath(dir, base, ext) {
+  let p = path.join(dir, base + ext), n = 2;
+  while (fs.existsSync(p)) p = path.join(dir, `${base} (${n++})${ext}`);
+  return p;
+}
+
+ipcMain.handle('yt:info', async () => ({ version: await ytVersion(), dir: path.join(app.getPath('music'), 'poncomodslagu') }));
+ipcMain.handle('yt:update', async () => { await ytDownloadBinary(); return { version: await ytVersion() }; });
+ipcMain.handle('yt:pickDir', async (_e, current) => {
+  const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, { title: 'Pilih folder simpan lagu MP3', defaultPath: current || undefined, properties: ['openDirectory', 'createDirectory'] });
+  return canceled ? null : filePaths[0];
+});
+ipcMain.handle('yt:cancel', async () => { ytCanceled = true; try { ytProc?.kill(); } catch { /* sudah selesai */ } return true; });
+ipcMain.handle('yt:exists', async (_e, files) => (Array.isArray(files) ? files : []).map(f => typeof f === 'string' && fs.existsSync(f)));
+ipcMain.handle('yt:remove', async (_e, f) => { try { if (typeof f === 'string' && /\.mp3$/i.test(f)) fs.unlinkSync(f); } catch { /* sudah hilang */ } return true; });
+
+ipcMain.handle('yt:download', async (_e, { url, dir, quality }) => {
+  if (ytBusy) throw new Error('Masih ada unduhan yang berjalan.');
+  let host = ''; try { const u = new URL(url); host = u.protocol === 'https:' || u.protocol === 'http:' ? u.hostname : ''; } catch { /* url rusak */ }
+  if (!YT_HOST.test(host)) throw new Error('Link harus dari youtube.com atau youtu.be.');
+  const q = YT_QUALITY.has(String(quality)) ? String(quality) : '0';
+  if (typeof dir !== 'string' || !dir) throw new Error('Pilih folder simpan dulu.');
+  fs.mkdirSync(dir, { recursive: true });
+  ytBusy = true; ytCanceled = false;
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ponco-yt-'));
+  try {
+    if (!fs.existsSync(ytBinPath())) { ytSend({ phase: 'Menyiapkan yt-dlp (sekali saja)…', pct: 0 }); await ytDownloadBinary(); }
+    // 1) unduh audio asli (tanpa konversi), lalu ambil path + judul dari output yt-dlp
+    ytSend({ phase: 'Mengunduh audio…', pct: 0 });
+    let meta = null;
+    await new Promise((resolve, reject) => {
+      const args = ['--no-playlist', '--no-warnings', '--newline', '--no-mtime', '--windows-filenames', '-f', 'bestaudio/best',
+        '-o', path.join(tmpDir, '%(id)s.%(ext)s'),
+        '--progress-template', 'download:YTP %(progress._percent_str)s',
+        '--print', 'after_move:YTJ %(.{filepath,title,uploader,duration})j', '--no-quiet', '--', url];
+      const p = spawn(ytBinPath(), args, { windowsHide: true }); ytProc = p;
+      let err = '', buf = '';
+      const onLine = (line) => {
+        const m = /^YTP\s+([\d.]+)%/.exec(line.trim());
+        if (m) ytSend({ phase: 'Mengunduh audio…', pct: Math.round(Number(m[1]) * 0.7) });
+        else if (line.startsWith('YTJ ')) { try { meta = JSON.parse(line.slice(4)); } catch { /* abaikan */ } }
+      };
+      p.stdout.on('data', (d) => { buf += d; const lines = buf.split(/\r?\n/); buf = lines.pop(); lines.forEach(onLine); });
+      p.stderr.on('data', (d) => { err = (err + d).slice(-1200); });
+      p.on('error', (e) => reject(new Error(e.message)));
+      p.on('close', (code) => { if (buf) onLine(buf); if (ytCanceled) reject(new Error('Dibatalkan')); else if (code === 0) resolve(); else reject(new Error(err.replace(/^ERROR:\s*/m, '').trim() || `yt-dlp berhenti dengan kode ${code}`)); });
+    });
+    if (!meta?.filepath || !fs.existsSync(meta.filepath)) throw new Error('File audio hasil unduhan tidak ditemukan.');
+    // 2) konversi ke MP3 VBR dengan ffmpeg bawaan aplikasi
+    const title = String(meta.title || path.basename(meta.filepath, path.extname(meta.filepath)));
+    const out = ytUniquePath(dir, ytSafeName(title), '.mp3');
+    const total = Number(meta.duration) > 0 ? Number(meta.duration) : 1;
+    ytSend({ phase: 'Mengonversi ke MP3 VBR…', pct: 70 });
+    await runFfmpegSafe({
+      bin: ffmpegBin(), total, isCanceled: () => ytCanceled, onSpawn: (p) => { ytProc = p; },
+      onPct: (f) => ytSend({ phase: 'Mengonversi ke MP3 VBR…', pct: 70 + Math.round(f * 29) }),
+      args: ['-y', '-hide_banner', '-loglevel', 'error', '-progress', 'pipe:1', '-nostats', '-i', meta.filepath, '-vn', '-map', '0:a:0',
+        '-c:a', 'libmp3lame', '-q:a', q, '-id3v2_version', '3', '-metadata', `title=${title}`, '-metadata', `artist=${meta.uploader || ''}`, out]
+    });
+    const info = await probeAudio(out);
+    ytSend({ phase: 'Selesai', pct: 100 });
+    return { path: out, title, duration: info.dur || total, size: fs.statSync(out).size, url: pathToFileURL(out).href, at: Date.now() };
+  } finally {
+    ytBusy = false; ytProc = null;
+    try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { /* sudah hilang */ }
+  }
+});
+
 /* ---------- Video Grid (render dengan ffmpeg) ---------- */
 function ffmpegBin() {
   try {
@@ -407,8 +501,6 @@ function resolveFont(id) {
   throw new Error('Font untuk teks overlay tidak ditemukan di ' + dir);
 }
 // konteks efek untuk satu pekerjaan render; segs = [{start,end,title}] untuk {judul lagu}
-// layer efek untuk 1 job: cell 0-3 = set cell itu; cell 4 = mode "1 penuh" (semua set disusun ke kuadrannya)
-const cellLayers = (fxLayers, c) => c === 4 ? FX.mergeCells(fxLayers && fxLayers.sets) : fxLayers?.sets?.[c];
 function makeFx(layers, tmp, segs) {
   const clean = FX.sanitizeLayers(layers).filter(l => l.on !== false);
   if (!clean.length) return null;
@@ -511,7 +603,7 @@ function checkOpts(o) {
 
 // Preview ASLI: render beberapa detik dengan filtergraph yang SAMA persis dengan render akhir (efek, posisi, ukuran, warna, audio)
 let previewFile = null;
-ipcMain.handle('fx:preview', async (e, { mode, source, videos, layout, cell, song, profile, fx: fxLayers, backdrop, srcTf, srcTfs }) => {
+ipcMain.handle('fx:preview', async (e, { mode, source, videos, layout, cell, song, profile, fx: fxLayers, backdrop }) => {
   if (renderProcs.size) throw new Error('Render lain masih berjalan.');
   if (!PROFILES[profile]) profile = '720';
   if (!song) throw new Error('Tambahkan minimal 1 lagu ke playlist (dipakai untuk audio preview).');
@@ -530,8 +622,8 @@ ipcMain.handle('fx:preview', async (e, { mode, source, videos, layout, cell, son
     let args;
     if (mode === 'split') {
       if (!bdRep && (!source || !fs.existsSync(source))) throw new Error('Pilih video sumber dulu.');
-      const c = [0, 1, 2, 3, 4].includes(cell) ? cell : 0;   // 4 = video 1 penuh
-      args = buildSplitArgs({ source, cell: c, tf: (c !== 4 && srcTfs && srcTfs[c]) || srcTf, audios: [prepared[0].file], total, profile, enc, audio: true, out, bd: bdc, fx: makeFx(cellLayers(fxLayers, c), tmp, makeSegs(prepared, [song], null)) }).args;
+      const c = [0, 1, 2, 3].includes(cell) ? cell : 0;
+      args = buildSplitArgs({ source, cell: c, audios: [prepared[0].file], total, profile, enc, audio: true, out, bd: bdc, fx: makeFx(fxLayers?.sets?.[c], tmp, makeSegs(prepared, [song], null)) }).args;
     } else {
       if (!bdRep && (!Array.isArray(videos) || videos.length !== 4 || !videos.some(Boolean))) throw new Error('Pilih minimal 1 video.');
       for (const v of (videos || [])) if (v && !fs.existsSync(v)) throw new Error(`Video tidak ditemukan: ${path.basename(v)}`);
@@ -602,7 +694,7 @@ ipcMain.handle('video:reveal', async (_e, file) => { if (typeof file === 'string
 
 // Mode "Bagi": 1 video 16:9 dibagi 2×2 → N video (tiap video = 1 bagian, di-loop sepanjang lagu)
 // Mode Brutal: beberapa video dirender BERSAMAAN (paralel), tanpa jeda.
-ipcMain.handle('video:renderSplit', async (e, { source, jobs, songs, opts, fx: fxLayers, backdrop, srcTf, srcTfs }) => {
+ipcMain.handle('video:renderSplit', async (e, { source, jobs, songs, opts, fx: fxLayers, backdrop }) => {
   if (renderProcs.size) throw new Error('Render lain masih berjalan.');
   opts = checkOpts(opts);
   const bdOn = BD.sanitize(backdrop), bdOnly = bdOn.on && !OV.sanitize(backdrop && backdrop.overlay).on;   // backdrop saja, tanpa overlay video
@@ -628,17 +720,17 @@ ipcMain.handle('video:renderSplit', async (e, { source, jobs, songs, opts, fx: f
       const { cell, order } = jobs[k];
       const picked = order.map(i => prepared[i]).filter(Boolean);
       const total = picked.reduce((s, x) => s + x.dur, 0);
-      const out = uniquePath(opts.dir, cell === 4 ? `${name}.mp4` : `${name}-${cell + 1}-${CELL_NAMES[cell].toLowerCase().replace(/\s+/g, '-')}.mp4`);
+      const out = uniquePath(opts.dir, `${name}-${cell + 1}-${CELL_NAMES[cell].toLowerCase().replace(/\s+/g, '-')}.mp4`);
       outs[k] = out;
-      const label = conc > 1 ? `Brutal: ${conc} video bersamaan (${jobs.length} total)` : `Video ${k + 1}/${jobs.length} (${CELL_NAMES[cell] || 'video penuh'})`;
+      const label = conc > 1 ? `Brutal: ${conc} video bersamaan (${jobs.length} total)` : `Video ${k + 1}/${jobs.length} (${CELL_NAMES[cell]})`;
       if (conc === 1 && k > 0 && opts.load === 'adem') {   // jeda singkat antar video supaya GPU/CPU sempat turun suhunya
         send({ phase: 'Jeda singkat agar PC tetap adem…', pct: Math.round(k / jobs.length * 100) });
         await sleep(4000);
         if (renderCanceled) throw new Error('Dibatalkan');
       }
-      const fxc = await turboFx(makeFx(cellLayers(fxLayers, cell), tmp, makeSegs(picked, songs, order)), total, opts, tmp, send, loopCache);
+      const fxc = await turboFx(makeFx(fxLayers?.sets?.[cell], tmp, makeSegs(picked, songs, order)), total, opts, tmp, send, loopCache);
       await renderJob({
-        makeArgs: (enc, fast) => buildSplitArgs({ source, cell, tf: (cell !== 4 && srcTfs && srcTfs[cell]) || srcTf, audios: picked.map(x => x.file), total, profile: opts.profile, enc, audio: opts.audio, out, fast, bd: bdc, fx: fxc, turbo: opts.turbo ? TURBO_FPS : 0 }).args,
+        makeArgs: (enc, fast) => buildSplitArgs({ source, cell, audios: picked.map(x => x.file), total, profile: opts.profile, enc, audio: opts.audio, out, fast, bd: bdc, fx: fxc, turbo: opts.turbo ? TURBO_FPS : 0 }).args,
         total, opts, state, cores: perJob,
         onProgress: (f, info) => { frac[k] = f; report(label, conc === 1 ? info : null); },
         onFallback: (err) => send({ phase: err.hang ? 'GPU macet di akhir, diulang dengan CPU…' : 'GPU gagal, pindah ke CPU…', pct: Math.round(frac[k] * 100) })

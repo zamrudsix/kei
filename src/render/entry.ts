@@ -28,11 +28,8 @@ const BG_MOTION: Record<string, string> = {
   random: 'random', kenburns: 'ken-burns', zoomin: 'zoom-in', zoomout: 'zoom-out', panleft: 'pan-left', panright: 'pan-right', panup: 'pan-up', pandown: 'pan-down', float: 'wobble', none: 'none', still: 'none'
 };
 
-// Versi Android: file dipilih lewat <input type=file> dan didaftarkan di window.__ponco (mobile/shim/cap-shim.js); desktop memakai ponco-media://
-const mediaUrl = (p: string) => (W.__ponco && W.__ponco.url(p)) || 'ponco-media://f/' + encodeURIComponent(String(p).replace(/\\/g, '/'));
+const mediaUrl = (p: string) => 'ponco-media://f/' + encodeURIComponent(String(p).replace(/\\/g, '/'));
 const fetchBlob = async (p: string): Promise<Blob> => {
-  const reg = W.__ponco && W.__ponco.blob(p);
-  if (reg) return reg;
   const r = await fetch(mediaUrl(p));
   if (!r.ok) throw new Error(`File tidak bisa dibaca: ${String(p).split(/[\\/]/).pop()}`);
   return r.blob();
@@ -61,7 +58,7 @@ function spectrumConfig(l: any, r: Region, idx: number): SpectrumConfig {
 function particleConfig(l: any): ParticleConfig {
   const rainbow = l.color === 'rainbow';
   return {
-    enabled: true, preset: l.fx, count: Math.max(6, Math.round(60 * (l.den ?? 1) * (l.q === 3 ? 1.5 : l.q === 1 ? 0.6 : 1) * (l.sc ? l.sc * l.sc : 1))), size: 4 * (l.sc || 1), speed: l.spd ?? 1,
+    enabled: true, preset: l.fx, count: Math.round(60 * (l.den ?? 1) * (l.q === 3 ? 1.5 : l.q === 1 ? 0.6 : 1)), size: 4, speed: l.spd ?? 1,
     color: rainbow ? '#ff3d9a' : palHex(l.color, '#ffffff'), opacity: l.op ?? 1, gravity: 'float',
     followBeat: l.react !== false, beatSensitivity: l.sens ?? 1, bassSensitivity: 1, trebleSensitivity: 1, glow: true, rainbow,
     area: { x: l.x ?? 0.5, y: l.y ?? 0.5, w: clamp(l.w ?? 1, 0.2, 2) }   // setelan "Area": particles hanya tampil di kotak ini (sama dengan preview)
@@ -75,7 +72,7 @@ function textItems(l: any, r: Region, idx: number, segs: Array<{ title: string; 
     shadow: l.style === 'neon' || l.style === 'box' || l.style === '3d', shadowColor: l.style === '3d' ? '#000000' : color,
     crawlSpeed: l.crawlSpeed ?? 160, crawlSpacing: l.crawlSpacing ?? 120,
     animation: (TEXT_ANIM[l.anim] || 'none') as any, followBeat: !!l.react, beatSensitivity: l.sens ?? 1,
-    stroke: l.style === 'outline' || l.style === '3d', strokeColor: '#000000', strokeWidth: 4 * (l.sc || 1)
+    stroke: l.style === 'outline' || l.style === '3d', strokeColor: '#000000', strokeWidth: 4
   };
   if (l.useTitle && segs.length) {
     return segs.map((s, i) => ({ ...base, id: `tx-${idx}-${i}`, text: s.title, startTime: s.start, endTime: s.end, transition: 'fade', transitionDuration: 0.6 } as any));
@@ -132,8 +129,7 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
   // Koordinat layer di UI = koordinat stage (mode Bagi 2×2: stage = 1 cell penuh, video sudah di-crop ke cell itu),
   // jadi TIDAK ada konversi region 2×2. (Bug lama: memakai FX.REGIONS[cell] -> spectrum/teks/particles bergeser & keluar layar.)
   const region: Region = FX.FULL;
-  // cell 4 = mode "1 penuh": 1 video utuh; 4 set efek (tab 1-4) berkanvas penuh digabung di video yang sama
-  const layers = spec.cell === 4 ? (FX.mergeCells(fx && fx.sets) as any[]) : (FX.sanitizeLayers((fx && fx.sets && fx.sets[spec.cell == null ? 4 : spec.cell]) || []) as any[]).filter((l) => l.on !== false);
+  const layers = (FX.sanitizeLayers((fx && fx.sets && fx.sets[spec.cell == null ? 4 : spec.cell]) || []) as any[]).filter((l) => l.on !== false);
   const act = FX.activeLayers(layers, region) as any[];
 
   const spectrums = act.filter((l) => l.type === 'spectrum').map((l, i) => spectrumConfig(l, region, i));
@@ -186,13 +182,13 @@ async function renderOne(args: any, spec: JobSpec, decoded: any[], onProgress: (
       const cell = spec.cell as number, id = 'ov0';
       videoBlobs[id] = args._srcBlob;
       const sz = args._srcSize;
-      // Sama dengan preview: video di-cover dulu ke bingkai 16:9, lalu di-zoom/geser (args.srcTf, diedit di kotak video sumber), baru dibagi 2×2
-      {
-        const crop = OV.cellCrop((args.srcTfs && args.srcTfs[cell]) || args.srcTf, sz.w / sz.h, prof.w / prof.h, cell);
-        const over: any = { crop };
-        if (!ov.full) over.box = { w: ov.scale, h: ov.scale };   // sama dengan preview: kotak scale × scale dari frame
-        overlayVideos.push(overlayCommon(id, over) as any);
-      }
+      // Sama dengan preview: video di-cover dulu ke bingkai 16:9, baru dibagi 2×2 (untuk video non-16:9 hasilnya beda bila dibalik urutannya)
+      const sa = sz.w / sz.h, ta = prof.w / prof.h;
+      const vw = sa > ta ? ta / sa : 1, vh = sa > ta ? 1 : sa / ta, x0 = (1 - vw) / 2, y0 = (1 - vh) / 2;
+      const crop = { x: x0 + (cell % 2) * 0.5 * vw, y: y0 + Math.floor(cell / 2) * 0.5 * vh, width: 0.5 * vw, height: 0.5 * vh };
+      const over: any = { crop };
+      if (!ov.full) over.box = { w: ov.scale, h: ov.scale };   // sama dengan preview: kotak scale × scale dari frame
+      overlayVideos.push(overlayCommon(id, over) as any);
     } else {
       // Susun 4 video -> satu grid (layout: grid 2x2 | cols 4 | rows 4)
       const L = ({ grid: [2, 2], cols: [4, 1], rows: [1, 4] } as any)[layout] || [2, 2];
@@ -291,7 +287,7 @@ async function run(args: any, onProgress: (d: { phase: string; pct: number }) =>
       const bdOnly = args.backdrop && args.backdrop.on && !OV.sanitize(args.backdrop.overlay).on;
       if (!bdOnly) { args._srcBlob = await fetchBlob(args.source); args._srcSize = await videoSize(args.source); }
       const jobs: Array<{ cell: number; order: number[] }> = args.jobs;
-      const n = jobs.length, par = Number(opts.par) > 0 ? clamp(Math.round(Number(opts.par)), 1, 4) : 4, lanes = Math.min(par, n);   // par 0 = otomatis: semua video dirender bersamaan (4 video = 4, 2 video = 2)
+      const n = jobs.length, par = clamp(Math.round(Number(opts.par) || 1), 1, 4), lanes = Math.min(par, n);
       const prog = jobs.map(() => 0), spd = jobs.map(() => 0), out: string[] = new Array(n);
       let next = 0, done = 0, running = 0, failure: any = null;
       const report = (ph: string) => {
@@ -302,10 +298,10 @@ async function run(args: any, onProgress: (d: { phase: string; pct: number }) =>
       const lane = async () => {
         while (!failure && !canceled) {
           const k = next++; if (k >= n) return;
-          const cellName = (['kiri-atas', 'kanan-atas', 'kiri-bawah', 'kanan-bawah'])[jobs[k].cell];   // cell 4 = 1 penuh (tanpa akhiran)
+          const cellName = (['kiri-atas', 'kanan-atas', 'kiri-bawah', 'kanan-bawah'])[jobs[k].cell];
           running++;
           try {
-            out[k] = await renderOne(args, { songs: args.songs, order: jobs[k].order, cell: jobs[k].cell, outName: cellName ? `${base}-${jobs[k].cell + 1}-${cellName}` : base },
+            out[k] = await renderOne(args, { songs: args.songs, order: jobs[k].order, cell: jobs[k].cell, outName: `${base}-${jobs[k].cell + 1}-${cellName}` },
               decoded, (p, sp, ph) => { prog[k] = p; spd[k] = sp; report(ph || 'Merender'); });
             prog[k] = 1; spd[k] = 0; done++;
           } finally { running--; }
