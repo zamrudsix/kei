@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld('composer', {
   onRenderProgress: (cb) => ipcRenderer.on('video:progress', (_e, d) => cb(d)),
   download: (url, name) => ipcRenderer.invoke('file:download', url, name),
   ytInfo: () => ipcRenderer.invoke('yt:info'),
+  ytSearch: (q) => ipcRenderer.invoke('yt:search', q),
   ytUpdate: () => ipcRenderer.invoke('yt:update'),
   ytPickDir: (cur) => ipcRenderer.invoke('yt:pickDir', cur),
   ytDownload: (payload) => ipcRenderer.invoke('yt:download', payload),

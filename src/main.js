@@ -214,6 +214,8 @@ async function ytDownloadBinary() {
   fs.renameSync(tmp, bin);
   return bin;
 }
+let ytDlPromise = null;   // unduh yt-dlp cukup sekali walau dipanggil bersamaan (cari + unduh)
+const ytEnsure = async () => { if (fs.existsSync(ytBinPath())) return; ytDlPromise = ytDlPromise || ytDownloadBinary().finally(() => { ytDlPromise = null; }); await ytDlPromise; };
 const ytVersion = () => new Promise((resolve) => {
   if (!fs.existsSync(ytBinPath())) return resolve(null);
   let out = ''; const p = spawn(ytBinPath(), ['--version'], { windowsHide: true });
@@ -228,6 +230,25 @@ function ytUniquePath(dir, base, ext) {
 
 ipcMain.handle('yt:info', async () => ({ version: await ytVersion(), dir: path.join(app.getPath('music'), 'poncomodslagu') }));
 ipcMain.handle('yt:update', async () => { await ytDownloadBinary(); return { version: await ytVersion() }; });
+ipcMain.handle('yt:search', async (_e, query) => {
+  const q = String(query || '').replace(/\s+/g, ' ').trim().slice(0, 150);
+  if (!q) throw new Error('Ketik kata kunci dulu.');
+  await ytEnsure();
+  return new Promise((resolve, reject) => {
+    const p = spawn(ytBinPath(), ['--no-warnings', '--flat-playlist', '--print', 'YTS %(.{id,title,channel,uploader,duration})j', '--', `ytsearch12:${q}`], { windowsHide: true });
+    const out = []; let buf = '', err = '', done = false;
+    const finish = (fn, v) => { if (done) return; done = true; clearTimeout(timer); fn(v); };
+    const timer = setTimeout(() => { try { p.kill(); } catch { /* sudah selesai */ } finish(reject, new Error('Pencarian terlalu lama. Cek koneksi internet lalu coba lagi.')); }, 45000);
+    const onLine = (line) => {
+      if (!line.startsWith('YTS ')) return;
+      try { const r = JSON.parse(line.slice(4)); if (/^[\w-]{11}$/.test(r.id || '')) out.push({ id: r.id, title: String(r.title || r.id), by: String(r.channel || r.uploader || ''), duration: Number(r.duration) || 0, url: `https://www.youtube.com/watch?v=${r.id}` }); } catch { /* baris rusak */ }
+    };
+    p.stdout.on('data', (d) => { buf += d; const lines = buf.split(/\r?\n/); buf = lines.pop(); lines.forEach(onLine); });
+    p.stderr.on('data', (d) => { err = (err + d).slice(-800); });
+    p.on('error', (e) => finish(reject, new Error(e.message)));
+    p.on('close', (code) => { if (buf) onLine(buf); if (out.length || code === 0) finish(resolve, out); else finish(reject, new Error(err.replace(/^ERROR:\s*/m, '').trim() || 'Pencarian gagal.')); });
+  });
+});
 ipcMain.handle('yt:pickDir', async (_e, current) => {
   const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, { title: 'Pilih folder simpan lagu MP3', defaultPath: current || undefined, properties: ['openDirectory', 'createDirectory'] });
   return canceled ? null : filePaths[0];
@@ -246,7 +267,7 @@ ipcMain.handle('yt:download', async (_e, { url, dir, quality }) => {
   ytBusy = true; ytCanceled = false;
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ponco-yt-'));
   try {
-    if (!fs.existsSync(ytBinPath())) { ytSend({ phase: 'Menyiapkan yt-dlp (sekali saja)…', pct: 0 }); await ytDownloadBinary(); }
+    if (!fs.existsSync(ytBinPath())) { ytSend({ phase: 'Menyiapkan yt-dlp (sekali saja)…', pct: 0 }); await ytEnsure(); }
     // 1) unduh audio asli (tanpa konversi), lalu ambil path + judul dari output yt-dlp
     ytSend({ phase: 'Mengunduh audio…', pct: 0 });
     let meta = null;

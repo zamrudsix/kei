@@ -80,7 +80,7 @@
       <button class="nav" id="navSettings"><svg class="ic"><use href="#i-sliders"/></svg><span>Pengaturan</span></button>
     </nav>
 
-    <div class="side-foot">poncomodslagu · v1.19.30</div>
+    <div class="side-foot">poncomodslagu · v1.19.31</div>
   </aside>
 
   <!-- ============ STAGE ============ -->
@@ -520,13 +520,23 @@
           </div>
         </header>
         <div class="pane-scroll">
-          <div class="vr"><b>Link</b><input id="yUrl" class="vin" spellcheck="false" placeholder="https://www.youtube.com/watch?v=…"></div>
+          <div class="segmented y-mode" id="yMode"><button data-v="link" class="selected">Tempel link</button><button data-v="search">Cari judul</button></div>
+          <div id="yLinkBox">
+            <textarea id="yUrl" class="y-ta" rows="4" spellcheck="false" placeholder="Tempel link YouTube — boleh banyak, satu link per baris&#10;https://www.youtube.com/watch?v=…&#10;https://youtu.be/…"></textarea>
+          </div>
+          <div id="ySearchBox" class="hidden">
+            <div class="vr"><input id="yQ" class="vin" spellcheck="false" maxlength="150" placeholder="Ketik judul / artis, mis. denpasar moon"><button id="ySearch" class="vbrowse">Cari</button></div>
+            <div class="vhint" id="ySearchHint">Klik hasil untuk langsung masuk antrean unduhan.</div>
+            <div class="y-results" id="yResults"></div>
+          </div>
           <div class="vr"><b>Kualitas</b><div class="vkf" id="yQuality"><button data-v="0">VBR V0 ★</button><button data-v="2">V2</button><button data-v="4">V4</button></div></div>
           <div class="vhint" id="yQualityHint"></div>
           <div class="vr"><b>Simpan ke</b><span id="yDir" class="vdir">—</span><button id="yBrowse" class="vbrowse">Ganti</button></div>
           <div class="vr"><label class="vtoggle"><input type="checkbox" id="yAddPl"><i></i></label><span class="vtxt">Langsung masukkan ke playlist Video Grid setelah selesai</span></div>
-          <div class="y-actions"><button id="yGo" class="primary-btn">UNDUH MP3</button><button id="yCancel" class="small-btn danger hidden">Batal</button></div>
+          <div class="y-actions"><button id="yGo" class="primary-btn">UNDUH MP3 (SEMUA LINK)</button></div>
+          <div class="y-qhead"><b>Antrean unduhan</b><button id="yCancel" class="small-btn danger hidden">Batal semua</button></div>
           <div class="vprog hidden" id="yProg"><div class="vprog-top"><span id="yProgText">—</span><b id="yProgPct">0%</b></div><div class="vprog-bar"><i id="yProgBar"></i></div></div>
+          <div id="yQueue" class="y-queue"></div>
           <div class="vhint" id="yTool"></div>
           <div class="vhint">Hanya untuk konten milik sendiri, berlisensi bebas, atau yang kamu punya izin mengunduhnya. Kamu bertanggung jawab atas hak cipta dan Ketentuan Layanan YouTube. Link playlist hanya mengunduh 1 video.</div>
         </div>

@@ -1,7 +1,9 @@
-# poncomodslagu v1.19.30
+# poncomodslagu v1.19.31
 
-## v1.19.30 — Menu baru "YouTube MP3" (di bawah Video Grid)
+## v1.19.31 — Menu baru "YouTube MP3" (di bawah Video Grid)
 - **Menu YouTube MP3** di sidebar, tepat di bawah Video Grid. Tempel link YouTube → hasilnya file **.mp3 VBR** (libmp3lame): pilih **V0** (±220–260 kbps, default), **V2** atau **V4**. Judul dan artis ditulis ke tag ID3. Link playlist hanya mengunduh 1 video.
+- **Banyak link sekaligus**: kolom link kini berupa kotak teks — tempel beberapa link YouTube (satu per baris, atau dipisah spasi/koma). Semua masuk **antrean unduhan** dan diunduh satu per satu; tiap baris antrean menampilkan status (menunggu / persen / error) dan bisa dihapus, ada tombol **Batal semua**. Link ganda diabaikan; yang gagal tetap tampil dengan pesan errornya.
+- **Cari judul langsung dari aplikasi**: tab **Cari judul** → ketik mis. `denpasar moon` → muncul daftar hasil (gambar, judul, channel, durasi) → klik salah satu dan langsung masuk antrean unduhan. Hasil yang sudah pernah diunduh diberi tanda ✓.
 - **Pilih sendiri lokasi simpan lagu** (tombol Ganti; default `Musik\poncomodslagu`). Nama file otomatis dibuat unik (`Judul (2).mp3`) dan tidak menimpa file lama.
 - **Daftar lagu hasil unduhan** di sisi kanan (tersimpan antar sesi): putar langsung, tampilkan di folder, hapus (file ikut dihapus setelah konfirmasi), dan tanda "file tidak ditemukan" bila file dipindah/dihapus dari luar aplikasi.
 - **Masuk ke playlist Video Grid**: tombol **+** per lagu, **+ Semua ke playlist**, atau centang "Langsung masukkan ke playlist Video Grid setelah selesai". Lagu masuk sebagai lagu dari komputer, jadi durasi bisa dipotong dan ikut dirender seperti biasa.
