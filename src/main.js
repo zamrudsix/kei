@@ -10,6 +10,7 @@ const { runFfmpeg: runFfmpegSafe } = require('./ffrun');
 const FX = require('./fx');
 const BD = require('./backdrop');
 const OV = require('./overlay');
+const SP = require('./spotify');
 
 // pertahankan folder data lama agar API key & Library dari kampunglaguponco tidak hilang
 app.setPath('userData', path.join(app.getPath('appData'), 'kampunglaguponco'));
@@ -230,12 +231,9 @@ function ytUniquePath(dir, base, ext) {
 
 ipcMain.handle('yt:info', async () => ({ version: await ytVersion(), dir: path.join(app.getPath('music'), 'poncomodslagu') }));
 ipcMain.handle('yt:update', async () => { await ytDownloadBinary(); return { version: await ytVersion() }; });
-ipcMain.handle('yt:search', async (_e, query) => {
-  const q = String(query || '').replace(/\s+/g, ' ').trim().slice(0, 150);
-  if (!q) throw new Error('Ketik kata kunci dulu.');
-  await ytEnsure();
+function ytSearchRun(q, count) {
   return new Promise((resolve, reject) => {
-    const p = spawn(ytBinPath(), ['--no-warnings', '--flat-playlist', '--print', 'YTS %(.{id,title,channel,uploader,duration})j', '--', `ytsearch12:${q}`], { windowsHide: true });
+    const p = spawn(ytBinPath(), ['--no-warnings', '--flat-playlist', '--print', 'YTS %(.{id,title,channel,uploader,duration})j', '--', `ytsearch${count}:${q}`], { windowsHide: true });
     const out = []; let buf = '', err = '', done = false;
     const finish = (fn, v) => { if (done) return; done = true; clearTimeout(timer); fn(v); };
     const timer = setTimeout(() => { try { p.kill(); } catch { /* sudah selesai */ } finish(reject, new Error('Pencarian terlalu lama. Cek koneksi internet lalu coba lagi.')); }, 45000);
@@ -248,6 +246,36 @@ ipcMain.handle('yt:search', async (_e, query) => {
     p.on('error', (e) => finish(reject, new Error(e.message)));
     p.on('close', (code) => { if (buf) onLine(buf); if (out.length || code === 0) finish(resolve, out); else finish(reject, new Error(err.replace(/^ERROR:\s*/m, '').trim() || 'Pencarian gagal.')); });
   });
+}
+ipcMain.handle('yt:search', async (_e, query) => {
+  const q = String(query || '').replace(/\s+/g, ' ').trim().slice(0, 150);
+  if (!q) throw new Error('Ketik kata kunci dulu.');
+  await ytEnsure();
+  return ytSearchRun(q, 12);
+});
+// cari 1 lagu di YouTube lalu pilih yang paling mirip rekaman aslinya (dipakai impor Spotify)
+ipcMain.handle('yt:resolve', async (_e, { query, duration, title, artist }) => {
+  const q = String(query || '').replace(/\s+/g, ' ').trim().slice(0, 150);
+  if (!q) return null;
+  await ytEnsure();
+  return SP.pickMatch(await ytSearchRun(q, 6), { title, artist, duration: Number(duration) || 0 });
+});
+// baca link Spotify (lagu / album / playlist / artis) -> daftar judul + artis. Audio TIDAK diambil dari Spotify.
+ipcMain.handle('spotify:fetch', async (_e, url) => {
+  const l = SP.parseLink(url);
+  if (!l) throw new Error('Link Spotify tidak dikenali. Contoh: https://open.spotify.com/playlist/… (lagu, album, playlist, atau artis).');
+  const get = async (u) => {
+    const res = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36', 'Accept-Language': 'id,en;q=0.8' }, signal: AbortSignal.timeout(20000) });
+    if (!res.ok) throw new Error(`Spotify menjawab HTTP ${res.status}`);
+    return res.text();
+  };
+  let r = { name: '', tracks: [] };
+  try { r = SP.parsePage(await get(`https://open.spotify.com/embed/${l.kind}/${l.id}`), l.kind); } catch (e) { if (/timeout|aborted/i.test(e.message)) throw new Error('Spotify tidak menjawab. Cek koneksi internet.'); }
+  if (!r.tracks.length && !r.name) {
+    try { r = SP.parsePage(await get(`https://open.spotify.com/${l.kind}/${l.id}`), l.kind); } catch { /* biarkan kosong */ }
+  }
+  if (!r.tracks.length && !r.name) throw new Error('Tidak bisa membaca isi link Spotify itu (mungkin privat atau format Spotify berubah).');
+  return { kind: l.kind, name: r.name, tracks: r.tracks };
 });
 ipcMain.handle('yt:pickDir', async (_e, current) => {
   const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, { title: 'Pilih folder simpan lagu MP3', defaultPath: current || undefined, properties: ['openDirectory', 'createDirectory'] });

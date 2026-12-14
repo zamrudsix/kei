@@ -80,7 +80,7 @@
       <button class="nav" id="navSettings"><svg class="ic"><use href="#i-sliders"/></svg><span>Pengaturan</span></button>
     </nav>
 
-    <div class="side-foot">poncomodslagu · v1.19.31</div>
+    <div class="side-foot">poncomodslagu · v1.19.32</div>
   </aside>
 
   <!-- ============ STAGE ============ -->
@@ -520,7 +520,7 @@
           </div>
         </header>
         <div class="pane-scroll">
-          <div class="segmented y-mode" id="yMode"><button data-v="link" class="selected">Tempel link</button><button data-v="search">Cari judul</button></div>
+          <div class="segmented y-mode" id="yMode"><button data-v="link" class="selected">Tempel link</button><button data-v="search">Cari judul</button><button data-v="spotify">Dari Spotify</button></div>
           <div id="yLinkBox">
             <textarea id="yUrl" class="y-ta" rows="4" spellcheck="false" placeholder="Tempel link YouTube — boleh banyak, satu link per baris&#10;https://www.youtube.com/watch?v=…&#10;https://youtu.be/…"></textarea>
           </div>
@@ -533,6 +533,12 @@
           <div class="vhint" id="yQualityHint"></div>
           <div class="vr"><b>Simpan ke</b><span id="yDir" class="vdir">—</span><button id="yBrowse" class="vbrowse">Ganti</button></div>
           <div class="vr"><label class="vtoggle"><input type="checkbox" id="yAddPl"><i></i></label><span class="vtxt">Langsung masukkan ke playlist Video Grid setelah selesai</span></div>
+          <div id="ySpBox" class="hidden">
+            <div class="vr"><input id="ySp" class="vin" spellcheck="false" placeholder="Link Spotify: lagu, album, playlist, atau artis"><button id="ySpGo" class="vbrowse">Ambil</button></div>
+            <div class="vhint" id="ySpHint">Audio tidak diambil dari Spotify. Tiap judul dicari di YouTube, lalu diunduh sebagai MP3. Hasilnya bisa berbeda versi — tombol 🔍 untuk memilih sendiri versinya.</div>
+            <div class="y-sphead hidden" id="ySpHead"><b id="ySpName">—</b><button id="ySpAll" class="small-btn gold">+ Unduh semua</button></div>
+            <div class="y-results" id="ySpList"></div>
+          </div>
           <div class="y-actions"><button id="yGo" class="primary-btn">UNDUH MP3 (SEMUA LINK)</button></div>
           <div class="y-qhead"><b>Antrean unduhan</b><button id="yCancel" class="small-btn danger hidden">Batal semua</button></div>
           <div class="vprog hidden" id="yProg"><div class="vprog-top"><span id="yProgText">—</span><b id="yProgPct">0%</b></div><div class="vprog-bar"><i id="yProgBar"></i></div></div>

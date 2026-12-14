@@ -781,3 +781,10 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .y-q.err .st{color:#ff8d8d;max-width:55%;white-space:normal}
 .y-q button{flex:none;border:0;background:transparent;color:var(--muted);font-weight:800}
 .y-q button:hover{color:#fff}
+.y-sphead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;font-size:12px}
+.y-sphead b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--gold-2)}
+.y-sp{display:flex;align-items:center;gap:8px;padding:7px 9px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--panel-2)}
+.y-sp .vrow-b{flex:1}
+.y-sp.queued{opacity:.55}
+.y-sp button{flex:none;min-width:28px;height:28px;border-radius:var(--r-sm);border:1px solid var(--line-2);background:transparent;color:var(--text-2);font-weight:800}
+.y-sp button.go{background:var(--gold-grad);color:#181105;border-color:transparent}

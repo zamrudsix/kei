@@ -1279,7 +1279,8 @@ $('yList').addEventListener('click', async (e) => {
 const yQueue = [];   // {qid, url, title, state: 'wait' | 'run' | 'err', pct, phase, error}
 let yCur = null, yResults = [], ySearching = false, yMode = 'link';
 const ytValidUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) && /(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/i.test(x.hostname); } catch { return false; } };
-const ytInQueue = (url) => yQueue.some(q => q.url === url);
+const ytKey = (it) => it.query ? 'q:' + it.query : it.url;
+const ytInQueue = (key) => yQueue.some(q => ytKey(q) === key);
 function renderYtQueue() {
   const n = yQueue.filter(q => q.state !== 'err').length;
   $('yCancel').classList.toggle('hidden', !yQueue.some(q => q.state === 'wait' || q.state === 'run'));
@@ -1290,10 +1291,10 @@ function renderYtQueue() {
 function ytEnqueue(items) {
   if (!yt.dir) return vErr('Pilih folder simpan dulu.');
   let added = 0;
-  for (const it of items) { if (ytInQueue(it.url)) continue; yQueue.push({ qid: uid(), url: it.url, title: it.title || '', state: 'wait', pct: 0, phase: '' }); added++; }
+  for (const it of items) { if (ytInQueue(ytKey(it))) continue; yQueue.push({ qid: uid(), url: it.url || '', query: it.query || '', want: it.want || null, title: it.title || '', state: 'wait', pct: 0, phase: '' }); added++; }
   if (added) toast(`${added} lagu masuk antrean unduhan`);
   else if (items.length) toast('Sudah ada di antrean');
-  renderYtQueue(); renderYtResults(); ytRun();
+  renderYtQueue(); renderYtResults(); if (typeof renderYtSp === 'function') renderYtSp(); ytRun();
 }
 async function ytRun() {
   if (yBusy) return;
@@ -1302,8 +1303,14 @@ async function ytRun() {
     for (let it; (it = yQueue.find(q => q.state === 'wait'));) {
       yCur = it; it.state = 'run'; it.pct = 0; it.phase = 'Memulai…'; renderYtQueue();
       try {
+        if (!it.url) {   // item dari Spotify: cari dulu di YouTube
+          it.phase = 'Mencari di YouTube…'; renderYtQueue();
+          const m = await window.composer.ytResolve({ query: it.query, ...(it.want || {}) });
+          if (!m) throw new Error('Tidak ditemukan di YouTube');
+          it.url = m.url;
+        }
         const r = await window.composer.ytDownload({ url: it.url, dir: yt.dir, quality: yt.quality });
-        const item = { id: uid(), src: it.url, ...r }; yt.list.unshift(item); saveYT();
+        const item = { id: uid(), src: it.url, sq: it.query || '', ...r }; yt.list.unshift(item); saveYT();
         yQueue.splice(yQueue.indexOf(it), 1);
         renderYtList(); toast(`MP3 tersimpan: ${r.title}`, 2600);
         if (yt.addPl) ytToPlaylist([item]);
@@ -1313,7 +1320,7 @@ async function ytRun() {
         if (/Dibatalkan/.test(msg)) { if (i >= 0) yQueue.splice(i, 1); }
         else { it.state = 'err'; it.error = msg.slice(0, 160); }
       }
-      yCur = null; renderYtQueue(); renderYtResults();
+      yCur = null; renderYtQueue(); renderYtResults(); if (typeof renderYtSp === 'function') renderYtSp();
     }
   } finally { yBusy = false; yCur = null; renderYtQueue(); window.composer.ytInfo().then(i => { yToolInfo = i; renderYtTool(); }).catch(() => { /* abaikan */ }); }
 }
@@ -1326,13 +1333,14 @@ window.composer.onYtProgress(({ phase, pct }) => {
 $('yCancel').onclick = () => { for (let i = yQueue.length - 1; i >= 0; i--) if (yQueue[i].state === 'wait') yQueue.splice(i, 1); window.composer.ytCancel(); renderYtQueue(); };
 $('yQueue').addEventListener('click', (e) => { const b = e.target.closest('[data-qact]'); if (!b) return; const i = yQueue.findIndex(q => q.qid === b.closest('.y-q').dataset.q); if (i >= 0 && yQueue[i].state !== 'run') yQueue.splice(i, 1); renderYtQueue(); renderYtResults(); });
 
-document.querySelectorAll('#yMode button').forEach(b => b.onclick = () => {
-  yMode = b.dataset.v;
-  document.querySelectorAll('#yMode button').forEach(x => x.classList.toggle('selected', x === b));
-  $('yLinkBox').classList.toggle('hidden', yMode !== 'link'); $('yGo').classList.toggle('hidden', yMode !== 'link');
-  $('ySearchBox').classList.toggle('hidden', yMode !== 'search');
-  (yMode === 'link' ? $('yUrl') : $('yQ')).focus();
-});
+function ytSetMode(m) {
+  yMode = m;
+  document.querySelectorAll('#yMode button').forEach(x => x.classList.toggle('selected', x.dataset.v === m));
+  $('yLinkBox').classList.toggle('hidden', m !== 'link'); $('yGo').classList.toggle('hidden', m !== 'link');
+  $('ySearchBox').classList.toggle('hidden', m !== 'search'); $('ySpBox').classList.toggle('hidden', m !== 'spotify');
+  ({ link: $('yUrl'), search: $('yQ'), spotify: $('ySp') })[m].focus();
+}
+document.querySelectorAll('#yMode button').forEach(b => b.onclick = () => ytSetMode(b.dataset.v));
 $('yGo').onclick = () => {
   const raw = $('yUrl').value.split(/[\s,]+/).map(x => x.trim()).filter(Boolean);
   if (!raw.length) return vErr('Tempel minimal 1 link YouTube.');
@@ -1362,6 +1370,45 @@ async function ytDoSearch() {
 $('ySearch').onclick = ytDoSearch;
 $('yQ').addEventListener('keydown', e => { if (e.key === 'Enter') ytDoSearch(); });
 $('yResults').addEventListener('click', (e) => { const b = e.target.closest('.y-res'); const r = b && yResults[Number(b.dataset.i)]; if (r) ytEnqueue([{ url: r.url, title: r.title }]); });
+
+
+/* --- impor Spotify: link → daftar judul → dicocokkan ke YouTube → antrean --- */
+let ySpTracks = [], ySpBusy = false;
+const ytSpQuery = (t) => `${t.artist ? t.artist + ' - ' : ''}${t.title}`;
+const ytSpItem = (t) => ({ query: ytSpQuery(t), title: ytSpQuery(t), want: { title: t.title, artist: t.artist, duration: t.duration } });
+function renderYtSp() {
+  $('ySpHead').classList.toggle('hidden', !ySpTracks.length);
+  $('ySpList').innerHTML = ySpTracks.map((t, i) => { const q = ytInQueue('q:' + ytSpQuery(t));
+    return `<div class="y-sp${q ? ' queued' : ''}" data-i="${i}"><div class="vrow-b"><div class="t" title="${esc(t.title)}">${esc(t.title)}</div><div class="s">${esc(t.artist)}${t.duration ? ' · ' + fmtTime(t.duration) : ''}${yt.list.some(x => x.sq === ytSpQuery(t)) ? ' · ✓ sudah diunduh' : ''}</div></div><button data-spact="pick" title="Lihat pilihan versi di YouTube">🔍</button><button class="go" data-spact="add" title="Cocokkan otomatis & unduh">${q ? '…' : '+'}</button></div>`; }).join('');
+}
+async function ytSpFetch() {
+  if (ySpBusy) return;
+  const url = $('ySp').value.trim(); if (!url) return vErr('Tempel link Spotify dulu.');
+  ySpBusy = true; $('ySpGo').disabled = true; $('ySpGo').textContent = '…'; $('ySpHint').textContent = 'Membaca link Spotify…';
+  try {
+    const r = await window.composer.spotifyFetch(url);
+    ySpTracks = r.tracks; $('ySpName').textContent = `${r.name || 'Spotify'} · ${r.tracks.length} lagu`;
+    if (!r.tracks.length && r.name) {   // mis. halaman artis: tidak ada daftar lagu → cari nama artisnya di YouTube
+      ySpTracks = []; renderYtSp(); ytSetMode('search'); $('yQ').value = r.name; toast(`Daftar lagu tidak terbaca — mencari "${r.name}" di YouTube`, 3200); return ytDoSearch();
+    }
+    renderYtSp(); $('ySpHint').textContent = `${r.tracks.length} lagu terbaca. + = cocokkan otomatis lalu unduh · 🔍 = pilih versi YouTube sendiri.`;
+  } catch (er) { ytErr(er); $('ySpHint').textContent = 'Gagal membaca link Spotify.'; }
+  finally { ySpBusy = false; $('ySpGo').disabled = false; $('ySpGo').textContent = 'Ambil'; }
+}
+$('ySpGo').onclick = ytSpFetch;
+$('ySp').addEventListener('keydown', e => { if (e.key === 'Enter') ytSpFetch(); });
+$('ySpAll').onclick = () => {
+  const todo = ySpTracks.filter(t => !yt.list.some(x => x.sq === ytSpQuery(t)));   // yang sudah pernah diunduh dilewati
+  if (!todo.length) return toast('Semua lagu ini sudah pernah diunduh');
+  if (todo.length < ySpTracks.length) toast(`${ySpTracks.length - todo.length} lagu dilewati (sudah diunduh)`);
+  ytEnqueue(todo.map(ytSpItem)); renderYtSp();
+};
+$('ySpList').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-spact]'); if (!b) return;
+  const t = ySpTracks[Number(b.closest('.y-sp').dataset.i)]; if (!t) return;
+  if (b.dataset.spact === 'add') { ytEnqueue([ytSpItem(t)]); renderYtSp(); }
+  else { ytSetMode('search'); $('yQ').value = ytSpQuery(t); ytDoSearch(); }
+});
 
 
 /* ====================================================

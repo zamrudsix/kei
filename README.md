@@ -1,4 +1,11 @@
-# poncomodslagu v1.19.31
+# poncomodslagu v1.19.32
+
+## v1.19.32 — YouTube MP3: impor dari link Spotify
+- **Tab "Dari Spotify"** di menu YouTube MP3: tempel link **lagu, album, playlist, atau artis** (termasuk bentuk `open.spotify.com/intl-id/…`) → daftar judul + artis + durasi terbaca tanpa akun / API key.
+- **Audio tidak diambil dari Spotify** (terenkripsi DRM). Tiap judul dicari di YouTube lalu diunduh sebagai MP3 VBR lewat antrean yang sama. Pencocokan memilih hasil yang bukan live / cover / karaoke / remix (kecuali judulnya memang begitu) dan yang durasinya paling dekat (±15 dtk). Karena itu hasilnya bisa berupa versi berbeda dari rekaman Spotify.
+- Per lagu: **+** = cocokkan otomatis lalu unduh, **🔍** = buka tab Cari judul untuk memilih versi YouTube sendiri. **+ Unduh semua** memasukkan seluruh daftar ke antrean (yang sudah pernah diunduh dilewati, ditandai ✓).
+- Halaman artis / format Spotify yang tidak terbaca daftar lagunya: otomatis pindah ke Cari judul dengan nama artisnya.
+- Pembaca halaman Spotify ada di `src/spotify.js` (memakai halaman embed publik; bila Spotify mengubah formatnya, jatuh ke nama saja).
 
 ## v1.19.31 — Menu baru "YouTube MP3" (di bawah Video Grid)
 - **Menu YouTube MP3** di sidebar, tepat di bawah Video Grid. Tempel link YouTube → hasilnya file **.mp3 VBR** (libmp3lame): pilih **V0** (±220–260 kbps, default), **V2** atau **V4**. Judul dan artis ditulis ke tag ID3. Link playlist hanya mengunduh 1 video.
