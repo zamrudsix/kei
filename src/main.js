@@ -550,6 +550,8 @@ function resolveFont(id) {
   throw new Error('Font untuk teks overlay tidak ditemukan di ' + dir);
 }
 // konteks efek untuk satu pekerjaan render; segs = [{start,end,title}] untuk {judul lagu}
+// layer efek untuk 1 job: cell 0-3 = set cell itu; cell 4 = mode "1 penuh" (semua set disusun ke kuadrannya)
+const cellLayers = (fxLayers, c) => c === 4 ? FX.mergeCells(fxLayers && fxLayers.sets) : fxLayers?.sets?.[c];
 function makeFx(layers, tmp, segs) {
   const clean = FX.sanitizeLayers(layers).filter(l => l.on !== false);
   if (!clean.length) return null;
@@ -652,7 +654,7 @@ function checkOpts(o) {
 
 // Preview ASLI: render beberapa detik dengan filtergraph yang SAMA persis dengan render akhir (efek, posisi, ukuran, warna, audio)
 let previewFile = null;
-ipcMain.handle('fx:preview', async (e, { mode, source, videos, layout, cell, song, profile, fx: fxLayers, backdrop }) => {
+ipcMain.handle('fx:preview', async (e, { mode, source, videos, layout, cell, song, profile, fx: fxLayers, backdrop, srcTf, srcTfs }) => {
   if (renderProcs.size) throw new Error('Render lain masih berjalan.');
   if (!PROFILES[profile]) profile = '720';
   if (!song) throw new Error('Tambahkan minimal 1 lagu ke playlist (dipakai untuk audio preview).');
@@ -671,8 +673,8 @@ ipcMain.handle('fx:preview', async (e, { mode, source, videos, layout, cell, son
     let args;
     if (mode === 'split') {
       if (!bdRep && (!source || !fs.existsSync(source))) throw new Error('Pilih video sumber dulu.');
-      const c = [0, 1, 2, 3].includes(cell) ? cell : 0;
-      args = buildSplitArgs({ source, cell: c, audios: [prepared[0].file], total, profile, enc, audio: true, out, bd: bdc, fx: makeFx(fxLayers?.sets?.[c], tmp, makeSegs(prepared, [song], null)) }).args;
+      const c = [0, 1, 2, 3, 4].includes(cell) ? cell : 0;   // 4 = video 1 penuh
+      args = buildSplitArgs({ source, cell: c, tf: (c !== 4 && srcTfs && srcTfs[c]) || srcTf, audios: [prepared[0].file], total, profile, enc, audio: true, out, bd: bdc, fx: makeFx(cellLayers(fxLayers, c), tmp, makeSegs(prepared, [song], null)) }).args;
     } else {
       if (!bdRep && (!Array.isArray(videos) || videos.length !== 4 || !videos.some(Boolean))) throw new Error('Pilih minimal 1 video.');
       for (const v of (videos || [])) if (v && !fs.existsSync(v)) throw new Error(`Video tidak ditemukan: ${path.basename(v)}`);
@@ -743,7 +745,7 @@ ipcMain.handle('video:reveal', async (_e, file) => { if (typeof file === 'string
 
 // Mode "Bagi": 1 video 16:9 dibagi 2×2 → N video (tiap video = 1 bagian, di-loop sepanjang lagu)
 // Mode Brutal: beberapa video dirender BERSAMAAN (paralel), tanpa jeda.
-ipcMain.handle('video:renderSplit', async (e, { source, jobs, songs, opts, fx: fxLayers, backdrop }) => {
+ipcMain.handle('video:renderSplit', async (e, { source, jobs, songs, opts, fx: fxLayers, backdrop, srcTf, srcTfs }) => {
   if (renderProcs.size) throw new Error('Render lain masih berjalan.');
   opts = checkOpts(opts);
   const bdOn = BD.sanitize(backdrop), bdOnly = bdOn.on && !OV.sanitize(backdrop && backdrop.overlay).on;   // backdrop saja, tanpa overlay video
@@ -769,17 +771,17 @@ ipcMain.handle('video:renderSplit', async (e, { source, jobs, songs, opts, fx: f
       const { cell, order } = jobs[k];
       const picked = order.map(i => prepared[i]).filter(Boolean);
       const total = picked.reduce((s, x) => s + x.dur, 0);
-      const out = uniquePath(opts.dir, `${name}-${cell + 1}-${CELL_NAMES[cell].toLowerCase().replace(/\s+/g, '-')}.mp4`);
+      const out = uniquePath(opts.dir, cell === 4 ? `${name}.mp4` : `${name}-${cell + 1}-${CELL_NAMES[cell].toLowerCase().replace(/\s+/g, '-')}.mp4`);
       outs[k] = out;
-      const label = conc > 1 ? `Brutal: ${conc} video bersamaan (${jobs.length} total)` : `Video ${k + 1}/${jobs.length} (${CELL_NAMES[cell]})`;
+      const label = conc > 1 ? `Brutal: ${conc} video bersamaan (${jobs.length} total)` : `Video ${k + 1}/${jobs.length} (${CELL_NAMES[cell] || 'video penuh'})`;
       if (conc === 1 && k > 0 && opts.load === 'adem') {   // jeda singkat antar video supaya GPU/CPU sempat turun suhunya
         send({ phase: 'Jeda singkat agar PC tetap adem…', pct: Math.round(k / jobs.length * 100) });
         await sleep(4000);
         if (renderCanceled) throw new Error('Dibatalkan');
       }
-      const fxc = await turboFx(makeFx(fxLayers?.sets?.[cell], tmp, makeSegs(picked, songs, order)), total, opts, tmp, send, loopCache);
+      const fxc = await turboFx(makeFx(cellLayers(fxLayers, cell), tmp, makeSegs(picked, songs, order)), total, opts, tmp, send, loopCache);
       await renderJob({
-        makeArgs: (enc, fast) => buildSplitArgs({ source, cell, audios: picked.map(x => x.file), total, profile: opts.profile, enc, audio: opts.audio, out, fast, bd: bdc, fx: fxc, turbo: opts.turbo ? TURBO_FPS : 0 }).args,
+        makeArgs: (enc, fast) => buildSplitArgs({ source, cell, tf: (cell !== 4 && srcTfs && srcTfs[cell]) || srcTf, audios: picked.map(x => x.file), total, profile: opts.profile, enc, audio: opts.audio, out, fast, bd: bdc, fx: fxc, turbo: opts.turbo ? TURBO_FPS : 0 }).args,
         total, opts, state, cores: perJob,
         onProgress: (f, info) => { frac[k] = f; report(label, conc === 1 ? info : null); },
         onFallback: (err) => send({ phase: err.hang ? 'GPU macet di akhir, diulang dengan CPU…' : 'GPU gagal, pindah ke CPU…', pct: Math.round(frac[k] * 100) })

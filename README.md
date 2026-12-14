@@ -1,23 +1,68 @@
-# poncomodslagu v1.19.32
+# poncomodslagu v10.40
 
-## v1.19.32 — YouTube MP3: impor dari link Spotify
-- **Tab "Dari Spotify"** di menu YouTube MP3: tempel link **lagu, album, playlist, atau artis** (termasuk bentuk `open.spotify.com/intl-id/…`) → daftar judul + artis + durasi terbaca tanpa akun / API key.
-- **Audio tidak diambil dari Spotify** (terenkripsi DRM). Tiap judul dicari di YouTube lalu diunduh sebagai MP3 VBR lewat antrean yang sama. Pencocokan memilih hasil yang bukan live / cover / karaoke / remix (kecuali judulnya memang begitu) dan yang durasinya paling dekat (±15 dtk). Karena itu hasilnya bisa berupa versi berbeda dari rekaman Spotify.
-- Per lagu: **+** = cocokkan otomatis lalu unduh, **🔍** = buka tab Cari judul untuk memilih versi YouTube sendiri. **+ Unduh semua** memasukkan seluruh daftar ke antrean (yang sudah pernah diunduh dilewati, ditandai ✓).
-- Halaman artis / format Spotify yang tidak terbaca daftar lagunya: otomatis pindah ke Cari judul dengan nama artisnya.
-- Pembaca halaman Spotify ada di `src/spotify.js` (memakai halaman embed publik; bila Spotify mengubah formatnya, jatuh ke nama saja).
+## v10.40 — Menu "YouTube MP3" (banyak link, cari judul, impor Spotify) + acak 2×2 tanpa bentrok
+Dibangun di atas v10.39 (Bagi 2×2 / 1 penuh, zoom-geser per tab, Bersamaan otomatis — semuanya tidak berubah).
+- **Menu YouTube MP3** di sidebar, di bawah Video Grid. Hasil: file **.mp3 VBR** (V0 ★ / V2 / V4), tag judul & artis, lokasi simpan dipilih sendiri (default `Musik\poncomodslagu`, nama file tidak menimpa yang lama).
+- **Banyak link sekaligus** (satu per baris) → antrean unduhan berurutan dengan status tiap baris dan tombol Batal semua.
+- **Cari judul** (mis. `denpasar moon`): daftar hasil dengan gambar, judul, channel, durasi; klik satu hasil = langsung masuk antrean.
+- **Dari Spotify**: tempel link lagu / album / playlist / artis → daftar judul → tiap judul dicocokkan ke YouTube (audio TIDAK diambil dari Spotify) → diunduh sebagai MP3. 🔍 = pilih versi YouTube sendiri; "+ Unduh semua" melewati yang sudah pernah diunduh.
+- **Daftar lagu hasil unduhan** (tersimpan antar sesi): putar, tampilkan di folder, hapus, **+ masuk playlist Video Grid** (per lagu, semua, atau otomatis setelah selesai).
+- yt-dlp diunduh otomatis sekali (ada tautan Perbarui). Konversi memakai ffmpeg bawaan aplikasi.
+- **Acak "Acak tiap video"**: di setiap posisi urutan, tiap video mendapat lagu yang berbeda (mis. 10 lagu × 4 video tidak pernah mulai dengan lagu yang sama; berlaku bila jumlah lagu ≥ jumlah video).
+- Versi Android: menu YouTube MP3 otomatis disembunyikan (yt-dlp hanya ada di versi desktop).
+- Hanya untuk konten milik sendiri / berlisensi bebas / yang kamu punya izin mengunduhnya.
 
-## v1.19.31 — Menu baru "YouTube MP3" (di bawah Video Grid)
-- **Menu YouTube MP3** di sidebar, tepat di bawah Video Grid. Tempel link YouTube → hasilnya file **.mp3 VBR** (libmp3lame): pilih **V0** (±220–260 kbps, default), **V2** atau **V4**. Judul dan artis ditulis ke tag ID3. Link playlist hanya mengunduh 1 video.
-- **Banyak link sekaligus**: kolom link kini berupa kotak teks — tempel beberapa link YouTube (satu per baris, atau dipisah spasi/koma). Semua masuk **antrean unduhan** dan diunduh satu per satu; tiap baris antrean menampilkan status (menunggu / persen / error) dan bisa dihapus, ada tombol **Batal semua**. Link ganda diabaikan; yang gagal tetap tampil dengan pesan errornya.
-- **Cari judul langsung dari aplikasi**: tab **Cari judul** → ketik mis. `denpasar moon` → muncul daftar hasil (gambar, judul, channel, durasi) → klik salah satu dan langsung masuk antrean unduhan. Hasil yang sudah pernah diunduh diberi tanda ✓.
-- **Pilih sendiri lokasi simpan lagu** (tombol Ganti; default `Musik\poncomodslagu`). Nama file otomatis dibuat unik (`Judul (2).mp3`) dan tidak menimpa file lama.
-- **Daftar lagu hasil unduhan** di sisi kanan (tersimpan antar sesi): putar langsung, tampilkan di folder, hapus (file ikut dihapus setelah konfirmasi), dan tanda "file tidak ditemukan" bila file dipindah/dihapus dari luar aplikasi.
-- **Masuk ke playlist Video Grid**: tombol **+** per lagu, **+ Semua ke playlist**, atau centang "Langsung masukkan ke playlist Video Grid setelah selesai". Lagu masuk sebagai lagu dari komputer, jadi durasi bisa dipotong dan ikut dirender seperti biasa.
-- **yt-dlp diunduh otomatis** (sekali saja) saat unduhan pertama ke folder data aplikasi; ada tautan "Perbarui yt-dlp" bila YouTube mengubah sistemnya. Konversi memakai ffmpeg bawaan aplikasi (tidak perlu memasang apa pun).
-- Hanya link youtube.com / youtu.be yang diterima. Gunakan untuk konten milik sendiri, berlisensi bebas, atau yang kamu punya izin mengunduhnya.
-- **Acak Bagi 2×2 lebih adil**: dengan 10 lagu dan 4 video, tiap video punya urutan sendiri dan di setiap posisi (lagu ke-1, ke-2, …) keempatnya memainkan lagu yang berbeda, jadi tidak ada dua video yang mulai dengan lagu yang sama (berlaku bila jumlah lagu ≥ jumlah video).
-- Perbaikan teks versi di sidebar (sebelumnya masih tertulis v1.16.0).
+## v10.39 — Render bersamaan otomatis
+- Pengaturan **Bersamaan** punya pilihan baru **Otomatis★** (default): jumlah video yang dirender bersamaan = jumlah bagian aktif. 4 video dirender 4 sekaligus, 2 video dirender 2 sekaligus (maks 4). Pilihan manual 1–4 tetap ada.
+- Pengaturan lama (angka 2) otomatis diganti ke Otomatis satu kali.
+
+# poncomodslagu v10.38
+
+## v10.38 — Mode 1 penuh kembali = 1 video utuh (tidak dibagi 4)
+- **1 penuh** merender **1 video utuh 16:9**, tidak lagi disusun 2×2. Zoom/geser: satu untuk seluruh video (di kotak video). Tab efek 1–4 = 4 set efek berkanvas penuh yang ditumpuk di video yang sama (tab 1 paling bawah, tab 4 paling atas); stage menampilkan scene penuh.
+- **Bagi 2×2** tetap merender 4 video terpisah; tab 1 · Kiri atas, 2 · Kiri bawah, 3 · Kanan atas, 4 · Kanan bawah di atas kotak video masing-masing menampilkan video penuh dengan zoom/geser dan efek sendiri, jadi 4 video bisa berbeda.
+- Hasil render selalu sesuai pengaturan: pilihan "1 penuh" = 1 file video.
+
+# poncomodslagu v10.37
+
+## v10.37 — Mode 1 penuh: tiap tab = scene penuh (latar + video), stage sama dengan Bagi 2×2
+- Di mode **1 penuh**, stage tab efek kini menampilkan **scene penuh** tab itu (latar + video dengan zoom/geser tab tersebut), tidak lagi 1 kuadran latar yang diperbesar/buram. Tampilannya sama dengan mode Bagi 2×2.
+- Hasil render 1 penuh: 4 scene penuh (masing-masing latar + video + zoom/geser + efek tabnya) diperkecil dan disusun 2×2 di 1 video (1 kiri atas · 2 kiri bawah · 3 kanan atas · 4 kanan bawah). Posisi/ukuran overlay video dihitung relatif terhadap tiap kuadran. Berlaku di mesin render (canvas/WebCodecs) maupun jalur ffmpeg.
+
+# poncomodslagu v10.36
+
+## v10.36 — Tab 1–4 = video PENUH (bukan potongan kuadran), zoom/geser & efek sendiri
+- Tab **1 · Kiri atas, 2 · Kiri bawah, 3 · Kanan atas, 4 · Kanan bawah** di atas kotak video kini masing-masing menampilkan **seluruh video** (full), tidak lagi dipecah 2×2. Scroll = zoom, seret = geser, cubit 2 jari = zoom; nilainya tersimpan terpisah untuk tiap tab (geser terasa setelah zoom di atas 100%).
+- **Bagi 2×2**: 4 video terpisah dirender bersamaan; tiap video = video penuh dengan zoom/geser tabnya.
+- **1 penuh**: 1 video 16:9 berisi susunan 2×2 dari keempat tab; tiap kuadran = video penuh dengan zoom/geser dan efek tabnya sendiri (mis. kiri atas digeser ke kanan, kiri bawah ke kiri).
+- Stage tab efek, preview hasil asli, mesin render, dan jalur ffmpeg memakai potongan yang sama.
+- Urutan nomor: 1 kiri atas · 2 kiri bawah · 3 kanan atas · 4 kanan bawah.
+
+# poncomodslagu v10.31
+
+## v10.31 — Mode "1 penuh" (tanpa grid 2×2)
+- **Mode baru "1 penuh"** (Video Grid → Bagi → *Pembagian video*): seluruh video dipakai sebagai 1 video 16:9, tanpa dipotong jadi grid 2×2. Zoom/geser di kotak video tetap berlaku (stage dan hasil render sama persis dengan kotak). Efek (spectrum/particles/teks) memakai satu set sendiri, file hasil bernama `<nama>.mp4` tanpa akhiran cell. Pilihan "Render bagian nomor" disembunyikan di mode ini.
+- Perbaikan: aspek video yang sedang dibaca tidak lagi tersimpan sebagai penanda yang bisa tersangkut. Label versi di sidebar menjadi v10.30.
+- Versi dinaikkan ke 10.31 (package.json: 10.31.0).
+
+# poncomodslagu v10.30
+
+## v10.30 — Video sumber 2×2 bisa di-zoom & digeser langsung di kotaknya
+- **Edit di tempat, tanpa tombol geser.** Di Video Grid → mode "Bagi 1 video jadi 2×2", kotak video sumber (yang berisi grid 1·2·3·4) kini langsung bisa diatur: **scroll = zoom**, **seret = geser** kiri/kanan/atas/bawah, **cubit 2 jari = zoom** (HP/Android). Klik singkat pada sebuah bagian tetap mengaktifkan/mematikan bagian itu. Lencana kecil **↺ 250%** muncul saat video di-zoom/digeser; klik untuk mengembalikan.
+- **Video selalu menutup bingkai 16:9 penuh** (tidak ada tepi hitam): zoom minimum = pas bingkai, dan geseran dibatasi agar tidak keluar video. Pada video vertikal (9:16) langsung bisa digeser naik/turun untuk memilih bagian yang diambil.
+- **Hasil = apa yang terlihat.** Zoom/posisi yang sama dipakai preview di panel efek, "Preview hasil asli", dan render akhir (mesin render maupun jalur ffmpeg). Tanpa diubah (zoom 100%, tengah), hasilnya sama seperti versi sebelumnya.
+- Zoom/posisi tersimpan dan di-reset otomatis saat video sumber diganti/dihapus.
+
+# poncomodslagu v1.19.12
+
+## v1.19.12 — Versi Android (APK) untuk Video Grid, dibangun otomatis di GitHub
+- **Folder baru `mobile/` + `.github/workflows/android.yml`**: pembungkus Capacitor yang memuat UI & mesin render yang sama, jadi bisa dijadikan APK. APK dibangun di GitHub Actions (tab **Actions → Android APK → Run workflow**, atau otomatis saat tag versi seperti `v1.19.12` di-push; hasilnya ada di *Artifacts* dan di *Releases* bila lewat tag). Petunjuk lengkap: `mobile/README-android.md`.
+- **Hanya Video Grid** di versi Android (render, backdrop, overlay, efek, playlist dari file di HP). Fitur Kie.ai / Library belum ada.
+- **Penyesuaian di HP**: file dipilih lewat pemilih file Android; hasil MP4 ditulis ke `Documents/poncomodslagu` (cadangan: cache) lalu muncul lembar Bagikan untuk menyimpan ke galeri/Files; layar tetap menyala selama render; default Bersamaan = 1 dan Encoder GPU = hidup (Android tidak punya encoder H.264 software); tata letak satu kolom; pegangan overlay lebih besar untuk jari.
+- Mesin render: pengecekan encoder kini mencoba software dan hardware bergantian (yang tidak didukung dilewati), dan pembacaan file bisa lewat registri `window.__ponco` (dipakai Android; desktop tetap `ponco-media://`).
+- Belum dicoba di HP sungguhan; lihat batasan di `mobile/README-android.md`.
+
+# poncomodslagu v1.19.11
 
 ## v1.19.11 — Render beberapa video bersamaan + overlay bisa digeser langsung (tanpa backdrop juga)
 - **Render bersamaan (1 / 2 / 3 / 4)**: di Video Grid → kotak Target CBR ada pilihan **Bersamaan** (default 2). Di mode Bagi 2×2, tiap bagian dirender oleh worker sendiri; begitu satu selesai, bagian berikutnya langsung masuk. Contoh: 4 bagian + Bersamaan 2 → bagian 1 & 2 jalan bersamaan, lalu 3 & 4. Progres digabung (`2/4 selesai · 2 dirender bersamaan`). Bila satu gagal, yang lain dihentikan dan yang sudah selesai tetap tersimpan; Batal menghentikan semuanya.
