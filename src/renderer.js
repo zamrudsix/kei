@@ -948,12 +948,33 @@ const saveVG = () => ls.set(VG_KEY, vg);
 const vSong = (sid) => library.find(t => t.id === sid && t.status === 'success' && t.url);
 const vRes = (e) => e.local ? e.local : vSong(e.id);   // entri playlist: lagu Library atau file dari komputer
 
+/* ---- v10.42: putar lagu langsung dari playlist Video Grid (tombol ▶ per baris, lanjut otomatis ke lagu berikutnya) ---- */
+const vpAudio = new Audio(); let vpU = null;
+const vpFileUrl = (p) => window.composer.mediaUrl ? window.composer.mediaUrl(p)
+  : /^(blob:|https?:|file:)/i.test(p) ? p : 'file:///' + encodeURI(String(p).replace(/\\/g, '/')).replace(/#/g, '%23').replace(/\?/g, '%3F');
+const vpSrc = (e) => e.local ? vpFileUrl(e.local.path) : (vSong(e.id)?.url || '');
+function vpPauseOthers() { for (const f of [() => $('audio').pause(), () => srcAudio.pause(), () => ytAudio.pause()]) { try { f(); } catch { /* belum siap */ } } }
+function vpStop() { vpAudio.pause(); vpAudio.removeAttribute('src'); const had = vpU; vpU = null; if (had) renderVPlaylist(); }
+function vpPlay(e) {
+  if (vpU === e.u) { vpAudio.paused ? vpAudio.play().catch(() => { /* diabaikan */ }) : vpAudio.pause(); return; }
+  const url = vpSrc(e); if (!url) return toast('Lagu ini tidak bisa diputar');
+  vpPauseOthers(); vpU = e.u; vpAudio.src = url;
+  vpAudio.play().catch(er => { toast('Tidak bisa memutar: ' + er.message); vpU = null; renderVPlaylist(); });
+  renderVPlaylist();
+}
+function vpNext() { const i = vg.songs.findIndex(x => x.u === vpU), nx = i >= 0 ? vg.songs[i + 1] : null; if (nx) { vpU = null; vpPlay(nx); } else vpStop(); }
+vpAudio.addEventListener('ended', vpNext);
+vpAudio.addEventListener('timeupdate', () => { const e = vg.songs.find(x => x.u === vpU); if (e && e.limit > 0 && vpAudio.currentTime >= e.limit) vpNext(); });   // hormati batas durasi per lagu
+['play', 'pause'].forEach(ev => vpAudio.addEventListener(ev, () => { if (vpU) renderVPlaylist(); }));
+$('audio').addEventListener('play', () => { try { vpAudio.pause(); } catch { /* belum siap */ } });
+
 function showView(v) {
   view = v;
   $('panes').classList.toggle('hidden', v !== 'compose');
   $('videoView').classList.toggle('hidden', v !== 'video');
   $('ytView').classList.toggle('hidden', v !== 'yt');
   if (v !== 'yt') { try { ytAudio.pause(); } catch { /* belum siap */ } }
+  if (v !== 'video') { try { vpAudio.pause(); } catch { /* belum siap */ } }
   applyLayout();
   if (v === 'video') { renderVideoView(); detectGpuOnce(); }
   if (v === 'yt') renderYtView();
@@ -981,13 +1002,15 @@ function parseDur(str) {   // "5" = 5 menit · "5,5" = 5,5 menit · "5:30" = 5 m
 }
 function renderVPlaylist() {
   vg.songs = vg.songs.filter(e => vRes(e));
+  if (vpU && !vg.songs.some(x => x.u === vpU)) { vpAudio.pause(); vpAudio.removeAttribute('src'); vpU = null; }
   const total = vg.songs.reduce((s, e) => s + vEff(e), 0);
   $('vTotal').textContent = `${vg.songs.length} lagu · ${fmtTime(total)}`;
   $('vPlaylist').innerHTML = vg.songs.length ? vg.songs.map((e, i) => {
     const t = vRes(e);
-    return `<div class="vrow" data-u="${e.u}"><span class="idx">${i + 1}</span>
+    const vpOn = vpU === e.u, vpNow = vpOn && !vpAudio.paused;
+    return `<div class="vrow${vpOn ? ' vp-on' : ''}" data-u="${e.u}"><span class="idx">${i + 1}</span>
       <div class="vrow-b"><div class="t" title="${esc(t.title)}">${esc(t.title)}${e.local ? '<span class="tag-local">KOMPUTER</span>' : ''}</div><div class="s">Durasi <input class="vdur${e.limit > 0 ? ' cut' : ''}" data-vdur value="${t.duration || e.limit ? fmtTime(vEff(e)) : ''}" placeholder="m:ss" title="Ketik menit (5) atau m:ss (5:30). Kosongkan / isi sama dengan durasi asli = lagu penuh. Render hanya sebanyak ini.">${t.duration ? '/ ' + fmtTime(t.duration) : ''}${e.limit > 0 ? ' ✂' : ''}</div></div>
-      <div class="vrow-a"><button data-vact="up" ${i === 0 ? 'disabled' : ''}>↑</button><button data-vact="down" ${i === vg.songs.length - 1 ? 'disabled' : ''}>↓</button><button data-vact="rm" title="Hapus">✕</button></div></div>`;
+      <div class="vrow-a"><button data-vact="play" class="${vpNow ? 'on' : ''}" title="${vpNow ? 'Jeda' : 'Putar lagu ini'}">${vpNow ? '❚❚' : icon('play', 'xs')}</button><button data-vact="up" ${i === 0 ? 'disabled' : ''}>↑</button><button data-vact="down" ${i === vg.songs.length - 1 ? 'disabled' : ''}>↓</button><button data-vact="rm" title="Hapus">✕</button></div></div>`;
   }).join('') : `<div class="empty"><div class="empty-ic">${icon('layers', 'lg')}</div><b>Playlist kosong</b><p>Tekan + pada lagu di kiri. Video akan berdurasi sama dengan total lagu.</p></div>`;
   const split = vg.mode === 'split', n = vOne() ? 1 : vg.cells.filter(Boolean).length;
   const ok = vg.songs.length && (split ? (vg.source || bdNoVideo()) && n : (vg.videos.some(Boolean) || bdNoVideo())) && vg.dir;
@@ -1281,6 +1304,7 @@ $('vAddAll').onclick = () => {
 $('vPlaylist').addEventListener('click', e => {
   const b = e.target.closest('[data-vact]'); if (!b) return;
   const i = vg.songs.findIndex(x => x.u === b.closest('.vrow').dataset.u); if (i < 0) return;
+  if (b.dataset.vact === 'play') return vpPlay(vg.songs[i]);
   if (b.dataset.vact === 'rm') vg.songs.splice(i, 1);
   else { const j = b.dataset.vact === 'up' ? i - 1 : i + 1; [vg.songs[i], vg.songs[j]] = [vg.songs[j], vg.songs[i]]; }
   saveVG(); renderVPlaylist();
@@ -1423,7 +1447,7 @@ $('yList').addEventListener('click', async (e) => {
   const a = b.dataset.yact;
   if (a === 'play') {
     if (yPlayPath === x.path) { ytAudio.paused ? ytAudio.play() : ytAudio.pause(); }
-    else { try { $('audio').pause(); } catch { /* belum ada */ } yPlayPath = x.path; ytAudio.src = x.url; ytAudio.play().catch(er => vErr('Tidak bisa memutar: ' + er.message)); }
+    else { try { $('audio').pause(); vpAudio.pause(); } catch { /* belum ada */ } yPlayPath = x.path; ytAudio.src = x.url; ytAudio.play().catch(er => vErr('Tidak bisa memutar: ' + er.message)); }
     renderYtList();
   } else if (a === 'add') ytToPlaylist([x]);
   else if (a === 'reveal') window.composer.revealFile(x.path);

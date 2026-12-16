@@ -809,3 +809,5 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .vrange .vin{flex:none;width:92px}
 .vrange em{font-style:normal;color:var(--gold-2);flex:1;min-width:140px}
 .vrange.off{opacity:.45}
+.vrow.vp-on{border-color:var(--gold-line);background:var(--gold-soft)}
+.vrow-a button[data-vact=play].on{color:var(--gold-2);border-color:var(--gold-line)}

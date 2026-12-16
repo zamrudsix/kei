@@ -1,4 +1,9 @@
-# poncomodslagu v10.41
+# poncomodslagu v10.42
+
+## v10.42 — Tombol ▶ di playlist Video Grid
+- Tiap baris playlist Video Grid punya tombol **▶ / ❚❚** untuk mendengarkan lagunya (lagu Library maupun lagu dari komputer / hasil YouTube MP3). Klik lagi untuk jeda.
+- Lagu berikutnya di playlist diputar otomatis; batas durasi per lagu (kolom Durasi) ikut dihormati. Baris yang sedang diputar diberi tanda emas.
+- Pemutar ini otomatis berhenti saat memutar lagu lain (Library / YouTube MP3), saat pindah dari Video Grid, atau saat lagunya dihapus dari playlist.
 
 ## v10.41 — Jumlah lagu per render (min–maks, acak) + Clear all di YouTube MP3
 - **Video Grid › Jumlah lagu per render**: isi **Minimal** dan **Maksimal** (kosong = semua lagu). Berlaku di mode **Acak tiap video**. Contoh: playlist 20 lagu, minimal 10, maksimal 20 → render 1 dapat 11 lagu, render 2 dapat 12, render 3 dapat 18, dst. Jumlahnya diacak (dibuat berbeda-beda bila rentangnya cukup lebar), lagu yang terpilih juga diacak, dan urutannya berbeda di tiap render (mis. a b c d e · b a c e d · d b c a e). Di setiap posisi urutan, render yang berjalan bersamaan memainkan lagu yang berbeda.

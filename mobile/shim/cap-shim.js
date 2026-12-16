@@ -89,6 +89,7 @@ window.composer = {
     const l = await pickFiles('video/*', multi);
     return l.map((f) => { const path = reg(f, f.name); return { path, name: f.name, url: objUrl(path) }; });
   },
+  mediaUrl: (p) => objUrl(p),   // v10.42: putar lagu lokal dari playlist Video Grid
   pickAudio: async () => {
     const l = await pickFiles('audio/*,.mp3,.wav,.m4a,.flac,.ogg,.opus,.aac', true);
     const out = [], skipped = [];
