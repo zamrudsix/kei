@@ -1,4 +1,9 @@
-# poncomodslagu v10.40
+# poncomodslagu v10.41
+
+## v10.41 — Jumlah lagu per render (min–maks, acak) + Clear all di YouTube MP3
+- **Video Grid › Jumlah lagu per render**: isi **Minimal** dan **Maksimal** (kosong = semua lagu). Berlaku di mode **Acak tiap video**. Contoh: playlist 20 lagu, minimal 10, maksimal 20 → render 1 dapat 11 lagu, render 2 dapat 12, render 3 dapat 18, dst. Jumlahnya diacak (dibuat berbeda-beda bila rentangnya cukup lebar), lagu yang terpilih juga diacak, dan urutannya berbeda di tiap render (mis. a b c d e · b a c e d · d b c a e). Di setiap posisi urutan, render yang berjalan bersamaan memainkan lagu yang berbeda.
+- Durasi tiap video mengikuti isi lagunya (video di-loop sampai lagunya habis). Bila hanya Maksimal diisi, tiap render berisi tepat sejumlah itu; bila hanya Minimal diisi, rentangnya minimal…semua lagu. Angka di luar jumlah playlist dibatasi otomatis.
+- **YouTube MP3 › Clear all**: menghapus semua lagu di daftar beserta file MP3-nya (dengan konfirmasi). Lagu yang sama di playlist Video Grid ikut dikeluarkan agar render tidak gagal karena file hilang. Hapus satu lagu (✕) juga begitu.
 
 ## v10.40 — Menu "YouTube MP3" (banyak link, cari judul, impor Spotify) + acak 2×2 tanpa bentrok
 Dibangun di atas v10.39 (Bagi 2×2 / 1 penuh, zoom-geser per tab, Bersamaan otomatis — semuanya tidak berubah).

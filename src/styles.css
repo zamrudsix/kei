@@ -804,3 +804,8 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .y-sp.queued{opacity:.55}
 .y-sp button{flex:none;min-width:28px;height:28px;border-radius:var(--r-sm);border:1px solid var(--line-2);background:transparent;color:var(--text-2);font-weight:800}
 .y-sp button.go{background:var(--gold-grad);color:#181105;border-color:transparent}
+.v-range-row{grid-column:1/-1}
+.vrange{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.vrange .vin{flex:none;width:92px}
+.vrange em{font-style:normal;color:var(--gold-2);flex:1;min-width:140px}
+.vrange.off{opacity:.45}

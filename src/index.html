@@ -80,7 +80,7 @@
       <button class="nav" id="navSettings"><svg class="ic"><use href="#i-sliders"/></svg><span>Pengaturan</span></button>
     </nav>
 
-    <div class="side-foot">poncomodslagu · v10.40</div>
+    <div class="side-foot">poncomodslagu · v10.41</div>
   </aside>
 
   <!-- ============ STAGE ============ -->
@@ -377,6 +377,8 @@
                 <div class="segmented" id="vCount"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="all" class="selected">Semua</button></div></div>
               <div><label class="vlabel">Urutan lagu <span class="optional">Acak = tiap video punya urutan sendiri, dan diacak ulang setiap kali render</span></label>
                 <div class="segmented" id="vShuffle"><button data-v="0">Sesuai playlist</button><button data-v="1" class="selected">Acak tiap video</button></div></div>
+              <div class="v-range-row" id="vRangeRow"><label class="vlabel">Jumlah lagu per render <span class="optional">Kosong = semua lagu. Hanya berlaku di mode Acak: tiap video mendapat jumlah lagu acak antara minimal dan maksimal, dengan pilihan dan urutan lagu yang berbeda-beda</span></label>
+                <div class="vrange" id="vRange"><span>Minimal</span><input id="vMin" class="vin" type="number" min="1" step="1" inputmode="numeric" placeholder="semua"><span>Maksimal</span><input id="vMax" class="vin" type="number" min="1" step="1" inputmode="numeric" placeholder="semua"><em id="vRangeInfo"></em></div></div>
             </div>
             <div class="hint" id="vSplitHint"></div>
           </div>
@@ -556,7 +558,7 @@
             <span class="head-ic"><svg class="ic"><use href="#i-library"/></svg></span>
             <div><div class="eyebrow" id="yCount">0 lagu · 0:00</div><h1>Lagu dari YouTube</h1></div>
           </div>
-          <div class="y-head-btns"><button id="yAddAll" class="small-btn gold"><span>+ Semua ke playlist</span></button><button id="yToVideo" class="small-btn"><span>Buka Video Grid</span></button></div>
+          <div class="y-head-btns"><button id="yClear" class="small-btn danger" title="Hapus semua lagu di daftar ini beserta file MP3-nya"><span>Clear all</span></button><button id="yAddAll" class="small-btn gold"><span>+ Semua ke playlist</span></button><button id="yToVideo" class="small-btn"><span>Buka Video Grid</span></button></div>
         </header>
         <div class="pane-scroll" id="yList"></div>
       </section>

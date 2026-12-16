@@ -935,6 +935,7 @@ const resetAllTf = () => { vg.tf = DEF_TF(); vg.tfs = [0, 1, 2, 3].map(DEF_TF); 
 const CBR = { '720': '720 · 2500 · 30fps', '1080': '1080 · 6500 · 30fps' };
 let vGpu = null;   // {engine, label, cores} hasil deteksi
 if (!Array.isArray(vg.cells) || vg.cells.length !== 4) vg.cells = [true, true, true, true];
+vg.sMin = Math.max(0, parseInt(vg.sMin, 10) || 0); vg.sMax = Math.max(0, parseInt(vg.sMax, 10) || 0);   // v10.41: jumlah lagu per render (0 = semua)
 if (vg.parVer !== 1) { vg.par = 0; vg.parVer = 1; }   // v10.39: default "Otomatis" = jumlah video yang dirender bersamaan sama dengan jumlah bagian aktif
 if (vg.shuffleV !== 2) { vg.shuffle = true; vg.shuffleV = 2; }   // v1.13.1: acak urutan lagu jadi default
 const CELLS = ['Kiri atas', 'Kiri bawah', 'Kanan atas', 'Kanan bawah'];   // v10.34: 1 kiri atas · 2 kiri bawah · 3 kanan atas · 4 kanan bawah
@@ -991,7 +992,7 @@ function renderVPlaylist() {
   const split = vg.mode === 'split', n = vOne() ? 1 : vg.cells.filter(Boolean).length;
   const ok = vg.songs.length && (split ? (vg.source || bdNoVideo()) && n : (vg.videos.some(Boolean) || bdNoVideo())) && vg.dir;
   $('vRender').disabled = vRendering || !ok;
-  $('vRenderLabel').textContent = vRendering ? 'SEDANG MERENDER…' : !vg.dir ? 'PILIH FOLDER DULU' : split ? `RENDER ${n} VIDEO${total ? ' · @' + fmtTime(total) : ''}` : `RENDER VIDEO${total ? ' · ' + fmtTime(total) : ''}`;
+  $('vRenderLabel').textContent = vRendering ? 'SEDANG MERENDER…' : !vg.dir ? 'PILIH FOLDER DULU' : split ? `RENDER ${n} VIDEO${total && !(vg.shuffle && songRange(vg.songs.filter(vRes).length).active) ? ' · @' + fmtTime(total) : ''}` : `RENDER VIDEO${total ? ' · ' + fmtTime(total) : ''}`;
   renderVSplitHint(total);
   return total;
 }
@@ -1003,11 +1004,25 @@ function renderVPreview() {
   document.querySelectorAll('#vLayout button').forEach(b => b.classList.toggle('selected', b.dataset.v === vg.layout));
   renderOvSrc();
 }
+function renderVRange(rg) {
+  const n = rg.n, off = !vg.shuffle;
+  $('vRange').classList.toggle('off', off);
+  $('vMin').disabled = $('vMax').disabled = off;
+  if (document.activeElement !== $('vMin')) $('vMin').value = vg.sMin || '';
+  if (document.activeElement !== $('vMax')) $('vMax').value = vg.sMax || '';
+  $('vMin').max = $('vMax').max = n || '';
+  $('vRangeInfo').textContent = off ? 'Aktifkan "Acak tiap video" untuk memakai pengaturan ini.'
+    : !n ? 'Tambahkan lagu ke playlist dulu.'
+    : rg.active ? `Playlist ${n} lagu → tiap render ${rg.lo === rg.hi ? rg.lo : rg.lo + '–' + rg.hi} lagu acak.` : `Playlist ${n} lagu → tiap render memakai semua lagu.`;
+}
 function renderVSplitHint(total) {
+  const rg = songRange(vg.songs.filter(vRes).length), rangeOn = vg.shuffle && rg.active;
+  const perDur = (t, lead) => rangeOn ? `, tiap video berisi ${rg.lo === rg.hi ? rg.lo : rg.lo + '–' + rg.hi} lagu acak (durasinya mengikuti isi lagu)` : (t ? `${lead} ${fmtTime(t)} (total lagu)` : '');
+  renderVRange(rg);
   const n = vg.cells.filter(Boolean).length;
-  if (vOne()) { $('vSplitHint').textContent = !vg.source ? 'Upload 1 video. Mode 1 penuh: hasilnya 1 video utuh 16:9 (tidak dibagi). Zoom/geser langsung di kotak video (scroll = zoom, seret = geser). Tab efek 1–4 = 4 set efek berkanvas penuh yang ditumpuk di video yang sama. Mau zoom/geser berbeda-beda per tab? Pakai mode Bagi 2×2.' : `1 video utuh akan dirender${total ? `, berdurasi ${fmtTime(total)} (total lagu)` : ''}, di-loop sampai lagu habis. Efek diatur di tab 1–4 (4 set efek berkanvas penuh, ditumpuk di video yang sama).`; return; }
+  if (vOne()) { $('vSplitHint').textContent = !vg.source ? 'Upload 1 video. Mode 1 penuh: hasilnya 1 video utuh 16:9 (tidak dibagi). Zoom/geser langsung di kotak video (scroll = zoom, seret = geser). Tab efek 1–4 = 4 set efek berkanvas penuh yang ditumpuk di video yang sama. Mau zoom/geser berbeda-beda per tab? Pakai mode Bagi 2×2.' : `1 video utuh akan dirender${perDur(total, ', berdurasi')}, di-loop sampai lagu habis. Efek diatur di tab 1–4 (4 set efek berkanvas penuh, ditumpuk di video yang sama).`; return; }
   $('vSplitHint').textContent = !vg.source ? 'Upload 1 video 16:9 biasa. Tab 1–4 (kiri atas, kiri bawah, kanan atas, kanan bawah) masing-masing menampilkan video penuh; atur zoom/geser tiap tab sendiri-sendiri (scroll = zoom, seret = geser). Tiap bagian yang aktif dirender jadi 1 video 16:9 sendiri.'
-    : `${n} video akan dirender${total ? `, masing-masing berdurasi ${fmtTime(total)} (total lagu)` : ''}. Tiap video = video penuh dengan zoom/geser tab-nya sendiri, di-loop sampai lagu habis. ${vg.shuffle ? 'Urutan lagu diacak berbeda untuk tiap video dan diacak ulang setiap kali render.' : 'Urutan lagu sesuai playlist.'}`;
+    : `${n} video akan dirender${perDur(total, ', masing-masing berdurasi')}. Tiap video = video penuh dengan zoom/geser tab-nya sendiri, di-loop sampai lagu habis. ${vg.shuffle ? 'Urutan lagu diacak berbeda untuk tiap video dan diacak ulang setiap kali render.' : 'Urutan lagu sesuai playlist.'}`;
 }
 /* ---- zoom + geser video sumber langsung di kotak (scroll = zoom, seret = geser, cubit 2 jari di HP) ---- */
 const SRC_TA = 16 / 9;                                           // bingkai selalu 16:9
@@ -1176,11 +1191,39 @@ document.querySelectorAll('#vCount button').forEach(b => b.onclick = () => {
   }
   saveVG(); renderVSplit(); renderVPlaylist();
 });
+function vRangeChanged(which) {
+  vg.sMin = Math.max(0, parseInt($('vMin').value, 10) || 0); vg.sMax = Math.max(0, parseInt($('vMax').value, 10) || 0);
+  if (vg.sMin && vg.sMax && vg.sMin > vg.sMax) { if (which === 'min') vg.sMax = vg.sMin; else vg.sMin = vg.sMax; $('vMin').value = vg.sMin; $('vMax').value = vg.sMax; }
+  saveVG(); renderVSplit();
+}
+$('vMin').addEventListener('change', () => vRangeChanged('min'));
+$('vMax').addEventListener('change', () => vRangeChanged('max'));
 document.querySelectorAll('#vShuffle button').forEach(b => b.onclick = () => { vg.shuffle = b.dataset.v === '1'; saveVG(); renderVSplit(); renderVPlaylist(); });
 document.querySelectorAll('#vMode button').forEach(b => b.onclick = () => { if (vRendering) return; vg.mode = b.dataset.v; saveVG(); renderVMode(); renderVPlaylist(); });
 // urutan acak untuk k video: sebisa mungkin tiap video urutannya berbeda (selama jumlah kemungkinan cukup)
 // Urutan acak untuk k video: tiap video punya urutan sendiri, dan di SETIAP posisi (lagu ke-1, ke-2, …) k video memainkan lagu yang berbeda
 // (selama jumlah lagu >= k). Jadi 10 lagu × 4 video tidak pernah mulai dengan lagu yang sama.
+// v10.41: rentang jumlah lagu per render. Kosong = semua lagu; hanya min diisi = min…semua; hanya max diisi = tepat max lagu.
+function songRange(n) {
+  if (n < 1) return { lo: 0, hi: 0, n, active: false };
+  const mn = Math.max(0, vg.sMin | 0), mx = Math.max(0, vg.sMax | 0);
+  if (!mn && !mx) return { lo: n, hi: n, n, active: false };
+  const hi = mx ? Math.min(mx, n) : n, lo = mn ? Math.min(mn, hi) : hi;
+  return { lo, hi, n, active: !(lo === n && hi === n) };
+}
+// Jumlah lagu tiap render: acak di antara lo…hi; bila rentang cukup lebar, tiap render dapat jumlah yang berbeda (mis. 11, 12, 18).
+function pickCounts(k, lo, hi) {
+  const span = hi - lo + 1, pool = Array.from({ length: span }, (_, i) => lo + i);
+  const out = [];
+  while (out.length < k) { for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; } out.push(...pool.slice(0, k - out.length)); }
+  return out;
+}
+// Urutan lagu semua render: tiap render = pilihan lagu acak (jumlahnya acak min…max) dengan urutan acak sendiri.
+// Di tiap posisi urutan, render-render yang berjalan bersamaan memainkan lagu yang berbeda (selama lagu >= jumlah render).
+function buildOrders(n, k) {
+  const full = distinctOrders(n, k), { lo, hi } = songRange(n), cnt = pickCounts(k, lo, hi);
+  return full.map((o, i) => o.slice(0, cnt[i]));
+}
 function distinctOrders(n, k) {
   const ok = (rows) => rows.every((o, a) => rows.every((p, b) => a === b || o.every((v, i) => v !== p[i])));
   if (n < 2 || k < 2) return Array.from({ length: k }, () => shuffled(n));
@@ -1281,7 +1324,7 @@ $('vRender').onclick = async () => {
     // Mesin render = mesin poncomod (canvas + WebCodecs di worker); lihat src/render/
     const r = await window.PonoRender.run({
       mode: split ? 'split' : 'stack', songs, source: vg.source?.path || null, srcTf: vg.tf, srcTfs: vg.tfs, videos: vg.videos.map(v => v?.path || null), layout: vg.layout,
-      opts, backdrop: bdPayload(), overlay: vg.bd.ov, fx: { sets: vg.fx.sets }, jobs: split ? (() => { const act = vOne() ? [4] : vg.cells.map((on, cell) => on ? cell : -1).filter(c => c >= 0), ord = vg.shuffle ? distinctOrders(songs.length, act.length) : act.map(() => [...songs.keys()]); return act.map((cell, k) => ({ cell, order: ord[k] })); })() : null
+      opts, backdrop: bdPayload(), overlay: vg.bd.ov, fx: { sets: vg.fx.sets }, jobs: split ? (() => { const act = vOne() ? [4] : vg.cells.map((on, cell) => on ? cell : -1).filter(c => c >= 0), ord = vg.shuffle ? buildOrders(songs.length, act.length) : act.map(() => [...songs.keys()]); return act.map((cell, k) => ({ cell, order: ord[k] })); })() : null
     }, vProgress);
     if (r?.canceled) toast('Render dibatalkan');
     else { toast(`${r.files.length} video tersimpan`, 2400); window.composer.revealFile(r.files[0]); }
@@ -1356,6 +1399,24 @@ $('yTool').addEventListener('click', async (e) => {
   renderYtTool();
 });
 $('yAddAll').onclick = () => ytToPlaylist([...yt.list].reverse());
+// buang lagu yang filenya dihapus dari playlist Video Grid (agar render tidak gagal karena file hilang)
+function ytPurgeFromPlaylist(paths) {
+  if (vRendering || !paths.size) return 0;
+  const before = vg.songs.length; vg.songs = vg.songs.filter(e => !(e.local && paths.has(e.local.path)));
+  if (vg.songs.length !== before) { saveVG(); renderVPlaylist(); }
+  return before - vg.songs.length;
+}
+$('yClear').onclick = async () => {
+  if (yBusy) return toast('Tunggu unduhan selesai (atau Batal semua) dulu.');
+  const n = yt.list.length; if (!n) return toast('Daftar sudah kosong');
+  if (!confirm(`Clear all: hapus semua ${n} lagu dari daftar DAN hapus file MP3-nya dari komputer?\nTindakan ini tidak bisa dibatalkan.`)) return;
+  try { ytAudio.pause(); ytAudio.removeAttribute('src'); } catch { /* belum ada */ } yPlayPath = null;
+  const files = yt.list.map(x => x.path), gone = new Set(files);
+  await Promise.all(files.map(f => window.composer.ytRemove(f)));
+  yt.list = []; yMissing = new Set(); saveYT(); renderYtList(); if (typeof renderYtSp === 'function') renderYtSp(); renderYtResults();
+  const cut = ytPurgeFromPlaylist(gone);
+  toast(`${n} lagu dihapus${cut ? `, ${cut} ikut keluar dari playlist Video Grid` : ''}`, 3200);
+};
 $('yList').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-yact]'); if (!b) return;
   const x = yt.list.find(i => i.id === b.closest('.vrow').dataset.id); if (!x) return;
@@ -1371,7 +1432,7 @@ $('yList').addEventListener('click', async (e) => {
     if (!miss && !confirm(`Hapus "${x.title}" dari daftar dan hapus file MP3-nya dari komputer?`)) return;
     if (yPlayPath === x.path) { ytAudio.pause(); ytAudio.removeAttribute('src'); yPlayPath = null; }
     if (!miss) await window.composer.ytRemove(x.path);
-    yt.list = yt.list.filter(i => i.id !== x.id); saveYT(); renderYtList();
+    yt.list = yt.list.filter(i => i.id !== x.id); saveYT(); renderYtList(); if (!miss) ytPurgeFromPlaylist(new Set([x.path]));
   }
 });
 /* --- antrean unduhan: banyak link, atau pilih hasil pencarian --- */
