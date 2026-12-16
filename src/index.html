@@ -80,7 +80,7 @@
       <button class="nav" id="navSettings"><svg class="ic"><use href="#i-sliders"/></svg><span>Pengaturan</span></button>
     </nav>
 
-    <div class="side-foot">poncomodslagu · v10.42</div>
+    <div class="side-foot">poncomodslagu · v10.43</div>
   </aside>
 
   <!-- ============ STAGE ============ -->
@@ -524,7 +524,7 @@
           </div>
         </header>
         <div class="pane-scroll">
-          <div class="segmented y-mode" id="yMode"><button data-v="link" class="selected">Tempel link</button><button data-v="search">Cari judul</button><button data-v="spotify">Dari Spotify</button></div>
+          <div class="segmented y-mode" id="yMode"><button data-v="link" class="selected">Link</button><button data-v="search">Cari judul</button><button data-v="spotify">Spotify</button><button data-v="image">Gambar</button></div>
           <div id="yLinkBox">
             <textarea id="yUrl" class="y-ta" rows="4" spellcheck="false" placeholder="Tempel link YouTube — boleh banyak, satu link per baris&#10;https://www.youtube.com/watch?v=…&#10;https://youtu.be/…"></textarea>
           </div>
@@ -537,6 +537,15 @@
           <div class="vhint" id="yQualityHint"></div>
           <div class="vr"><b>Simpan ke</b><span id="yDir" class="vdir">—</span><button id="yBrowse" class="vbrowse">Ganti</button></div>
           <div class="vr"><label class="vtoggle"><input type="checkbox" id="yAddPl"><i></i></label><span class="vtxt">Langsung masukkan ke playlist Video Grid setelah selesai</span></div>
+          <div id="yImgBox" class="hidden">
+            <div class="y-drop" id="yImgDrop" tabindex="0"><b>Screenshot / foto daftar lagu</b><span>Tempel (Ctrl+V), seret ke sini, atau</span><button id="yImgPick" class="vbrowse">Pilih gambar</button></div>
+            <div class="vhint" id="yImgHint">Judul dibaca dari gambar (OCR, tanpa internet). Periksa dan perbaiki daftarnya dulu — salah baca huruf bisa terjadi.</div>
+            <textarea id="yImgText" class="y-ta" rows="9" spellcheck="false" placeholder="Hasil baca gambar muncul di sini — satu baris = satu lagu. Boleh diedit / dihapus / ditambah."></textarea>
+            <div class="vr"><label class="vtoggle"><input type="checkbox" id="yImgPair"><i></i></label><span class="vtxt">Format 2 baris: judul di atas, artis di bawahnya (digabung jadi "artis - judul")</span></div>
+            <div class="vr"><b>Maks durasi</b><input id="yMaxMin" class="vin" type="number" min="1" max="60" step="1" inputmode="numeric"><span class="vtxt">menit — lagu lebih panjang diabaikan</span></div>
+            <div class="vhint" id="yImgInfo"></div>
+            <div class="y-actions"><button id="yImgGo" class="primary-btn">CARI MASTER ASLI &amp; UNDUH SEMUA</button></div>
+          </div>
           <div id="ySpBox" class="hidden">
             <div class="vr"><input id="ySp" class="vin" spellcheck="false" placeholder="Link Spotify: lagu, album, playlist, atau artis"><button id="ySpGo" class="vbrowse">Ambil</button></div>
             <div class="vhint" id="ySpHint">Audio tidak diambil dari Spotify. Tiap judul dicari di YouTube, lalu diunduh sebagai MP3. Hasilnya bisa berbeda versi — tombol 🔍 untuk memilih sendiri versinya.</div>

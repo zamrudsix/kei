@@ -811,3 +811,8 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .vrange.off{opacity:.45}
 .vrow.vp-on{border-color:var(--gold-line);background:var(--gold-soft)}
 .vrow-a button[data-vact=play].on{color:var(--gold-2);border-color:var(--gold-line)}
+.y-drop{display:flex;flex-direction:column;align-items:center;gap:6px;padding:16px 12px;border:1.5px dashed var(--line-2);border-radius:var(--r-md);background:var(--panel-2);text-align:center;font-size:12px;color:var(--muted)}
+.y-drop b{color:var(--text);font-size:13px}
+.y-drop:focus,.y-drop.drag{outline:0;border-color:var(--gold-line);background:var(--gold-soft)}
+.y-drop.busy{opacity:.6;pointer-events:none}
+#yImgText{margin-top:10px}

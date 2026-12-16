@@ -1,4 +1,12 @@
-# poncomodslagu v10.42
+# poncomodslagu v10.43
+
+## v10.43 — YouTube MP3: cari lagu dari screenshot / foto daftar playlist ("master asli")
+- **Tab baru "Gambar"** di menu YouTube MP3: tempel (Ctrl+V), seret, atau pilih screenshot / foto daftar lagu (PNG / JPG / WebP / BMP, dari Spotify, YouTube Music, foto layar, dll.).
+- Judul dibaca **offline** dengan OCR (tesseract.js, data bahasa ikut terpasang, tidak perlu internet). Layar gelap (teks putih) otomatis dicoba versi negatifnya. Nomor urut, durasi, ikon dan tombol menu dibuang otomatis.
+- Hasilnya ditampilkan sebagai **daftar yang bisa diedit** (satu baris = satu lagu): hapus baris yang bukan judul, perbaiki huruf yang salah baca, tambah baris sendiri. Opsi **Format 2 baris** menggabungkan "judul + artis di bawahnya" menjadi `artis - judul`.
+- **Pencarian "master asli"**: tiap judul dicari di YouTube (12 hasil teratas), lalu dipilih yang (1) **durasinya tidak lebih dari batas** (default **15 menit**, bisa diubah 1–60 menit — buang kompilasi / mix / album penuh), (2) judulnya mirip kata kunci, (3) bukan live / cover / karaoke / remix (kecuali diminta), lalu (4) **paling banyak ditonton**. Bila tidak ada hasil yang memenuhi syarat durasi, barisnya ditandai error di antrean (tidak diunduh).
+- Semua masuk antrean unduhan yang sama (MP3 VBR, lokasi simpan, daftar lagu, masuk playlist Video Grid). Judul antrean berganti menjadi judul video YouTube yang terpilih.
+- Dependensi baru: `tesseract.js` dan `@tesseract.js-data/eng` — jalankan `npm install` sekali lagi setelah mengganti file.
 
 ## v10.42 — Tombol ▶ di playlist Video Grid
 - Tiap baris playlist Video Grid punya tombol **▶ / ❚❚** untuk mendengarkan lagunya (lagu Library maupun lagu dari komputer / hasil YouTube MP3). Klik lagi untuk jeda.

@@ -233,13 +233,13 @@ ipcMain.handle('yt:info', async () => ({ version: await ytVersion(), dir: path.j
 ipcMain.handle('yt:update', async () => { await ytDownloadBinary(); return { version: await ytVersion() }; });
 function ytSearchRun(q, count) {
   return new Promise((resolve, reject) => {
-    const p = spawn(ytBinPath(), ['--no-warnings', '--flat-playlist', '--print', 'YTS %(.{id,title,channel,uploader,duration})j', '--', `ytsearch${count}:${q}`], { windowsHide: true });
+    const p = spawn(ytBinPath(), ['--no-warnings', '--flat-playlist', '--print', 'YTS %(.{id,title,channel,uploader,duration,view_count})j', '--', `ytsearch${count}:${q}`], { windowsHide: true });
     const out = []; let buf = '', err = '', done = false;
     const finish = (fn, v) => { if (done) return; done = true; clearTimeout(timer); fn(v); };
     const timer = setTimeout(() => { try { p.kill(); } catch { /* sudah selesai */ } finish(reject, new Error('Pencarian terlalu lama. Cek koneksi internet lalu coba lagi.')); }, 45000);
     const onLine = (line) => {
       if (!line.startsWith('YTS ')) return;
-      try { const r = JSON.parse(line.slice(4)); if (/^[\w-]{11}$/.test(r.id || '')) out.push({ id: r.id, title: String(r.title || r.id), by: String(r.channel || r.uploader || ''), duration: Number(r.duration) || 0, url: `https://www.youtube.com/watch?v=${r.id}` }); } catch { /* baris rusak */ }
+      try { const r = JSON.parse(line.slice(4)); if (/^[\w-]{11}$/.test(r.id || '')) out.push({ id: r.id, title: String(r.title || r.id), by: String(r.channel || r.uploader || ''), duration: Number(r.duration) || 0, views: Number(r.view_count) || 0, url: `https://www.youtube.com/watch?v=${r.id}` }); } catch { /* baris rusak */ }
     };
     p.stdout.on('data', (d) => { buf += d; const lines = buf.split(/\r?\n/); buf = lines.pop(); lines.forEach(onLine); });
     p.stderr.on('data', (d) => { err = (err + d).slice(-800); });
@@ -254,12 +254,34 @@ ipcMain.handle('yt:search', async (_e, query) => {
   return ytSearchRun(q, 12);
 });
 // cari 1 lagu di YouTube lalu pilih yang paling mirip rekaman aslinya (dipakai impor Spotify)
-ipcMain.handle('yt:resolve', async (_e, { query, duration, title, artist }) => {
+ipcMain.handle('yt:resolve', async (_e, { query, duration, title, artist, master, maxSec }) => {
   const q = String(query || '').replace(/\s+/g, ' ').trim().slice(0, 150);
   if (!q) return null;
   await ytEnsure();
+  if (master) return SP.pickMaster(await ytSearchRun(q, 12), { query: q, maxSec: Math.min(3600, Math.max(60, Number(maxSec) || 900)) });
   return SP.pickMatch(await ytSearchRun(q, 6), { title, artist, duration: Number(duration) || 0 });
 });
+// ---- baca daftar judul dari screenshot / foto (OCR offline) ----
+let OCR = null;
+const IMG_EXT = new Set(['.png', '.jpg', '.jpeg', '.webp', '.bmp']);
+ipcMain.handle('yt:imgPick', async () => {
+  const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, { title: 'Pilih screenshot / foto daftar lagu', properties: ['openFile'], filters: [{ name: 'Gambar', extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp'] }] });
+  return canceled ? null : filePaths[0];
+});
+ipcMain.handle('yt:ocr', async (_e, { path: imgPath, bytes } = {}) => {
+  let file = null, tmp = null;
+  try {
+    if (bytes) {
+      const buf = Buffer.from(bytes);
+      if (!buf.length || buf.length > 30 * 1048576) throw new Error('Gambar kosong atau terlalu besar (maks 30 MB).');
+      tmp = path.join(os.tmpdir(), `ponco-img-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`); fs.writeFileSync(tmp, buf); file = tmp;
+    } else if (typeof imgPath === 'string' && IMG_EXT.has(path.extname(imgPath).toLowerCase()) && fs.existsSync(imgPath)) file = imgPath;
+    else throw new Error('File gambar tidak valid (PNG / JPG / WebP / BMP).');
+    OCR = OCR || require('./ocr');
+    return await OCR.ocrImage(file, { ffmpeg: ffmpegBin() });
+  } finally { if (tmp) try { fs.unlinkSync(tmp); } catch { /* sudah hilang */ } }
+});
+app.on('before-quit', () => { try { OCR?.ocrShutdown(); } catch { /* abaikan */ } });
 // baca link Spotify (lagu / album / playlist / artis) -> daftar judul + artis. Audio TIDAK diambil dari Spotify.
 ipcMain.handle('spotify:fetch', async (_e, url) => {
   const l = SP.parseLink(url);

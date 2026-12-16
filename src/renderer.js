@@ -1363,9 +1363,10 @@ $('vRender').onclick = async () => {
 const YT_OK = typeof window.composer?.ytInfo === 'function';   // versi Android (Capacitor) tidak punya yt-dlp: menu disembunyikan
 if (!YT_OK) $('navYt').classList.add('hidden');
 const YT_KEY = 'klp.ytmp3.v1';
-const yt = Object.assign({ dir: '', quality: '0', addPl: false, list: [] }, ls.get(YT_KEY, {}));
+const yt = Object.assign({ dir: '', quality: '0', addPl: false, maxMin: 15, list: [] }, ls.get(YT_KEY, {}));
 if (!Array.isArray(yt.list)) yt.list = [];
 if (!['0', '2', '4'].includes(String(yt.quality))) yt.quality = '0';
+yt.maxMin = Math.min(60, Math.max(1, parseInt(yt.maxMin, 10) || 15));
 const YT_Q_HINT = { 0: 'VBR V0 — kualitas tertinggi (±220–260 kbps, file paling besar).', 2: 'VBR V2 — seimbang (±170–210 kbps), hampir tak terbedakan dari V0.', 4: 'VBR V4 — hemat tempat (±140–185 kbps).' };
 let yBusy = false, yPlayPath = null, yMissing = new Set(), yToolInfo = null;
 const ytAudio = new Audio();
@@ -1475,7 +1476,7 @@ function renderYtQueue() {
 function ytEnqueue(items) {
   if (!yt.dir) return vErr('Pilih folder simpan dulu.');
   let added = 0;
-  for (const it of items) { if (ytInQueue(ytKey(it))) continue; yQueue.push({ qid: uid(), url: it.url || '', query: it.query || '', want: it.want || null, title: it.title || '', state: 'wait', pct: 0, phase: '' }); added++; }
+  for (const it of items) { if (ytInQueue(ytKey(it))) continue; yQueue.push({ qid: uid(), url: it.url || '', query: it.query || '', want: it.want || null, master: !!it.master, maxSec: it.maxSec || 0, title: it.title || '', state: 'wait', pct: 0, phase: '' }); added++; }
   if (added) toast(`${added} lagu masuk antrean unduhan`);
   else if (items.length) toast('Sudah ada di antrean');
   renderYtQueue(); renderYtResults(); if (typeof renderYtSp === 'function') renderYtSp(); ytRun();
@@ -1489,9 +1490,9 @@ async function ytRun() {
       try {
         if (!it.url) {   // item dari Spotify: cari dulu di YouTube
           it.phase = 'Mencari di YouTube…'; renderYtQueue();
-          const m = await window.composer.ytResolve({ query: it.query, ...(it.want || {}) });
-          if (!m) throw new Error('Tidak ditemukan di YouTube');
-          it.url = m.url;
+          const m = await window.composer.ytResolve({ query: it.query, ...(it.want || {}), master: !!it.master, maxSec: it.maxSec });
+          if (!m) throw new Error(it.master ? `Tidak ada hasil ≤ ${Math.round((it.maxSec || 900) / 60)} menit` : 'Tidak ditemukan di YouTube');
+          it.url = m.url; if (m.title) it.title = m.title;
         }
         const r = await window.composer.ytDownload({ url: it.url, dir: yt.dir, quality: yt.quality });
         const item = { id: uid(), src: it.url, sq: it.query || '', ...r }; yt.list.unshift(item); saveYT();
@@ -1522,7 +1523,8 @@ function ytSetMode(m) {
   document.querySelectorAll('#yMode button').forEach(x => x.classList.toggle('selected', x.dataset.v === m));
   $('yLinkBox').classList.toggle('hidden', m !== 'link'); $('yGo').classList.toggle('hidden', m !== 'link');
   $('ySearchBox').classList.toggle('hidden', m !== 'search'); $('ySpBox').classList.toggle('hidden', m !== 'spotify');
-  ({ link: $('yUrl'), search: $('yQ'), spotify: $('ySp') })[m].focus();
+  $('yImgBox').classList.toggle('hidden', m !== 'image');
+  ({ link: $('yUrl'), search: $('yQ'), spotify: $('ySp'), image: $('yImgText') })[m].focus();
 }
 document.querySelectorAll('#yMode button').forEach(b => b.onclick = () => ytSetMode(b.dataset.v));
 $('yGo').onclick = () => {
@@ -1593,6 +1595,55 @@ $('ySpList').addEventListener('click', (e) => {
   if (b.dataset.spact === 'add') { ytEnqueue([ytSpItem(t)]); renderYtSp(); }
   else { ytSetMode('search'); $('yQ').value = ytSpQuery(t); ytDoSearch(); }
 });
+
+
+/* --- dari gambar: screenshot / foto daftar lagu -> OCR -> daftar yang bisa diedit -> cari "master asli" (<= N menit, paling banyak ditonton) --- */
+let yImgBusy = false;
+const yImgLines = () => [...new Set($('yImgText').value.split(/\r?\n/).map(x => x.replace(/\s+/g, ' ').trim()).filter(x => x.length >= 2))].slice(0, 200);
+function yImgQueries() {
+  const l = yImgLines();
+  if (!$('yImgPair').checked) return l;
+  const out = []; for (let i = 0; i < l.length; i += 2) out.push(l[i + 1] ? `${l[i + 1]} - ${l[i]}` : l[i]);   // baris ganjil = judul, genap = artis
+  return out;
+}
+function renderYtImgInfo() {
+  const q = yImgQueries();
+  $('yImgInfo').textContent = q.length ? `${q.length} lagu akan dicari · contoh: "${q[0].slice(0, 70)}"` : 'Belum ada judul.';
+  $('yImgGo').disabled = !q.length;
+}
+async function ytImgRead(payload) {
+  if (yImgBusy) return;
+  yImgBusy = true; $('yImgDrop').classList.add('busy'); $('yImgHint').textContent = 'Membaca gambar… (pertama kali bisa beberapa detik)';
+  try {
+    const r = await window.composer.ytOcr(payload);
+    $('yImgText').value = r.lines.join('\n'); renderYtImgInfo();
+    $('yImgHint').textContent = r.lines.length ? `${r.lines.length} baris terbaca (keyakinan ${r.confidence}%). Hapus baris yang bukan judul lagu, perbaiki salah huruf, lalu tekan tombol di bawah.` : 'Tidak ada teks judul yang terbaca. Coba gambar yang lebih jelas / lebih besar.';
+  } catch (er) { ytErr(er); $('yImgHint').textContent = 'Gagal membaca gambar.'; }
+  finally { yImgBusy = false; $('yImgDrop').classList.remove('busy'); }
+}
+async function ytImgFromBlob(f) {
+  if (!f || !/^image\//.test(f.type || '')) return vErr('Itu bukan file gambar.');
+  ytImgRead({ bytes: new Uint8Array(await f.arrayBuffer()) });
+}
+$('yImgPick').onclick = async () => { const p = await window.composer.ytImgPick(); if (p) ytImgRead({ path: p }); };
+['dragenter', 'dragover'].forEach(ev => $('yImgDrop').addEventListener(ev, (e) => { e.preventDefault(); $('yImgDrop').classList.add('drag'); }));
+['dragleave', 'drop'].forEach(ev => $('yImgDrop').addEventListener(ev, (e) => { e.preventDefault(); $('yImgDrop').classList.remove('drag'); }));
+$('yImgDrop').addEventListener('drop', (e) => ytImgFromBlob(e.dataTransfer?.files?.[0]));
+document.addEventListener('paste', (e) => {
+  if (view !== 'yt' || yMode !== 'image') return;
+  const f = [...(e.clipboardData?.items || [])].find(i => i.kind === 'file' && /^image\//.test(i.type))?.getAsFile();
+  if (f) { e.preventDefault(); ytImgFromBlob(f); }
+});
+$('yImgText').addEventListener('input', renderYtImgInfo);
+$('yImgPair').onchange = renderYtImgInfo;
+$('yMaxMin').value = yt.maxMin;
+$('yMaxMin').addEventListener('change', () => { yt.maxMin = Math.min(60, Math.max(1, parseInt($('yMaxMin').value, 10) || 15)); $('yMaxMin').value = yt.maxMin; saveYT(); });
+$('yImgGo').onclick = () => {
+  const q = yImgQueries(); if (!q.length) return vErr('Belum ada judul. Masukkan gambar dulu atau ketik daftar judul.');
+  const maxSec = yt.maxMin * 60;
+  ytEnqueue(q.map(line => ({ query: line, title: line, master: true, maxSec, want: { title: line, artist: '', duration: 0 } })));
+};
+renderYtImgInfo();
 
 
 /* ====================================================

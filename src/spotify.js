@@ -63,4 +63,23 @@ function pickMatch(results, want) {
   }
   return c[0] || null;
 }
-module.exports = { parseLink, parsePage, pickMatch };
+
+// Mode "master asli" (dari gambar): durasi WAJIB <= maxSec (default 15 menit, buang kompilasi / mix / album penuh),
+// judul harus mirip kata kunci, bukan live / cover / karaoke / remix (kecuali diminta), lalu pilih yang PALING BANYAK DITONTON.
+const tokens = (t) => String(t || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter(w => w.length >= 2);
+function pickMaster(results, { query, maxSec } = {}) {
+  const lim = maxSec > 0 ? maxSec : 900;
+  let c = (results || []).filter(r => r.duration > 0 && r.duration <= lim);
+  if (!c.length) return null;
+  const nb = c.filter(r => !BAD.test(r.title) || BAD.test(query || ''));
+  if (nb.length) c = nb;
+  const q = tokens(query);
+  if (q.length) {
+    const ratio = (r) => { const have = new Set(tokens(`${r.title} ${r.by || ''}`)); return q.filter(w => have.has(w)).length / q.length; };
+    const scored = c.map(r => ({ r, k: ratio(r) })), top = Math.max(...scored.map(x => x.k));
+    const rel = scored.filter(x => x.k >= 0.6).map(x => x.r);
+    c = rel.length ? rel : scored.filter(x => x.k === top).map(x => x.r);
+  }
+  return [...c].sort((a, b) => (b.views || 0) - (a.views || 0))[0] || null;   // urutan sama = urutan relevansi YouTube
+}
+module.exports = { parseLink, parsePage, pickMatch, pickMaster };

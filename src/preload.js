@@ -29,6 +29,8 @@ contextBridge.exposeInMainWorld('composer', {
   download: (url, name) => ipcRenderer.invoke('file:download', url, name),
   ytInfo: () => ipcRenderer.invoke('yt:info'),
   ytSearch: (q) => ipcRenderer.invoke('yt:search', q),
+  ytImgPick: () => ipcRenderer.invoke('yt:imgPick'),
+  ytOcr: (payload) => ipcRenderer.invoke('yt:ocr', payload),
   ytResolve: (payload) => ipcRenderer.invoke('yt:resolve', payload),
   spotifyFetch: (url) => ipcRenderer.invoke('spotify:fetch', url),
   ytUpdate: () => ipcRenderer.invoke('yt:update'),
